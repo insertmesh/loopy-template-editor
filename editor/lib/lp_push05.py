@@ -594,6 +594,31 @@ def _map_subj(subj, mapping):
     return out
 
 
+def _map_vals(v, mapping):
+    """27_copy_widgets: the G1 mapping for every string inside an action's parameters / extra keys (a copied
+    button's Track Merge "Source Track": "#new3" names a clip copied in the same paste)."""
+    if not mapping:
+        return v
+    if isinstance(v, str):
+        return _map_subj(v, mapping) if "#" in v else v
+    if isinstance(v, list):
+        return [_map_vals(x, mapping) for x in v]
+    if isinstance(v, dict):
+        return {k: _map_vals(x, mapping) for k, x in v.items()}
+    return v
+
+
+def _uid_tokens(v):
+    """Every '#<editor uid>' (new3, np4, pg1, new3q) left inside a value = a new object's uid that was not mapped."""
+    if isinstance(v, str):
+        return re.findall(r"#((?:new|np|pg)\d+q?)(?!\w)", v)
+    if isinstance(v, list):
+        return [t for x in v for t in _uid_tokens(x)]
+    if isinstance(v, dict):
+        return [t for x in v.values() for t in _uid_tokens(x)]
+    return []
+
+
 def _refs_of(v):
     """The object ids a value points at. Only _type names that are real object types count - a Rect, a
     Color, a Data or a Value carries a numeric _value list and is NOT a reference (research §2 trap 2).
@@ -1246,7 +1271,8 @@ def make_plan(p, payload):
     scene_gone, clip_gone, clip_lines = [], set(), []
     ds = payload.get("deletedScenes") or []
     with_clips, orphan_clips = bool(payload.get("withClips")), bool(payload.get("orphanClips"))
-    if ds or orphan_clips:
+    dc_req = payload.get("deletedClips") or []   # 2026-12-09: single clips deleted in the editor
+    if ds or orphan_clips or dc_req:
         if not isinstance(ds, list):
             raise PushError("deletedScenes must be a list of page ids")
         payload = dict(payload)
@@ -1280,6 +1306,18 @@ def make_plan(p, payload):
         scenes = [x for x in scenes if x not in scene_gone]   # their widgets are removed below, not edited
         # --- clips of the deleted pages (+ clips on no page) -------------------------------------------------
         gone_tracks = set()
+        for k in dc_req:
+            try:
+                t = int(k)
+            except (TypeError, ValueError):
+                raise PushError(f"deletedClips: {k!r} is not a clip id. Nothing written.")
+            if t not in O:
+                clip_lines.append(f"#{t} clip is already deleted in this file; skipped")
+                continue
+            if O[t][0] != "Track":
+                raise PushError(f"deletedClips: #{t} is not a clip. Nothing written.")
+            gone_tracks.add(t)
+        dc_set = set(gone_tracks)
         for sid in scene_gone:
             gone_tracks |= set(refs(O[sid][1].get("tracks")))
         all_scene_ids = [i for i, (t, _) in O.items() if t == "Scene"]
@@ -1287,7 +1325,7 @@ def make_plan(p, payload):
         for sid in all_scene_ids:
             if sid not in scene_gone:
                 listed_elsewhere |= set(refs(O[sid][1].get("tracks")))
-        shared = gone_tracks & listed_elsewhere
+        shared = (gone_tracks & listed_elsewhere) - dc_set
         if shared:
             raise PushError("deletedScenes: clip(s) " + ", ".join("#%d" % x for x in sorted(shared)[:8]) +
                             " are also listed by a page that stays. Nothing written.")
@@ -1299,7 +1337,7 @@ def make_plan(p, payload):
             clip_gone |= _clip_rows(t, O)
         n_clip_rows = len(clip_gone)
         ok_lists = {("Group", "tracks"), ("Group", "previouslyPlayingTracks"), ("Scene", "previouslyPlayingTracks"),
-                    ("Sequence", "sequenceTracks")}
+                    ("Sequence", "sequenceTracks"), ("Scene", "tracks")}   # Scene.tracks: a page that stays drops the deleted clip
         doomed_all = set(scene_gone) | clip_gone
         for oid, (ot, od) in O.items():
             if oid in doomed_all or oid in {w for sid in scene_gone for w in refs(O[sid][1].get("widgets"))}:
@@ -1315,7 +1353,11 @@ def make_plan(p, payload):
     deleted = set()
     for k in payload.get("deleted") or []:
         oid = int(k)
-        if oid not in O or O[oid][0] not in WIDGET_TYPES:
+        if oid not in O:
+            # already gone (e.g. deleted by an earlier save of the same editor session): nothing to do
+            pl.lines.append(f"#{oid} is already deleted in this file; skipped")
+            continue
+        if O[oid][0] not in WIDGET_TYPES:
             raise PushError(f"#{k} is not a widget in this file (clips can't be deleted in this step)")
         deleted.add(oid)
     for oid, (t, d) in O.items():
@@ -1570,6 +1612,11 @@ def make_plan(p, payload):
                     if any(x in mapping for x in _refs_of(val)):
                         cur = pl.sql_changed.get(oid, p.raw[oid])
                         pl.sql_changed[oid] = _touch_refs(cur, key, mapping, strict=True)
+            # 2026-12-09: a list that got a ref appended in this save (new clip) AND lost a deleted clip:
+            # the read-back expectation must not still contain the deleted clip
+            for ok_key, (op0, want0, expect0) in list(pl.obj_ref_expect.items()):
+                if op0 != "set" and isinstance(expect0, list):
+                    pl.obj_ref_expect[ok_key] = (op0, want0, [x for x in expect0 if not (str(x[1]).isdigit() and int(x[1]) in clip_gone)])
             pl.lines.extend(clip_lines)
         for sid in scene_gone:
             pl.sql_changed.pop(sid, None)
@@ -1583,7 +1630,7 @@ def make_plan(p, payload):
     for sid in all_scenes:
         sd = O[sid][1] if sid in O else json.loads(pl.sql_new[sid][1])
         for w in refs(sd.get("widgets")) + refs(sd.get("tracks")):
-            if w in deleted or w not in O or O[w][0] == "TextWidget":
+            if w in deleted or w in clip_gone or w not in O or O[w][0] == "TextWidget":
                 continue
             fr = edits.get(w, {}).get("frame") or lp_core.ref_rect(O[w][1])
             final[w] = (sid, fr)
@@ -1627,6 +1674,10 @@ def make_plan(p, payload):
     def wid_of(key):
         if str(key) in uid2id:
             return uid2id[str(key)]
+        # 27_copy_widgets: a clip copied with Ctrl+C / Ctrl+V is a Track created in this push (create uid);
+        # its actions are written like any clip's (Trigger "<new id>:<gesture>" in the Internal profile)
+        if str(key) in pl.obj_ids and pl.sql_new[pl.obj_ids[str(key)]][0] == "Track":
+            return pl.obj_ids[str(key)]
         try:
             oid = int(key)
         except ValueError:
@@ -1781,8 +1832,17 @@ def make_plan(p, payload):
                     g = e.get("g")
                     if not g or not isinstance(g, str):
                         raise PushError(f"#{oid}: action group without a gesture")
-                    acts = [build_action(dict(a, subj=_map_subj(a.get("subj"), uid_map)), e.get("b"), orig, tm)
-                            for a in (e.get("a") or [])]
+                    acts = []
+                    for a in (e.get("a") or []):
+                        a = dict(a, subj=_map_subj(a.get("subj"), uid_map))
+                        for k in ("p", "x"):            # 27_copy_widgets: parameters can name a copied clip too
+                            if k in a:
+                                a[k] = _map_vals(a[k], uid_map)
+                                left = _uid_tokens(a[k])
+                                if left:
+                                    raise PushError(f"#{oid}: an action parameter still names the new object "
+                                                    f"{left[0]!r}, which is not in this push. Nothing written.")
+                        acts.append(build_action(a, e.get("b"), orig, tm))
                     for a in acts:      # G1 guard: a target must be a real id (#123, #123:param)
                         for tok in [x.strip() for x in str(a.get("Subject") or "").split(",")]:
                             if tok.startswith("#") and not re.match(r"^#\d+(?::|$)", tok):

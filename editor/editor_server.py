@@ -42,7 +42,7 @@ STATE = {"path": None, "token": None, "loadId": 0}
 RECENT_FILE = HERE / "recent_projects.json"
 # what a Push / Save as takes from the page (23_save_points: + savepoints {keep, remove}, version for archive\)
 PAYLOAD_KEYS = ("edits", "actions", "added", "deleted", "deletedScenes", "deletedGroups", "ghosts", "mixer", "hw",
-                "create", "refs", "savepoints", "version", "withClips", "orphanClips")   # 24_ui_fixes: Delete page flags
+                "create", "refs", "savepoints", "version", "withClips", "orphanClips", "deletedClips")   # 24_ui_fixes: Delete page flags
 RECENT_MAX = 8
 
 

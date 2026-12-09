@@ -44,15 +44,25 @@ The label above the selection (for example `x 2 · y 1.25 · 0.5 × 1`) shows th
 ### About the grid
 When nothing is selected, the Widget tab names the page and its grid, for example `grid 5 × 3 units`. The editor shows the page grid; it does not change it.
 
-## Duplicate, delete, undo
+## Copy, paste, duplicate, delete, undo
 
 | Do this | Shortcut |
 |---|---|
-| Duplicate the selection | **Ctrl+D** |
+| Copy the selection (whole widgets) | **Ctrl+C** |
+| Paste it on the open page | **Ctrl+V** |
+| Duplicate the selection (same page) | **Ctrl+D** |
 | Delete the selection | **Del** |
 | Undo / redo | **Ctrl+Z** / **Ctrl+Y** |
 
-Right-click a widget for the same commands, plus copy and paste of its actions:
+Right-click a widget for the same commands (**Copy widget(s)**, **Paste widget(s)**), plus the commands that copy and paste **only actions** (see [Actions](04-actions.md#copy-and-paste-actions)). Right-click on empty space → **Paste N widget(s) here** pastes at that spot.
+
+### Copy and paste whole widgets
+- **Ctrl+C** copies the selected widgets: look, size, options, labels and **all their actions**. A clip keeps its **colour group**.
+- **Controller mappings are not copied** (APC / nano buttons stay on the original widget).
+- Open any page of the same file and press **Ctrl+V**. The copies keep their layout and land at the nearest free spot. If the block fits nowhere on that page, nothing is pasted and the editor says so.
+- An action that points at another widget or clip **inside the copied selection** points at the copy after pasting. Targets outside the selection stay as they are.
+- Pasted actions are already applied: they go out with the next **Save to project file…**. Unapplied drafts of the source are not copied.
+- Clips are pasted empty (no audio). One **Ctrl+Z** undoes the whole paste.
 
 ![Right-click menu of a widget](../images/layout/widget-menu.png)
 

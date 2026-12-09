@@ -1795,6 +1795,32 @@ rep('</style>', '#pagebar button.pgdel{opacity:.45;outline:2px dashed #ff4a5a;ou
     'color:#ffd0d4;border-radius:6px;padding:5px 12px;font-size:13px;pointer-events:none;white-space:nowrap}\n</style>')
 rep('\n</script>\n</body', '\n' + (_lib / 'page_delete.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
+# ---- 27_copy_widgets (Samuel 2026-12-09): Ctrl+C / Ctrl+V = copy / paste WHOLE widgets (actions + clip colour group,
+# no controller mappings), also as right-click items; the action-only copy options are right-click only now.
+rep('\n</script>\n</body', '\n' + (_lib / 'copy_widgets.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+rep('  if (ctl && k=="c" && sel.size==1){ e.preventDefault(); return copyActions(itemByUid([...sel][0])); }\n'
+    '  if (ctl && k=="v" && sel.size && ACLIP){ e.preventDefault(); return pasteActions([...sel],"add"); }',
+    '  if (ctl && k=="c" && sel.size){ e.preventDefault(); return teCopyWidgets(); }   // 27_copy_widgets: whole widgets\n'
+    '  if (ctl && k=="v" && WCLIP){ e.preventDefault(); return tePasteWidgets(); }')
+rep('''    [["Duplicate   Ctrl+D",()=>{ if(!sel.has(it.uid)) sel=new Set([it.uid]); duplicateSel(); }],''',
+    '''    [["Copy widget"+((sel.has(it.uid)&&sel.size>1)?"s ("+sel.size+")":"")+"   Ctrl+C",()=>{ if(!sel.has(it.uid)) sel=new Set([it.uid]); teCopyWidgets(); }],
+     [WCLIP?"Paste widget(s) ("+WCLIP.items.length+")   Ctrl+V":"Paste widget(s)   Ctrl+V  (copy some first)",()=>tePasteWidgets()],
+     ["Duplicate   Ctrl+D",()=>{ if(!sel.has(it.uid)) sel=new Set([it.uid]); duplicateSel(); }],''')
+rep('addItem(`Copy all actions (${L.length} gesture${L.length==1?"":"s"})   Ctrl+C`,', 'addItem(`Copy all actions (${L.length} gesture${L.length==1?"":"s"})`,')
+rep('addItem("   Add to existing actions   Ctrl+V",', 'addItem("   Add to existing actions",')
+rep('Select widgets → right-click → Paste actions (or Ctrl+V).', 'Select widgets → right-click → Paste actions.')
+rep('title="Actions on the clipboard. Right-click widgets → Paste actions (Ctrl+V)"', 'title="Actions on the clipboard. Right-click widgets → Paste actions (right-click only; Ctrl+V pastes whole widgets)"')
+rep('Ctrl+D duplicate · Ctrl+C / Ctrl+V copy / smart-paste actions ·',
+    'Ctrl+D duplicate · Ctrl+C / Ctrl+V copy / paste whole widgets (with actions, also onto another page) · right-click = copy / paste only actions ·')
+# a copied clip keeps its actions: new clips' actions are written now (writer: wid_of accepts a created Track's uid)
+rep('    if (it.isNew && it.kind=="track") continue;\n    actions[uid] = clone(E.actions[uid]); }',
+    '    actions[uid] = clone(E.actions[uid]); }   // 27_copy_widgets: a new clip\'s actions are written too')
+# right-click on empty canvas: paste at that spot (nearest free spot if taken)
+rep('''  ADDK.forEach(d=>{ const r=document.createElement("div"); r.textContent="   "+d.n; r.onclick=()=>{ hideMenu(); addWidget(d, ux, uy); }; M.appendChild(r); });''',
+    '''  ADDK.forEach(d=>{ const r=document.createElement("div"); r.textContent="   "+d.n; r.onclick=()=>{ hideMenu(); addWidget(d, ux, uy); }; M.appendChild(r); });
+  if (WCLIP){ const r=document.createElement("div"); r.textContent="Paste "+WCLIP.items.length+" widget(s) here   Ctrl+V";
+    r.onclick=()=>{ hideMenu(); tePasteWidgets([Math.max(0,Math.floor(ux/SNAP)*SNAP), Math.max(0,Math.floor(uy/SNAP)*SNAP)]); }; M.appendChild(document.createElement("hr")); M.appendChild(r); }''')
+
 # ---- 25_fixes: texts that were not true ----
 # (3) "Save session" stores the session in this browser only (localStorage), never a draft file
 rep('toast("Draft saved","In this browser only (mockup). The real editor saves a draft file next to the project.");',
@@ -1911,6 +1937,23 @@ rep('function hwTrig(t){                   // raw MIDI trigger -> readable',
   return (cc ? "CC "+parseInt(cc[1],16)+" (0x"+cc[1]+")" : hwTrigBase(m[2])) + " · " + tags.join(" · ");
 }
 function hwTrigBase(t){                 // raw MIDI trigger -> readable""")
+
+# ---- 2026-12-09 (master, Samuel live): deleted clips are written (payload deletedClips), no longer skipped
+rep('if (e.deleted && b && b.kind!="track" && b.id!==undefined) deleted.push(uid); }',
+    'if (e.deleted && b && b.kind!="track" && b.id!==undefined) deleted.push(uid); }\n'
+    '  const deletedClips = []; for (const uid in E.edits){ const e = E.edits[uid], b = BYUID[uid]; if (e.deleted && b && b.kind=="track" && b.id!==undefined) deletedClips.push(String(b.id)); }')
+rep('return {edits, actions, added, deleted, create, refs, deletedGroups: DG,',
+    'return {edits, actions, added, deleted, deletedClips, create, refs, deletedGroups: DG,')
+rep('N = NL+NA+NN+ND+NM+NX+NP+NO+WHN+NNEW+NDG+NDS', 'N = NL+NA+NN+ND+NM+NX+NP+NO+WHN+NNEW+NDG+NDS+(P.deletedClips||[]).length')
+rep('if (nDC) s.push(nDC+" deleted clip(s)");', '')
+# ---- 2026-12-09 (master, Samuel live): a clip's colour change is written (Group.tracks remove + append), no longer skipped
+rep('if (e.deleted && b && b.kind=="track" && b.id!==undefined) deletedClips.push(String(b.id)); }',
+    'if (e.deleted && b && b.kind=="track" && b.id!==undefined) deletedClips.push(String(b.id)); }\n'
+    '  for (const uid in E.edits){ const e = E.edits[uid], b = BYUID[uid]; if (!b || b.kind!="track" || b.id===undefined || e.deleted || e.gid===undefined) continue;\n'
+    '    const from = Number(BASE_GID[b.group]), to = colourId(e.gid); if (!from || to===from) continue;\n'
+    '    refs.push({id:from, key:"tracks", op:"remove", ref:["Track", Number(b.id)]}); refs.push({id:to, key:"tracks", op:"append", ref:["Track", Number(b.id)]}); }')
+rep('if (nGid) s.push(nGid+" colour-group move(s)");', '', count=2)
+rep('NDS+(P.deletedClips||[]).length', 'NDS+(P.deletedClips||[]).length+Object.values(E.edits).filter(e=>e.gid!==undefined&&!e.deleted).length')
 
 (here / "editor_core.template.html").write_text(out, encoding="utf-8")
 print("ok", len(out))

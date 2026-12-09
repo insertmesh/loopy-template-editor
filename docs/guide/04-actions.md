@@ -77,10 +77,11 @@ Only applied actions are written. If drafts are left, the save window warns you 
 
 ## Copy and paste actions
 
-1. Select one widget and press **Ctrl+C** (or right-click → **Copy all actions**, or **Copy only "…"** for one gesture).
-2. Select one or more other widgets and press **Ctrl+V** to add the actions.
-3. Or right-click → **Paste actions from "…"** and choose:
-   - **Add to existing actions** (Ctrl+V)
+Copying only actions is in the right-click menu (Ctrl+C / Ctrl+V copy whole widgets, see [Pages and layout](03-pages-and-layout.md#copy-and-paste-whole-widgets)).
+
+1. Right-click one widget → **Copy all actions**, or **Copy only "…"** for one gesture.
+2. Select one or more other widgets, right-click → **Paste actions from "…"** and choose:
+   - **Add to existing actions**
    - **Replace the same gestures**
    - **Replace all actions**
 
