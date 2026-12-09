@@ -1,0 +1,619 @@
+{
+ "_about": "Controllers view (R6): photo + shapes in percent of the photo. Written by the editor's Save shapes; safe to edit by hand.",
+ "device": "APC Key 25 mk2 Control",
+ "short": "APC Key 25 mk2",
+ "img": "Akai_MPC_25_Key_MK2_edited.jpg",
+ "imgW": 2656,
+ "imgH": 1600,
+ "crop": {
+  "x": 0,
+  "y": 0,
+  "w": 100,
+  "h": 100
+ },
+ "shapes": {
+  "pad_0": {
+   "x": 2.7861,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_1": {
+   "x": 9.6611,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_2": {
+   "x": 16.5361,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_3": {
+   "x": 23.4111,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_4": {
+   "x": 30.2861,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_5": {
+   "x": 37.1611,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_6": {
+   "x": 44.0361,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_7": {
+   "x": 50.9111,
+   "y": 35.4375,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_8": {
+   "x": 2.7861,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_9": {
+   "x": 9.6611,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_10": {
+   "x": 16.5361,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_11": {
+   "x": 23.4111,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_12": {
+   "x": 30.2861,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_13": {
+   "x": 37.1611,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_14": {
+   "x": 44.0361,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_15": {
+   "x": 50.9111,
+   "y": 27.8281,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_16": {
+   "x": 2.7861,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_17": {
+   "x": 9.6611,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_18": {
+   "x": 16.5361,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_19": {
+   "x": 23.4111,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_20": {
+   "x": 30.2861,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_21": {
+   "x": 37.1611,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_22": {
+   "x": 44.0361,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_23": {
+   "x": 50.9111,
+   "y": 20.2188,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_24": {
+   "x": 2.7861,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_25": {
+   "x": 9.6611,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_26": {
+   "x": 16.5361,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_27": {
+   "x": 23.4111,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_28": {
+   "x": 30.2861,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_29": {
+   "x": 37.1611,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_30": {
+   "x": 44.0361,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_31": {
+   "x": 50.9111,
+   "y": 12.6094,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_32": {
+   "x": 2.7861,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_33": {
+   "x": 9.6611,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_34": {
+   "x": 16.5361,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_35": {
+   "x": 23.4111,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_36": {
+   "x": 30.2861,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_37": {
+   "x": 37.1611,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_38": {
+   "x": 44.0361,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_39": {
+   "x": 50.9111,
+   "y": 5.0,
+   "w": 5.9111,
+   "h": 6.0,
+   "type": "button",
+   "grp": "pads"
+  },
+  "track_1": {
+   "x": 4.4428,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "track_2": {
+   "x": 11.3178,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "track_3": {
+   "x": 18.1928,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "track_4": {
+   "x": 25.0678,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "track_5": {
+   "x": 31.9428,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "track_6": {
+   "x": 38.8178,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "track_7": {
+   "x": 45.6928,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "track_8": {
+   "x": 52.5678,
+   "y": 44.0,
+   "w": 2.4849,
+   "h": 4.375,
+   "type": "button",
+   "grp": "track"
+  },
+  "scene_1": {
+   "x": 59.375,
+   "y": 5.6875,
+   "w": 2.6732,
+   "h": 4.5,
+   "type": "button",
+   "grp": "scene"
+  },
+  "scene_2": {
+   "x": 59.375,
+   "y": 13.375,
+   "w": 2.6732,
+   "h": 4.5,
+   "type": "button",
+   "grp": "scene"
+  },
+  "scene_3": {
+   "x": 59.375,
+   "y": 21.0,
+   "w": 2.6732,
+   "h": 4.5,
+   "type": "button",
+   "grp": "scene"
+  },
+  "scene_4": {
+   "x": 59.375,
+   "y": 28.5625,
+   "w": 2.6732,
+   "h": 4.5,
+   "type": "button",
+   "grp": "scene"
+  },
+  "scene_5": {
+   "x": 59.375,
+   "y": 36.0625,
+   "w": 2.6732,
+   "h": 4.5,
+   "type": "button",
+   "grp": "scene"
+  },
+  "stop_all": {
+   "x": 59.375,
+   "y": 43.75,
+   "w": 2.6732,
+   "h": 4.375,
+   "type": "button",
+   "grp": "scene"
+  },
+  "knob_1": {
+   "x": 64.1943,
+   "y": 9.4375,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "knob_5": {
+   "x": 64.1943,
+   "y": 23.3125,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "knob_2": {
+   "x": 73.1175,
+   "y": 9.4375,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "knob_6": {
+   "x": 73.1175,
+   "y": 23.3125,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "knob_3": {
+   "x": 82.2666,
+   "y": 9.4375,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "knob_7": {
+   "x": 82.2666,
+   "y": 23.3125,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "knob_4": {
+   "x": 91.6792,
+   "y": 9.4375,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "knob_8": {
+   "x": 91.6792,
+   "y": 23.3125,
+   "w": 4.5181,
+   "h": 7.5,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "sustain": {
+   "x": 64.7214,
+   "y": 36.3125,
+   "w": 4.1416,
+   "h": 4.1875,
+   "type": "button",
+   "grp": "buttons"
+  },
+  "oct_down": {
+   "x": 71.5738,
+   "y": 36.3125,
+   "w": 4.1039,
+   "h": 4.1875,
+   "type": "button",
+   "grp": "buttons"
+  },
+  "oct_up": {
+   "x": 78.4639,
+   "y": 36.3125,
+   "w": 4.1416,
+   "h": 4.1875,
+   "type": "button",
+   "grp": "buttons"
+  },
+  "play": {
+   "x": 85.3539,
+   "y": 36.3125,
+   "w": 4.1792,
+   "h": 4.1875,
+   "type": "button",
+   "grp": "buttons"
+  },
+  "record": {
+   "x": 92.2063,
+   "y": 36.3125,
+   "w": 4.2169,
+   "h": 4.1875,
+   "type": "button",
+   "grp": "buttons"
+  },
+  "shift": {
+   "x": 64.7214,
+   "y": 43.875,
+   "w": 4.1416,
+   "h": 4.1875,
+   "type": "button"
+  },
+  "keybed": {
+   "x": 3.3886,
+   "y": 55.0,
+   "w": 92.9217,
+   "h": 44.5625,
+   "type": "button"
+  }
+ },
+ "nomap": [
+  {
+   "id": "oct_down",
+   "label": "Octave −",
+   "why": "Shifts the APC's own keyboard down an octave inside the controller. It sends no MIDI message, so Loopy never sees it."
+  },
+  {
+   "id": "oct_up",
+   "label": "Octave +",
+   "why": "Shifts the APC's own keyboard up an octave inside the controller. It sends no MIDI message, so Loopy never sees it."
+  }
+ ],
+ "layers": {
+  "layerKey": {
+   "id": "shift",
+   "label": "SHIFT"
+  },
+  "shiftIds": "^(pad_\\d+|track_[1-4]|scene_\\d)$",
+  "shiftNames": {
+   "track_1": "▲ Up",
+   "track_2": "▼ Down",
+   "track_3": "◀ Left",
+   "track_4": "▶ Right",
+   "scene_1": "Clip stop",
+   "scene_2": "Solo",
+   "scene_3": "Mute",
+   "scene_4": "Rec arm",
+   "scene_5": "Select"
+  },
+  "setKeys": [
+   {
+    "id": "track_5",
+    "label": "VOL",
+    "name": "Volume"
+   },
+   {
+    "id": "track_7",
+    "label": "SEND",
+    "name": "Send"
+   },
+   {
+    "id": "track_6",
+    "label": "PAN",
+    "name": "Pan"
+   },
+   {
+    "id": "track_8",
+    "label": "DEV",
+    "name": "Device"
+   }
+  ],
+  "setIds": "^knob_\\d$"
+ }
+}

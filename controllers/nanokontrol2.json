@@ -1,0 +1,1954 @@
+{
+ "device": "Korg nanoKONTROL2",
+ "id": "nanokontrol2",
+ "schema": 1,
+ "generated": "2026-11-24",
+ "summary": "8 strips (knob, S, M, R, fader) + transport block. Korg default = CC mode, MIDI channel 1.",
+ "confidence": {
+  "overall": "high: faders CC0-7, S CC32-39, M CC48-55, R CC64-71, TRACK ◄/► CC58/59, CYCLE CC46 are confirmed by the Pass11 profile; knobs CC16-23 and PLAY/STOP/REW/FF/REC/MARKER are the Korg defaults from memory and not confirmed by a document I could open (medium-high)",
+  "template_bindings": "high"
+ },
+ "sources": [
+  "S2",
+  "S3"
+ ],
+ "midi_in_out": "Device name in Loopy: \"nanoKONTROL2 SLIDER/KNOB\". Must be in CC mode (Korg Kontrol Editor default; hold SET+◄+► at power-on resets to factory scenes in Korg mode docs).",
+ "controls": [
+  {
+   "id": "knob_1",
+   "label": "Knob 1",
+   "group": "Strip 1",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 16,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 27.0,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_1",
+   "label": "S button 1 (Solo)",
+   "group": "Strip 1",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 32,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 27.0,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0207f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_1",
+   "label": "M button 1 (Mute)",
+   "group": "Strip 1",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 48,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 27.0,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0307f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_1",
+   "label": "R button 1 (Record)",
+   "group": "Strip 1",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 64,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 27.0,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0407f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_1",
+   "label": "Fader 1",
+   "group": "Strip 1",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 0,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 29.0,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b000",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Pads'",
+       "short": "Pads",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob_2",
+   "label": "Knob 2",
+   "group": "Strip 2",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 17,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 36.1,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_2",
+   "label": "S button 2 (Solo)",
+   "group": "Strip 2",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 33,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 36.1,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0217f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_2",
+   "label": "M button 2 (Mute)",
+   "group": "Strip 2",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 49,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 36.1,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0317f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_2",
+   "label": "R button 2 (Record)",
+   "group": "Strip 2",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 65,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 36.1,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0417f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_2",
+   "label": "Fader 2",
+   "group": "Strip 2",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 1,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 38.1,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b001",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Keys'",
+       "short": "Keys",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob_3",
+   "label": "Knob 3",
+   "group": "Strip 3",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 18,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 45.2,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_3",
+   "label": "S button 3 (Solo)",
+   "group": "Strip 3",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 34,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 45.2,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0227f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_3",
+   "label": "M button 3 (Mute)",
+   "group": "Strip 3",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 50,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 45.2,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0327f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_3",
+   "label": "R button 3 (Record)",
+   "group": "Strip 3",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 66,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 45.2,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0427f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_3",
+   "label": "Fader 3",
+   "group": "Strip 3",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 2,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 47.2,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b002",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Vox'",
+       "short": "Vox",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob_4",
+   "label": "Knob 4",
+   "group": "Strip 4",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 19,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 54.3,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_4",
+   "label": "S button 4 (Solo)",
+   "group": "Strip 4",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 35,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 54.3,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0237f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_4",
+   "label": "M button 4 (Mute)",
+   "group": "Strip 4",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 51,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 54.3,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0337f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_4",
+   "label": "R button 4 (Record)",
+   "group": "Strip 4",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 67,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 54.3,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0437f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_4",
+   "label": "Fader 4",
+   "group": "Strip 4",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 3,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 56.3,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b003",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Guit'",
+       "short": "Guit",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob_5",
+   "label": "Knob 5",
+   "group": "Strip 5",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 20,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 63.4,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_5",
+   "label": "S button 5 (Solo)",
+   "group": "Strip 5",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 36,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 63.4,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0247f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_5",
+   "label": "M button 5 (Mute)",
+   "group": "Strip 5",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 52,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 63.4,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0347f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_5",
+   "label": "R button 5 (Record)",
+   "group": "Strip 5",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 68,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 63.4,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0447f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_5",
+   "label": "Fader 5",
+   "group": "Strip 5",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 4,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 65.4,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b004",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Lead'",
+       "short": "Lead",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob_6",
+   "label": "Knob 6",
+   "group": "Strip 6",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 21,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 72.5,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_6",
+   "label": "S button 6 (Solo)",
+   "group": "Strip 6",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 37,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 72.5,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0257f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_6",
+   "label": "M button 6 (Mute)",
+   "group": "Strip 6",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 53,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 72.5,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0357f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      },
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_6",
+   "label": "R button 6 (Record)",
+   "group": "Strip 6",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 69,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 72.5,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0457f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_6",
+   "label": "Fader 6",
+   "group": "Strip 6",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 5,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 74.5,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b005",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Bass'",
+       "short": "Bass",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob_7",
+   "label": "Knob 7",
+   "group": "Strip 7",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 22,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 81.6,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_7",
+   "label": "S button 7 (Solo)",
+   "group": "Strip 7",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 38,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 81.6,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0267f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_7",
+   "label": "M button 7 (Mute)",
+   "group": "Strip 7",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 54,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 81.6,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0367f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_7",
+   "label": "R button 7 (Record)",
+   "group": "Strip 7",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 70,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 81.6,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0467f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_7",
+   "label": "Fader 7",
+   "group": "Strip 7",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 6,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 83.6,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b006",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Drums'",
+       "short": "Drums",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "knob_8",
+   "label": "Knob 8",
+   "group": "Strip 8",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 23,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Not bound in Pass11.",
+   "confidence": "high",
+   "source": "S3 + memory",
+   "draw": {
+    "x": 90.69999999999999,
+    "y": 2,
+    "w": 8.6,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "s_8",
+   "label": "S button 8 (Solo)",
+   "group": "Strip 8",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 39,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "Internal by default (lights while pressed/toggled by the unit); in External LED mode the host sends CC value 127/0 on the same CC."
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 90.69999999999999,
+    "y": 12,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0277f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'S' on page 🎤",
+       "short": "S",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "m_8",
+   "label": "M button 8 (Mute)",
+   "group": "Strip 8",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 55,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 90.69999999999999,
+    "y": 19,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0377f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'M' on page 🎤",
+       "short": "M",
+       "page": "🎤",
+       "on_current_page": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_8",
+   "label": "R button 8 (Record)",
+   "group": "Strip 8",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": 71,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 90.69999999999999,
+    "y": 26,
+    "w": 8.6,
+    "h": 5.5
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b0477f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Long-press ButtonWidget 'RVRS' on page 🎤 (OLD scene copy - not one of the 7 current pages)",
+       "short": "RVRS",
+       "page": "🎤",
+       "on_current_page": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fader_8",
+   "label": "Fader 8",
+   "group": "Strip 8",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": 7,
+    "channel": 1,
+    "value": "0-127 absolute"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 92.69999999999999,
+    "y": 33,
+    "w": 4.6,
+    "h": 16
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "continuous",
+     "trigger_raw": "b007",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Volume of group 'Perc'",
+       "short": "Perc",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "track_prev",
+   "label": "TRACK ◄",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 58,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 1,
+    "y": 2,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b03a7f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Undo",
+       "short": "Undo",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "track_next",
+   "label": "TRACK ►",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 59,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 9,
+    "y": 2,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b03b7f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Redo",
+       "short": "Redo",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cycle",
+   "label": "CYCLE",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 46,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 + S2",
+   "draw": {
+    "x": 1,
+    "y": 12,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": [
+    {
+     "profile": "01-Clips",
+     "gesture": "press",
+     "trigger_raw": "b02e7f",
+     "qualifier": null,
+     "actions": [
+      {
+       "text": "Merge tracks (source: Gesture Target)",
+       "short": "Track Merge",
+       "page": null,
+       "on_current_page": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "marker_set",
+   "label": "MARKER SET",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 60,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 1,
+    "y": 22,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "marker_prev",
+   "label": "MARKER ◄",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 61,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 9,
+    "y": 22,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "marker_next",
+   "label": "MARKER ►",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 62,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 17,
+    "y": 22,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "rew",
+   "label": "REW ◄◄",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 43,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 1,
+    "y": 34,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "ff",
+   "label": "FF ►►",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 44,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 9,
+    "y": 34,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "stop",
+   "label": "STOP ■",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 42,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 17,
+    "y": 34,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "play",
+   "label": "PLAY ►",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 41,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 1,
+    "y": 42,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "rec",
+   "label": "REC ●",
+   "group": "Transport block",
+   "type": "transport",
+   "message": {
+    "type": "cc",
+    "number": 45,
+    "channel": 1,
+    "value": "127 on press, 0 on release"
+   },
+   "behavior": "momentary (CC mode)",
+   "led": {
+    "type": "LED",
+    "how": "as S button"
+   },
+   "notes": "",
+   "confidence": "high",
+   "source": "S3 (memory of Korg default; not seen in file)",
+   "draw": {
+    "x": 9,
+    "y": 42,
+    "w": 7.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  }
+ ],
+ "template_extras": [],
+ "draw": {
+  "w": 100,
+  "h": 52
+ },
+ "gaps": [
+  "Korg official MIDI-implementation TXT not opened (search found the page but not the table). Verify with a MIDI monitor.",
+  "Pass11: CC53 (M button 6) triggers both a Solo button (same widget as CC37) and Mute 6: looks like an accidental extra action.",
+  "Pass11: R buttons CC64-71 target RVRS widgets in an OLD scene copy (ids 7236...7274), not on a current page; M/S buttons target the current 🎤 page (mixer strips).",
+  "The 8 knobs are not bound in Pass11."
+ ],
+ "sources_detail": {
+  "S2": {
+   "what": "Samuel's own Pass11 project file: tests\\Lp8x5_Test_LABPass11.lpproj, Control Profiles (APC + nanoKONTROL2) and Project.sqlite",
+   "url": "Loopy Pro test project Lp8x5_Test_LABPass11.lpproj (author's own file, not published)",
+   "used_for": "knob CC48-55, what each control does in the template",
+   "read": "copied to a scratch folder, decoded with a script; read-only"
+  },
+  "S3": {
+   "what": "Korg nanoKONTROL2 default CC-mode map",
+   "url": "Korg nanoKONTROL2 MIDI implementation TXT on korg.com (not opened); numbers from my memory + confirmed partly by S2",
+   "used_for": "knobs CC16-23, transport CC41-45, marker CC60-62",
+   "read": "NOT opened"
+  }
+ }
+}

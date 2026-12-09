@@ -1,0 +1,3901 @@
+{
+ "meta": {
+  "generated": "2026-11-17",
+  "sources": [
+   "https://loopypro.com/manual",
+   "https://wiki.loopypro.com/Action_List",
+   "https://wiki.loopypro.com/Actions_Tips"
+  ],
+  "manual_version_note": "Manual fetched 2026-11-17; describes Loopy Pro 2.0.x (change log lists up to 2.0.5, text mentions 2.0.6). Wiki Action List is complete as of 1.1.24 only.",
+  "sample_file": "02_prototype/actions_LP8x5_v0.5_export.csv (1439 actions, 34 identifiers)",
+  "markers": "[U] = unverified / inferred, needs an iPad test"
+ },
+ "actions": [
+  {
+   "name": "Play/Stop",
+   "group": "Clip",
+   "identifier_in_file": "Track Play/Stop",
+   "identifier_guess": null,
+   "desc": "Start or stop clip playback.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "play",
+      "stop"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": "how to sync with the master timeline",
+     "values": [
+      "Default",
+      "None",
+      "Master",
+      "Loop",
+      "Custom"
+     ],
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+    },
+    {
+     "name": "Fade In/Out",
+     "type": "bool",
+     "desc": "volume ramp in/out"
+    },
+    {
+     "name": "Respect Play Groups",
+     "type": "bool",
+     "desc": "apply play-group logic"
+    },
+    {
+     "name": "Loop vs Play Once",
+     "type": "enum",
+     "desc": "loop continuously or play once",
+     "values": [
+      "loop",
+      "once"
+     ],
+     "file_key": "Play Once"
+    },
+    {
+     "name": "Record If Empty",
+     "type": "bool",
+     "desc": "start recording when clip empty",
+     "file_key": "Record If Empty"
+    },
+    {
+     "name": "Record Setup",
+     "type": "object",
+     "desc": "recording config used by Record If Empty",
+     "file_key": "Record Configuration"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 139,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": "File also stores Duration/Offset/Subsample/Time Unit params on the 16 clip-slicer slice buttons (Type 1). Same identifier is used with 'Play Group #N' subjects."
+  },
+  {
+   "name": "Solo",
+   "group": "Clip",
+   "identifier_in_file": "Track Solo",
+   "identifier_guess": null,
+   "desc": "Start clip and stop the others in a context.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "solo",
+      "unsolo"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Solo Context",
+     "type": "enum",
+     "desc": "which other clips are stopped",
+     "values": [
+      "Color",
+      "All Loops"
+     ]
+    },
+    {
+     "name": "Excluded list",
+     "type": "list",
+     "desc": "clips/colours/play groups excluded"
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": "how to sync with the master timeline",
+     "values": [
+      "Default",
+      "None",
+      "Master",
+      "Loop",
+      "Custom"
+     ],
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+    },
+    {
+     "name": "Fade In/Out",
+     "type": "bool",
+     "desc": "volume ramp"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 11,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null
+  },
+  {
+   "name": "Mute",
+   "group": "Clip",
+   "identifier_in_file": "Mute",
+   "identifier_guess": null,
+   "desc": "Silence a clip (may keep playing).",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "mute",
+      "unmute"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "fade duration",
+     "file_key": "Ramp Duration + Ramp Unit"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 10,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": "[U] identifier 'Mute' is probably Clip Mute; sample uses it with Group #N / Next Tapped subjects only."
+  },
+  {
+   "name": "Record",
+   "group": "Clip",
+   "identifier_in_file": "Track Record/Stop",
+   "identifier_guess": null,
+   "desc": "Start/stop recording a clip.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "record",
+      "stop"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Use Default Settings",
+     "type": "bool",
+     "desc": "use settings from clip/colour/global or override"
+    },
+    {
+     "name": "If Clip Has Audio",
+     "type": "enum",
+     "desc": "what to do if clip already recorded",
+     "values": [
+      "Do Nothing",
+      "Toggle Playback",
+      "Play If Stopped/Overdub If Playing",
+      "Overdub",
+      "Rerecord"
+     ],
+     "file_key": "Non Empty Track Action (int; 0 and 3 seen) [U]"
+    },
+    {
+     "name": "If Counting In/Out",
+     "type": "bool",
+     "desc": "(1.1.19 setting)",
+     "file_key": "Immediate If Count In Progress"
+    },
+    {
+     "name": "Other record settings",
+     "type": "object",
+     "desc": "see Clip Settings > Recording"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 55,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null
+  },
+  {
+   "name": "Adjust Parameter",
+   "group": "Clip",
+   "identifier_in_file": "Track Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust volume, balance, pitch, speed, rate, overdub feedback or input gain of clips (colours use same dialog).",
+   "parameters": [
+    {
+     "name": "Parameter",
+     "type": "enum",
+     "desc": "which parameter",
+     "values": [
+      "Volume",
+      "Balance",
+      "Pitch",
+      "Speed",
+      "Rate",
+      "Overdub Feedback",
+      "Input Gain",
+      "Send N"
+     ],
+     "file_key": "Parameter (string; seen: Overdub Feedback, Rate, Send 1..N)"
+    },
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 65,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null
+  },
+  {
+   "name": "Adjust Playhead",
+   "group": "Clip",
+   "identifier_in_file": "Playhead",
+   "identifier_guess": null,
+   "desc": "Move through clip: continuous, jump, or nudge.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Clear Clip",
+   "group": "Clip",
+   "identifier_in_file": "Clear Track",
+   "identifier_guess": null,
+   "desc": "Clear all audio content of a clip.",
+   "parameters": [
+    {
+     "name": "If Recording",
+     "type": "enum",
+     "desc": "what to do if clip is recording",
+     "values": [
+      "Stop Recording only",
+      "Clear Clip"
+     ]
+    },
+    {
+     "name": "Preserve Clock",
+     "type": "bool",
+     "desc": "(file only; not in manual)",
+     "file_key": "Preserve Clock"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 18,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null
+  },
+  {
+   "name": "Merge/Move",
+   "group": "Clip",
+   "identifier_in_file": "Track Merge",
+   "identifier_guess": null,
+   "desc": "Copy/move audio from one clip into another (2.0: concatenate).",
+   "parameters": [
+    {
+     "name": "Source clip",
+     "type": "target",
+     "desc": "source clip (Specific / Next Tapped / Gesture Target)",
+     "file_key": "Source Track"
+    },
+    {
+     "name": "Clear Source After Merge",
+     "type": "bool",
+     "desc": "move instead of copy"
+    },
+    {
+     "name": "Play Target",
+     "type": "bool",
+     "desc": "start target if stopped"
+    },
+    {
+     "name": "Mode / Options",
+     "type": "int",
+     "desc": "(file: ints; meaning [U])",
+     "file_key": "Mode, Options"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 9,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null
+  },
+  {
+   "name": "Multiply Clip Length",
+   "group": "Clip",
+   "identifier_in_file": "Multiply Track",
+   "identifier_guess": null,
+   "desc": "Double the clip length.",
+   "parameters": [
+    {
+     "name": "Pad with Silence",
+     "type": "bool",
+     "desc": "pad instead of repeating"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Divide Clip Length",
+   "group": "Clip",
+   "identifier_in_file": "Divide Track",
+   "identifier_guess": null,
+   "desc": "Halve the clip length.",
+   "parameters": [],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Show Detail Screen",
+   "group": "Clip",
+   "identifier_in_file": "Show Track Detail",
+   "identifier_guess": null,
+   "desc": "Open clip detail screen.",
+   "parameters": [],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": "[U] the file's 'Show Track Editor' might be this instead of Show Editor.",
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Show Editor (2.0)",
+   "group": "Clip",
+   "identifier_in_file": "Show Track Editor",
+   "identifier_guess": null,
+   "desc": "Show audio/MIDI editor of clip.",
+   "parameters": [],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 2,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": "[U] mapping of 'Show Track Editor' to this vs Show Detail Screen."
+  },
+  {
+   "name": "Select",
+   "group": "Clip",
+   "identifier_in_file": "Track Select",
+   "identifier_guess": null,
+   "desc": "Select a clip (white dot). Targets also: next/previous clip, clip above/below/left/right.",
+   "parameters": [
+    {
+     "name": "Selection target",
+     "type": "enum",
+     "desc": "which clip to select",
+     "values": [
+      "specific",
+      "next",
+      "previous",
+      "left",
+      "right",
+      "above",
+      "below"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 90,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": "Sample: always subject 'Gesture Target' or #id (swipe gestures). Direction targets (Next/Previous/Above/Below) not seen in sample [U]."
+  },
+  {
+   "name": "Phase Align Clip",
+   "group": "Clip",
+   "identifier_in_file": "Phase Align Track",
+   "identifier_guess": null,
+   "desc": "Re-align a clip's playhead with clock; can re-enable phase lock.",
+   "parameters": [
+    {
+     "name": "Set Phase Lock",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Phase Quantum",
+     "type": "enum",
+     "desc": "e.g. Whole Loop Duration, 1 Bar, custom"
+    },
+    {
+     "name": "Transition",
+     "type": "enum",
+     "desc": "None / Constant Pitch Speed Up-Down / Variable Pitch Speed Up-Down"
+    },
+    {
+     "name": "Transition time",
+     "type": "time",
+     "desc": ""
+    },
+    {
+     "name": "Reset Rate",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Final Playback Rate",
+     "type": "number",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Offset Clip (2.0)",
+   "group": "Clip",
+   "identifier_in_file": "Track Offset",
+   "identifier_guess": null,
+   "desc": "Rotate clip audio (impulse: align old start to current clock; continuous: shift).",
+   "parameters": [
+    {
+     "name": "Relative Control Speed",
+     "type": "number",
+     "desc": "continuous only"
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": "continuous only"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Reverse Clip",
+   "group": "Clip",
+   "identifier_in_file": "Reverse Track",
+   "identifier_guess": null,
+   "desc": "Reverse playback direction.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Toggle",
+      "Reverse",
+      "Forward"
+     ]
+    },
+    {
+     "name": "Reset Phase",
+     "type": "bool",
+     "desc": "keep phase-locked loop aligned"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Peel/Replace Layers",
+   "group": "Clip",
+   "identifier_in_file": "Peel Track",
+   "identifier_guess": null,
+   "desc": "Remove/replace top overdub layers (undo/redo per clip).",
+   "parameters": [
+    {
+     "name": "Layer Count",
+     "type": "int",
+     "desc": ""
+    },
+    {
+     "name": "Individual cycles",
+     "type": "bool",
+     "desc": "2.0: peel individual loop cycles"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_last_tapped",
+    "clip_selected",
+    "clip_all",
+    "clip_next_empty",
+    "clip_this_gesture",
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip",
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": "Peel vs Replace sub-choice not described in the manual [U].",
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Cancel Count Ins/Outs",
+   "group": "Clip",
+   "identifier_in_file": "Cancel Count Ins And Outs",
+   "identifier_guess": null,
+   "desc": "Cancel record/playback count-ins/outs in progress (all clips).",
+   "parameters": [],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Assign Clip Settings (2.0)",
+   "group": "Clip",
+   "identifier_in_file": "Assign Clip Settings",
+   "identifier_guess": null,
+   "desc": "Assign/override any clip setting at global (All Clips), colour or clip level.",
+   "parameters": [
+    {
+     "name": "Any clip setting",
+     "type": "object",
+     "desc": "dozens of settings; file keys seen e.g. Retrospective Recording, Record Auto Count Out, Midi Recording Quantization{type,divisions,amount,swing,randomness,affectsAudio,affectsMIDI}"
+    }
+   ],
+   "target_kinds": [
+    "clip_specific",
+    "clip_next_tapped",
+    "clip_all",
+    "color_specific"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 60,
+   "source_url": "https://loopypro.com/manual#12.2",
+   "notes": null
+  },
+  {
+   "name": "Color Play/Stop",
+   "group": "Color Group",
+   "identifier_in_file": "Group Play/Stop",
+   "identifier_guess": null,
+   "desc": "Same as clip Play/Stop, targeting a colour.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "play",
+      "stop"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": "how to sync with the master timeline",
+     "values": [
+      "Default",
+      "None",
+      "Master",
+      "Loop",
+      "Custom"
+     ],
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.3",
+   "notes": "[U] probably stored as 'Track Play/Stop' with 'Group #N' subject; not seen in sample.",
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Color Solo",
+   "group": "Color Group",
+   "identifier_in_file": "Group Solo",
+   "identifier_guess": null,
+   "desc": "Start colour's clips, stop others (clip solo on a colour).",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "solo",
+      "unsolo"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": "how to sync with the master timeline",
+     "values": [
+      "Default",
+      "None",
+      "Master",
+      "Loop",
+      "Custom"
+     ],
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 9,
+   "source_url": "https://loopypro.com/manual#12.3",
+   "notes": null
+  },
+  {
+   "name": "Mixer Solo",
+   "group": "Color Group",
+   "identifier_in_file": "Group Mixer Solo",
+   "identifier_guess": null,
+   "desc": "Solo/unsolo the colour channel strip in the mixer.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "solo",
+      "unsolo"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.3",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Color Mute",
+   "group": "Color Group",
+   "identifier_in_file": "Group Mute",
+   "identifier_guess": null,
+   "desc": "Mute colour output.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "mute",
+      "unmute"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 8,
+   "source_url": "https://loopypro.com/manual#12.3",
+   "notes": null
+  },
+  {
+   "name": "Color Adjust Parameter",
+   "group": "Color Group",
+   "identifier_in_file": "Group Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust colour volume/balance/pitch/speed/sends. Same dialog as clip Adjust Parameter.",
+   "parameters": [
+    {
+     "name": "Parameter",
+     "type": "enum",
+     "desc": "which parameter",
+     "values": [
+      "Volume",
+      "Balance",
+      "Pitch",
+      "Speed",
+      "Send N"
+     ],
+     "file_key": "Parameter (seen: Balance, Send 3..10)"
+    },
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "color_specific",
+    "color_next_selected",
+    "color_last_selected",
+    "color_of_selected_clip",
+    "color_of_next_tapped_clip",
+    "color_of_last_tapped_clip"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 94,
+   "source_url": "https://loopypro.com/manual#12.3",
+   "notes": "Sample also uses 'Track Parameter' with Group #N subjects (59 rows) - two routes for the same thing [U]."
+  },
+  {
+   "name": "Play Group Play/Stop",
+   "group": "Play Group",
+   "identifier_in_file": "Track Play/Stop",
+   "identifier_guess": null,
+   "desc": "Same as clip Play/Stop; target is a play group.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "play",
+      "stop"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": "how to sync with the master timeline",
+     "values": [
+      "Default",
+      "None",
+      "Master",
+      "Loop",
+      "Custom"
+     ],
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 5,
+   "source_url": "https://loopypro.com/manual#12.4",
+   "notes": "Subject 'Play Group #N' under identifier 'Track Play/Stop'."
+  },
+  {
+   "name": "Set Play Group Mode",
+   "group": "Play Group",
+   "identifier_in_file": "Set Play Group Mode",
+   "identifier_guess": null,
+   "desc": "Change a play group's mode (added 2.0.5).",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "assign",
+      "switch"
+     ]
+    },
+    {
+     "name": "Modes",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "All Clips",
+      "Single Clip",
+      "Independent"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "play_group",
+    "play_group_of_selected_clip",
+    "play_group_of_next_tapped_clip",
+    "play_group_of_last_tapped_clip"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.4",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Assign Group Settings (2.0.5)",
+   "group": "Play Group",
+   "identifier_in_file": "Assign Group Settings",
+   "identifier_guess": null,
+   "desc": "Convenience action to assign play-group settings; named only in change log.",
+   "parameters": [],
+   "target_kinds": [
+    "play_group"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#23.1",
+   "notes": "Only in manual change log 2.0.5, no description [U].",
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Enable/Disable Effect",
+   "group": "Effect",
+   "identifier_in_file": "Enable/Disable Effect",
+   "identifier_guess": null,
+   "desc": "Toggle/enable/disable (bypass) an effect.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "enable",
+      "disable"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "effect"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 45,
+   "source_url": "https://loopypro.com/manual#12.5",
+   "notes": null
+  },
+  {
+   "name": "Adjust Effect Parameter",
+   "group": "Effect",
+   "identifier_in_file": "Adjust Effect Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust a parameter of an effect (built-in or AUv3).",
+   "parameters": [
+    {
+     "name": "Target parameter",
+     "type": "target",
+     "desc": "effect parameter",
+     "file_key": "subject '#<effect>:<param>'"
+    },
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "effect_parameter"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 123,
+   "source_url": "https://loopypro.com/manual#12.5",
+   "notes": null
+  },
+  {
+   "name": "Select Effect Preset",
+   "group": "Effect",
+   "identifier_in_file": "Select Effect Preset",
+   "identifier_guess": null,
+   "desc": "Load a preset of an effect (factory or user).",
+   "parameters": [
+    {
+     "name": "Preset list",
+     "type": "list",
+     "desc": "list of presets (item-source for list widgets)",
+     "file_key": "List (strings 'F:<name>' factory, 'U:<name>' user)"
+    }
+   ],
+   "target_kinds": [
+    "effect"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 10,
+   "source_url": "https://loopypro.com/manual#12.5",
+   "notes": null
+  },
+  {
+   "name": "Open Effect Interface",
+   "group": "Effect",
+   "identifier_in_file": "Open Effect",
+   "identifier_guess": null,
+   "desc": "Show/hide effect UI window.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "show",
+      "hide"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "effect"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 102,
+   "source_url": "https://loopypro.com/manual#12.5",
+   "notes": null
+  },
+  {
+   "name": "Mute/Unmute Audio Source",
+   "group": "Audio Source",
+   "identifier_in_file": "Audio Source Mute",
+   "identifier_guess": null,
+   "desc": "Mute/unmute an audio source (hardware input, AU instrument, IAA).",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "mute",
+      "unmute"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Mute Position",
+     "type": "enum",
+     "desc": "where to mute",
+     "values": [
+      "Post-Fader",
+      "Input"
+     ],
+     "file_key": "Mute At Input (bool)"
+    },
+    {
+     "name": "Invert Value",
+     "type": "bool",
+     "desc": "invert displayed state",
+     "file_key": "Invert"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "fade",
+     "file_key": "Ramp Duration + Ramp Unit"
+    }
+   ],
+   "target_kinds": [
+    "audio_source"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 24,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null
+  },
+  {
+   "name": "Solo Audio Source",
+   "group": "Audio Source",
+   "identifier_in_file": "Audio Source Solo",
+   "identifier_guess": null,
+   "desc": "Solo a source, mute others.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "solo",
+      "unsolo"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Context",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Audio/MIDI Inputs Only",
+      "All Channels"
+     ],
+     "file_key": "All Channels (bool)"
+    }
+   ],
+   "target_kinds": [
+    "audio_source"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 4,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null
+  },
+  {
+   "name": "Adjust Parameter (Audio Source)",
+   "group": "Audio Source",
+   "identifier_in_file": "Audio Source Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust gain, input gain or balance.",
+   "parameters": [
+    {
+     "name": "Parameter",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Gain",
+      "Input Gain",
+      "Balance",
+      "Send N"
+     ],
+     "file_key": "Parameter"
+    },
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "audio_source"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 68,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null
+  },
+  {
+   "name": "Open Audio Unit Interface",
+   "group": "Audio Source",
+   "identifier_in_file": "Open Audio Unit Audio Source",
+   "identifier_guess": null,
+   "desc": "Show/hide AU plugin window.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "show",
+      "hide"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "audio_source"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 7,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null
+  },
+  {
+   "name": "Adjust Audio Unit Parameter",
+   "group": "Audio Source",
+   "identifier_in_file": "Adjust Audio Unit Audio Source Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust a parameter of an AU instrument.",
+   "parameters": [
+    {
+     "name": "Parameter",
+     "type": "target",
+     "desc": "AU parameter",
+     "file_key": "subject '#<id>:<paramIndex>'"
+    },
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "audio_source_parameter"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 63,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null
+  },
+  {
+   "name": "Select Audio Unit Preset",
+   "group": "Audio Source",
+   "identifier_in_file": "Select Audio Unit Audio Source Preset",
+   "identifier_guess": null,
+   "desc": "Activate an AU instrument preset.",
+   "parameters": [
+    {
+     "name": "Preset list",
+     "type": "list",
+     "desc": "list of presets",
+     "file_key": "List ('F:'/'U:' prefix)"
+    }
+   ],
+   "target_kinds": [
+    "audio_source"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 8,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null
+  },
+  {
+   "name": "Mute/Unmute MIDI Source",
+   "group": "MIDI Source",
+   "identifier_in_file": "MIDI Source Mute",
+   "identifier_guess": null,
+   "desc": "Mute/unmute a MIDI source.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "mute",
+      "unmute"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "midi_source"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://wiki.loopypro.com/Action_List",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Solo MIDI Source",
+   "group": "MIDI Source",
+   "identifier_in_file": "MIDI Source Solo",
+   "identifier_guess": null,
+   "desc": "Solo a MIDI source.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "solo",
+      "unsolo"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "midi_source"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://wiki.loopypro.com/Action_List",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Adjust Parameter (MIDI Source)",
+   "group": "MIDI Source",
+   "identifier_in_file": "MIDI Source Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust MIDI source parameter (e.g. velocity fader).",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "midi_source"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://wiki.loopypro.com/Action_List",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Open MIDI Unit Interface",
+   "group": "MIDI Source",
+   "identifier_in_file": "Open MIDI Unit MIDI Source",
+   "identifier_guess": null,
+   "desc": "Show/hide MIDI AU window.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "show",
+      "hide"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "midi_source"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 1,
+   "source_url": "https://wiki.loopypro.com/Action_List",
+   "notes": null
+  },
+  {
+   "name": "Adjust MIDI Unit Parameter",
+   "group": "MIDI Source",
+   "identifier_in_file": "Adjust MIDI Unit MIDI Source Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust a parameter of a MIDI AU.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "midi_source"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://wiki.loopypro.com/Action_List",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Select MIDI Unit Preset",
+   "group": "MIDI Source",
+   "identifier_in_file": "Select MIDI Unit MIDI Source Preset",
+   "identifier_guess": null,
+   "desc": "Activate preset of a MIDI AU.",
+   "parameters": [
+    {
+     "name": "Preset list",
+     "type": "list",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "midi_source"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://wiki.loopypro.com/Action_List",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Enable/Disable MIDI Destination (2.0)",
+   "group": "MIDI Source",
+   "identifier_in_file": "MIDI Destination Toggle",
+   "identifier_guess": null,
+   "desc": "Enable/disable/toggle/switch a MIDI destination of a source.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Toggle",
+      "Enable",
+      "Disable",
+      "Switch"
+     ]
+    },
+    {
+     "name": "Invert Action",
+     "type": "bool",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "midi_destination"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Open MIDI Keyboard (2.0)",
+   "group": "MIDI Source",
+   "identifier_in_file": "Open MIDI Keyboard",
+   "identifier_guess": null,
+   "desc": "Open on-screen keyboard widget from the mixer.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "toggle",
+      "open",
+      "close"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "midi_keyboard"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.6",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Mute/Unmute Bus",
+   "group": "Bus",
+   "identifier_in_file": "Audio Bus Mute",
+   "identifier_guess": null,
+   "desc": "Mute/unmute a bus.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "mute",
+      "unmute"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Invert Value",
+     "type": "bool",
+     "desc": "",
+     "file_key": "Invert"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "",
+     "file_key": "Ramp Duration + Ramp Unit"
+    }
+   ],
+   "target_kinds": [
+    "bus"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 12,
+   "source_url": "https://loopypro.com/manual#12.7",
+   "notes": null
+  },
+  {
+   "name": "Solo Bus",
+   "group": "Bus",
+   "identifier_in_file": "Audio Bus Solo",
+   "identifier_guess": null,
+   "desc": "Solo a bus.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "solo",
+      "unsolo"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Context",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Buses Only",
+      "All Channels"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "bus"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.7",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Adjust Parameter (Bus)",
+   "group": "Bus",
+   "identifier_in_file": "Audio Bus Parameter",
+   "identifier_guess": null,
+   "desc": "Adjust bus gain, balance or sends.",
+   "parameters": [
+    {
+     "name": "Parameter",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Gain",
+      "Balance",
+      "Send N"
+     ],
+     "file_key": "Parameter"
+    },
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge",
+      "toggle",
+      "save",
+      "restore"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "bus"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 34,
+   "source_url": "https://loopypro.com/manual#12.7",
+   "notes": null
+  },
+  {
+   "name": "Trigger Widget",
+   "group": "Widget",
+   "identifier_in_file": "Trigger Widget",
+   "identifier_guess": null,
+   "desc": "Fire another widget's gesture/function.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "which widget function",
+     "values": [
+      "Value Change",
+      "Press",
+      "Release",
+      "Double-Tap",
+      "Activate Current Value/Retrigger",
+      "..."
+     ],
+     "file_key": "Widget Action (string, e.g. 'Value')"
+    },
+    {
+     "name": "Adjustment",
+     "type": "enum",
+     "desc": "for Value Change",
+     "values": [
+      "Assign",
+      "Toggle",
+      "Nudge",
+      "Adjust Continuously"
+     ],
+     "file_key": "Action (int)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "",
+     "file_key": "Ramp Duration + Ramp Unit"
+    },
+    {
+     "name": "Min/Max/Controller range",
+     "type": "number",
+     "desc": "continuous only"
+    },
+    {
+     "name": "Wrap Around",
+     "type": "bool",
+     "desc": "(file only)",
+     "file_key": "Wrap Around"
+    }
+   ],
+   "target_kinds": [
+    "widget"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 24,
+   "source_url": "https://loopypro.com/manual#12.8",
+   "notes": null
+  },
+  {
+   "name": "Switch Page",
+   "group": "Page",
+   "identifier_in_file": "Scene Activate",
+   "identifier_guess": null,
+   "desc": "Show/switch/solo/start/stop a page.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Show",
+      "Switch",
+      "Solo",
+      "Start",
+      "Stop"
+     ]
+    },
+    {
+     "name": "Target",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Next Page",
+      "Previous Page",
+      "specific page"
+     ]
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": "how to sync with the master timeline",
+     "values": [
+      "Default",
+      "None",
+      "Master",
+      "Loop",
+      "Custom"
+     ],
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+    }
+   ],
+   "target_kinds": [
+    "page"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 1,
+   "source_url": "https://loopypro.com/manual#12.9",
+   "notes": "[U] file name 'Scene Activate' = Switch Page (subject '#7' = page object id). Sample has Quantization 0.0 only."
+  },
+  {
+   "name": "Copy Page",
+   "group": "Page",
+   "identifier_in_file": "Scene Copy",
+   "identifier_guess": null,
+   "desc": "Copy layout (and optionally clip content) of a page to a new page.",
+   "parameters": [
+    {
+     "name": "Source",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Current",
+      "Next",
+      "Previous",
+      "specific"
+     ]
+    },
+    {
+     "name": "Copy Clip Content",
+     "type": "bool",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "page"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.9",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Toggle Clock Pause",
+   "group": "Clock",
+   "identifier_in_file": "Clock Pause",
+   "identifier_guess": null,
+   "desc": "Toggle/pause/unpause the timeline.",
+   "parameters": [
+    {
+     "name": "Reset Timeline After Pause",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Perform Count-In",
+     "type": "bool",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Seek Timeline",
+   "group": "Clock",
+   "identifier_in_file": "Clock Seek",
+   "identifier_guess": null,
+   "desc": "Move sequencer playhead (bars or sections).",
+   "parameters": [
+    {
+     "name": "Absolute/Relative",
+     "type": "enum",
+     "desc": ""
+    },
+    {
+     "name": "Bars/Sections",
+     "type": "enum",
+     "desc": ""
+    },
+    {
+     "name": "Position",
+     "type": "number",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Phase Align Clock",
+   "group": "Clock",
+   "identifier_in_file": "Clock Phase Align",
+   "identifier_guess": null,
+   "desc": "Reset/realign the clock phase (2.0: Master or Custom interval; continuous allowed).",
+   "parameters": [
+    {
+     "name": "Master/Custom",
+     "type": "enum",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Tap Tempo",
+   "group": "Clock",
+   "identifier_in_file": "Tap Tempo",
+   "identifier_guess": null,
+   "desc": "Tap a new tempo.",
+   "parameters": [],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Correct Tempo (2.0)",
+   "group": "Clock",
+   "identifier_in_file": "Correct Tempo",
+   "identifier_guess": null,
+   "desc": "Halve/double tempo without changing clip playback.",
+   "parameters": [
+    {
+     "name": "Halve/Double",
+     "type": "enum",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Adjust Tempo",
+   "group": "Clock",
+   "identifier_in_file": "Set Tempo",
+   "identifier_guess": null,
+   "desc": "Change tempo.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Adjust Beats Per Bar",
+   "group": "Clock",
+   "identifier_in_file": "Set Beats Per Bar",
+   "identifier_guess": null,
+   "desc": "Change beats per bar.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "assign",
+      "toggle",
+      "nudge",
+      "save",
+      "restore"
+     ]
+    },
+    {
+     "name": "Value",
+     "type": "int",
+     "desc": "beats per bar"
+    },
+    {
+     "name": "Update Tempo",
+     "type": "bool",
+     "desc": "keep bar duration"
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Reset Clock",
+   "group": "Clock",
+   "identifier_in_file": "Clock Reset",
+   "identifier_guess": null,
+   "desc": "Stop and reset tempo + master length to unset.",
+   "parameters": [],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Set Master Length",
+   "group": "Clock",
+   "identifier_in_file": "Set Master Length",
+   "identifier_guess": null,
+   "desc": "Double, halve or set master length.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "double",
+      "halve",
+      "set value"
+     ],
+     "file_key": "Mode (int; 2 = set value seen) [U]"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "bars",
+     "file_key": "Value (seen 2,4,8)"
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 12,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null
+  },
+  {
+   "name": "Toggle Metronome",
+   "group": "Clock",
+   "identifier_in_file": "Toggle Metronome",
+   "identifier_guess": null,
+   "desc": "Metronome on/off.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "toggle by state / always one / always the other",
+     "values": [
+      "toggle",
+      "on",
+      "off"
+     ],
+     "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Sound",
+     "type": "bool",
+     "desc": "",
+     "file_key": "Sound"
+    },
+    {
+     "name": "Flash",
+     "type": "bool",
+     "desc": "",
+     "file_key": "Flash"
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse",
+    "boolean"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 8,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null
+  },
+  {
+   "name": "Adjust Metronome Volume",
+   "group": "Clock",
+   "identifier_in_file": "Adjust Metronome Volume",
+   "identifier_guess": null,
+   "desc": "Change metronome volume.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Toggle Ableton Link",
+   "group": "Clock",
+   "identifier_in_file": "Toggle Link",
+   "identifier_guess": null,
+   "desc": "Link on/off.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Toggle",
+      "Enable",
+      "Disable"
+     ]
+    },
+    {
+     "name": "Set Tempo if Unset",
+     "type": "bool",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Toggle MIDI Clock Sync",
+   "group": "Clock",
+   "identifier_in_file": "Toggle MIDI",
+   "identifier_guess": null,
+   "desc": "MIDI clock sync on/off for targeted devices.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Toggle",
+      "Enable",
+      "Disable"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "midi_source",
+    "midi_destination"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.10",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Undo",
+   "group": "Session",
+   "identifier_in_file": "Undo",
+   "identifier_guess": null,
+   "desc": "Undo last action.",
+   "parameters": [],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Redo",
+   "group": "Session",
+   "identifier_in_file": "Redo",
+   "identifier_guess": null,
+   "desc": "Redo last undo.",
+   "parameters": [],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Start New Project",
+   "group": "Session",
+   "identifier_in_file": "New Project",
+   "identifier_guess": null,
+   "desc": "Begin new project.",
+   "parameters": [
+    {
+     "name": "Confirm",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Save first",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Template",
+     "type": "project",
+     "desc": "project template"
+    }
+   ],
+   "target_kinds": [
+    "project"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Load Project",
+   "group": "Session",
+   "identifier_in_file": "Load Project",
+   "identifier_guess": null,
+   "desc": "Load a project with optional cross-project transition.",
+   "parameters": [
+    {
+     "name": "Confirm",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Save first",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Quantization",
+     "type": "enum",
+     "desc": ""
+    },
+    {
+     "name": "Crossfade",
+     "type": "time",
+     "desc": ""
+    },
+    {
+     "name": "Effect Tails",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Start Clock",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Load Audio Units First",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Copy Levels",
+     "type": "bool",
+     "desc": ""
+    },
+    {
+     "name": "Project",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "next in folder",
+      "next in set list",
+      "specific project"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "project"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Save Project",
+   "group": "Session",
+   "identifier_in_file": "Save Project",
+   "identifier_guess": null,
+   "desc": "Save project.",
+   "parameters": [
+    {
+     "name": "Save As New",
+     "type": "bool",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 1,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null
+  },
+  {
+   "name": "Adjust Master Volume",
+   "group": "Session",
+   "identifier_in_file": "Master Volume",
+   "identifier_guess": null,
+   "desc": "Change main output volume.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "impulse: what to do with the value",
+     "values": [
+      "assign",
+      "nudge"
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4/5=save/restore [U])"
+    },
+    {
+     "name": "Value",
+     "type": "number",
+     "desc": "impulse: value to assign/nudge",
+     "file_key": "Constant (toggle: Constant + Constant Alternate)"
+    },
+    {
+     "name": "Ramp",
+     "type": "time",
+     "desc": "impulse: duration of smooth ramp",
+     "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
+    },
+    {
+     "name": "Slot",
+     "type": "int",
+     "desc": "Save/Restore slot number (only with Save/Restore)"
+    },
+    {
+     "name": "Minimum Value",
+     "type": "number",
+     "desc": "continuous: value at low end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "continuous: value at high end of control",
+     "file_key": "Value Range / Range [U]"
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the low end"
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "continuous: incoming value mapped to the high end"
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 1,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null
+  },
+  {
+   "name": "Cancel Pending Actions",
+   "group": "Session",
+   "identifier_in_file": "Cancel Pending Actions",
+   "identifier_guess": null,
+   "desc": "Cancel scheduled actions not yet performed.",
+   "parameters": [],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Toggle Sequence",
+   "group": "Session",
+   "identifier_in_file": "Toggle Sequence",
+   "identifier_guess": null,
+   "desc": "Sequence mode on/off.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Toggle",
+      "Enable",
+      "Disable"
+     ]
+    },
+    {
+     "name": "Remember Playback Position",
+     "type": "bool",
+     "desc": ""
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Toggle Mixer",
+   "group": "Session",
+   "identifier_in_file": "Toggle Mixer",
+   "identifier_guess": null,
+   "desc": "Show/hide mixer.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Toggle",
+      "Show",
+      "Hide"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Toggle Session Recording (2.0)",
+   "group": "Session",
+   "identifier_in_file": "Toggle Session Recording",
+   "identifier_guess": null,
+   "desc": "Start/end session recording. Manual says 'coming in 2.0'; change log lists it.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "Toggle",
+      "Start",
+      "End"
+     ]
+    }
+   ],
+   "target_kinds": [
+    "none"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 0,
+   "source_url": "https://loopypro.com/manual#12.11",
+   "notes": null,
+   "source_file_id": "Loopy-written, iPad test 05 Part B (2026-11-18)"
+  },
+  {
+   "name": "Send MIDI Message",
+   "group": "MIDI",
+   "identifier_in_file": "Send MIDI",
+   "identifier_guess": null,
+   "desc": "Send a MIDI message to a target.",
+   "parameters": [
+    {
+     "name": "Target",
+     "type": "target",
+     "desc": "MIDI target",
+     "file_key": "subject 'Endpoint:..' or 'Plugin:..'"
+    },
+    {
+     "name": "Message",
+     "type": "enum",
+     "desc": "message type",
+     "values": [
+      "PC",
+      "CC",
+      "Note",
+      "Pitch Bend",
+      "Custom (hex bytes, XX = widget value)"
+     ],
+     "file_key": "Message (hex string e.g. 'bf0000') + Message Is Custom (bool)"
+    },
+    {
+     "name": "MonitorThrough",
+     "type": "bool",
+     "desc": "MIDI colour targets only, 2.0"
+    },
+    {
+     "name": "Takeover",
+     "type": "bool",
+     "desc": "MIDI colour targets only, 2.0"
+    }
+   ],
+   "target_kinds": [
+    "midi_send_target"
+   ],
+   "trigger_types": [
+    "impulse",
+    "continuous"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 270,
+   "source_url": "https://loopypro.com/manual#12.12",
+   "notes": null
+  },
+  {
+   "name": "Select Controller Profile",
+   "group": "Controller",
+   "identifier_in_file": "Switch Control Profile",
+   "identifier_guess": null,
+   "desc": "Switch/toggle/enable/disable a control profile, or step through a list.",
+   "parameters": [
+    {
+     "name": "Action",
+     "type": "enum",
+     "desc": "",
+     "values": [
+      "radio (enable one from list)",
+      "toggle",
+      "enable",
+      "disable",
+      "step forward/back"
+     ],
+     "file_key": "Action (int; 0 and 2 seen) [U]"
+    },
+    {
+     "name": "Target",
+     "type": "target",
+     "desc": "profile"
+    },
+    {
+     "name": "List",
+     "type": "list",
+     "desc": "set of profiles",
+     "file_key": "List (profile names)"
+    },
+    {
+     "name": "Context",
+     "type": "int",
+     "desc": "(file only; 1 seen)",
+     "file_key": "Context"
+    }
+   ],
+   "target_kinds": [
+    "control_profile"
+   ],
+   "trigger_types": [
+    "impulse"
+   ],
+   "seen_in_sample": true,
+   "sample_count": 51,
+   "source_url": "https://loopypro.com/manual#12.13",
+   "notes": null
+  }
+ ],
+ "target_kinds": [
+  {
+   "kind": "clip_specific",
+   "how_picked": "Target field > 'Specific Clip(s)' > clip browser with one view per page + 'All Pages' view; tap clips (one or many). Clips of 'All Pages' view = clip on the page active at trigger time.",
+   "multi": true,
+   "file_format": "#<id> or comma list '#<id>,#<id>,...'",
+   "seen_in_sample": true,
+   "notes": "Both audio and MIDI clips. In the file they are called 'Track'."
+  },
+  {
+   "kind": "clip_next_tapped",
+   "how_picked": "Target 'Next Tapped Clip': Loopy asks you to tap a clip when the action fires.",
+   "multi": false,
+   "file_format": "Next Tapped",
+   "seen_in_sample": true,
+   "notes": null
+  },
+  {
+   "kind": "clip_last_tapped",
+   "how_picked": "Target 'Last Tapped Clip' (last tapped/selected/recording clip).",
+   "multi": false,
+   "file_format": "Last Tapped",
+   "seen_in_sample": true,
+   "notes": "Not in sample: file string unknown [U]. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "clip_selected",
+   "how_picked": "Target 'Selected Clip' (clip with the white dot).",
+   "multi": false,
+   "file_format": "Selected Track",
+   "seen_in_sample": true,
+   "notes": "Not in sample: file string unknown [U]. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "clip_all",
+   "how_picked": "Target 'All Clips'.",
+   "multi": true,
+   "file_format": "All Tracks",
+   "seen_in_sample": true,
+   "notes": null
+  },
+  {
+   "kind": "clip_next_empty",
+   "how_picked": "Target 'Next Empty Clip' (2.0): whole project, or inside one colour or play group.",
+   "multi": false,
+   "file_format": "Next Empty Track  |  Next Empty Track In Group Group #<id>",
+   "seen_in_sample": true,
+   "notes": "Added in 2.0; file string unknown [U]. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "clip_this_gesture",
+   "how_picked": "Target 'This Clip' (gestures and follow actions); in the file it appears as Gesture Target (also on clip-less widgets: the gesturing clip).",
+   "multi": false,
+   "file_format": "Gesture Target",
+   "seen_in_sample": true,
+   "notes": "The manual names 'This Clip' (change log 1.1.x); 'Gesture Target' is the file's name [U that they are identical]."
+  },
+  {
+   "kind": "color_specific",
+   "how_picked": "Target 'Specific Color': pick one colour swatch. Colours = colour groups; hold audio + MIDI part.",
+   "multi": true,
+   "file_format": "Group #<id>   |   Group #<id>:AUDIO",
+   "seen_in_sample": true,
+   "notes": "':AUDIO' suffix = audio part of the colour [U]; no ':MIDI' seen."
+  },
+  {
+   "kind": "color_next_selected",
+   "how_picked": "Target 'Next Selected Color': Loopy asks to pick a colour on screen.",
+   "multi": false,
+   "file_format": "Group Next Selected",
+   "seen_in_sample": true,
+   "notes": "Not in sample. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "color_last_selected",
+   "how_picked": "Target 'Last Selected Color'.",
+   "multi": false,
+   "file_format": "Group Last Selected",
+   "seen_in_sample": true,
+   "notes": "Not in sample. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "color_of_selected_clip",
+   "how_picked": "Target 'Colour of Selected Clip'.",
+   "multi": false,
+   "file_format": "Group Of Selected Track",
+   "seen_in_sample": true,
+   "notes": "Not in sample. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "color_of_next_tapped_clip",
+   "how_picked": "Target 'Color of Next Tapped Clip'.",
+   "multi": false,
+   "file_format": "Group Of Next Tapped Track",
+   "seen_in_sample": true,
+   "notes": null
+  },
+  {
+   "kind": "color_of_last_tapped_clip",
+   "how_picked": "Target 'Color of Last Tapped Clip'.",
+   "multi": false,
+   "file_format": "Group Of Last Tapped Track",
+   "seen_in_sample": true,
+   "notes": "Not in sample. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "play_group",
+   "how_picked": "Play Group editor (canvas editor > Play Groups); target 'Specific Play Group', or Play Group of Selected/Next Tapped/Last Tapped Clip.",
+   "multi": false,
+   "file_format": "Play Group #<id>",
+   "seen_in_sample": true,
+   "notes": "Only the specific form seen."
+  },
+  {
+   "kind": "play_group_of_selected_clip",
+   "how_picked": "Set Play Group Mode target: Play Group of Selected Clip.",
+   "multi": false,
+   "file_format": null,
+   "seen_in_sample": false,
+   "notes": "Not in sample."
+  },
+  {
+   "kind": "play_group_of_next_tapped_clip",
+   "how_picked": "Set Play Group Mode target: Play Group of Next Tapped Clip (tap a clip when firing).",
+   "multi": false,
+   "file_format": null,
+   "seen_in_sample": false,
+   "notes": "Not in sample."
+  },
+  {
+   "kind": "play_group_of_last_tapped_clip",
+   "how_picked": "Set Play Group Mode target: Play Group of Last Tapped Clip.",
+   "multi": false,
+   "file_format": null,
+   "seen_in_sample": false,
+   "notes": "Not in sample."
+  },
+  {
+   "kind": "effect",
+   "how_picked": "Pick an effect instance from the project's mixer (built-in, AUv3 or IAA). Effects live on channel-strip rows (pre/post-fader).",
+   "multi": false,
+   "file_format": "#<effectId>",
+   "seen_in_sample": true,
+   "notes": "Used by Enable/Disable, Open, Select Preset."
+  },
+  {
+   "kind": "effect_parameter",
+   "how_picked": "Pick effect, then one of its parameters.",
+   "multi": true,
+   "file_format": "#<effectId>:<paramName or index>, comma list '#a:8,#b:9'",
+   "seen_in_sample": true,
+   "notes": "Examples seen: '#4879:8', '#10198:Dry/Wet Mix', '#10082:Filter 1.Cut-Off', '#4817:mix'. Named vs numeric form: [U] when each is used."
+  },
+  {
+   "kind": "audio_source",
+   "how_picked": "Pick an audio channel strip: hardware input, AU instrument, Inter-App Audio input.",
+   "multi": false,
+   "file_format": "#<id>",
+   "seen_in_sample": true,
+   "notes": null
+  },
+  {
+   "kind": "audio_source_parameter",
+   "how_picked": "Pick AU instrument, then one of its parameters.",
+   "multi": true,
+   "file_format": "#<id>:<paramAddress>",
+   "seen_in_sample": true,
+   "notes": "Seen '#10033:26'."
+  },
+  {
+   "kind": "midi_source",
+   "how_picked": "Pick a MIDI channel strip: external controller / virtual port, MIDI colour, MIDI plugin.",
+   "multi": false,
+   "file_format": "#<id>",
+   "seen_in_sample": true,
+   "notes": "Only 'Open MIDI Unit MIDI Source' seen, subject empty [U]. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "midi_destination",
+   "how_picked": "A destination in a MIDI channel strip's Destinations row (device, AUv3, port).",
+   "multi": false,
+   "file_format": "#<source id>:#<destination id>",
+   "seen_in_sample": true,
+   "notes": "Not in sample [U]. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "midi_send_target",
+   "how_picked": "Send MIDI target list: connected MIDI device / virtual port, an AUv3, another background app, a network MIDI destination, a MIDI colour.",
+   "multi": false,
+   "file_format": "Endpoint:<hex>::<name>   |   Plugin:#<id>-<UUID>,0,0",
+   "seen_in_sample": true,
+   "notes": "Endpoint = MIDI port (name after ::); Plugin = AUv3 instance (#id + AU identifier + ',0,0' [U meaning of 0,0]). MIDI colour form not seen."
+  },
+  {
+   "kind": "bus",
+   "how_picked": "Pick a bus channel strip (send/return buses, plus main/master [U]).",
+   "multi": false,
+   "file_format": "#<id>",
+   "seen_in_sample": true,
+   "notes": "Sends are addressed as Parameter 'Send N' on the source/bus/colour action, not as a separate target."
+  },
+  {
+   "kind": "widget",
+   "how_picked": "Pick a widget on any page (Trigger Widget target). MIDI Learn: 'This Page Only' or 'Active Page'.",
+   "multi": false,
+   "file_format": "#<id>",
+   "seen_in_sample": true,
+   "notes": null
+  },
+  {
+   "kind": "page",
+   "how_picked": "Next Page / Previous Page / specific page.",
+   "multi": false,
+   "file_format": "#<id>",
+   "seen_in_sample": true,
+   "notes": "Only specific page seen under 'Scene Activate'."
+  },
+  {
+   "kind": "control_profile",
+   "how_picked": "Pick a profile (project or global) or a list of profiles.",
+   "multi": true,
+   "file_format": "<profile name>   (and parameter List: [names])",
+   "seen_in_sample": true,
+   "notes": "Global profiles are referenced by name; project profiles possibly by name too [U]."
+  },
+  {
+   "kind": "project",
+   "how_picked": "Load/New Project: next in folder, next in set list, specific project, template.",
+   "multi": false,
+   "file_format": "no Subject; Parameters 'Project Name' = file name (Load Project), 'Save First' = bool (New Project)",
+   "seen_in_sample": true,
+   "notes": "Not in sample. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "midi_keyboard",
+   "how_picked": "Pick one of the project's on-screen MIDI keyboard widgets.",
+   "multi": false,
+   "file_format": "#<id>",
+   "seen_in_sample": true,
+   "notes": "Not in sample. File form from iPad test 05 Part B."
+  },
+  {
+   "kind": "none",
+   "how_picked": "Actions without a target (clock, session, metronome, master volume...).",
+   "multi": false,
+   "file_format": "(empty subject)",
+   "seen_in_sample": true,
+   "notes": null
+  }
+ ],
+ "gestures_by_widget": {
+  "button": {
+   "triggers": [
+    "Press",
+    "Release",
+    "Hold/Release (boolean)",
+    "Toggle (boolean)",
+    "Double-Tap",
+    "Long Press",
+    "Two-Finger Tap",
+    "Swipe (any direction)",
+    "Swipe Up",
+    "Swipe Down",
+    "Swipe Left",
+    "Swipe Right",
+    "Long Swipe (any)",
+    "Long Swipe Up",
+    "Long Swipe Down",
+    "Long Swipe Left",
+    "Long Swipe Right"
+   ],
+   "file_seen": [
+    "Press",
+    "Release",
+    "Hold",
+    "Toggle",
+    "Double-Tap",
+    "Long Press"
+   ],
+   "source": "https://loopypro.com/manual#10.2.1"
+  },
+  "label": {
+   "triggers": [
+    "Press",
+    "Release",
+    "Hold/Release (boolean)",
+    "Toggle (boolean)",
+    "Double-Tap",
+    "Long Press",
+    "Two-Finger Tap",
+    "Swipe (any direction)",
+    "Swipe Up",
+    "Swipe Down",
+    "Swipe Left",
+    "Swipe Right",
+    "Long Swipe (any)",
+    "Long Swipe Up",
+    "Long Swipe Down",
+    "Long Swipe Left",
+    "Long Swipe Right"
+   ],
+   "file_seen": [],
+   "source": "https://loopypro.com/manual#10.2.6",
+   "note": "Same triggers as button; non-interactive until an action is added."
+  },
+  "slider_dial_encoder": {
+   "triggers": [
+    "Value Change",
+    "Press",
+    "Release",
+    "Double-Tap",
+    "Two-Finger Tap"
+   ],
+   "file_seen": [
+    "Value",
+    "Press",
+    "Double-Tap",
+    "Two-Finger Tap",
+    "Tap"
+   ],
+   "source": "https://loopypro.com/manual#10.2.2",
+   "note": "File uses 'Value' for Value Change; 'Tap' also appears [U]. Rotary encoder = relative adjustments."
+  },
+  "stepped_dial": {
+   "triggers": [
+    "Select (per item; also Deselect)",
+    "Press",
+    "Release",
+    "Double-Tap",
+    "Two-Finger Tap",
+    "Retrigger (activate current value)"
+   ],
+   "file_seen": [
+    "Select#<n>",
+    "Stepped Value",
+    "Retrigger",
+    "Double-Tap"
+   ],
+   "source": "https://loopypro.com/manual#10.2.5",
+   "note": "Each item has its own actions; file spelling 'Select#0'..'Select#15'. 'Stepped Value' = dial value change [U]."
+  },
+  "radio_buttons": {
+   "triggers": [
+    "Select / Deselect (per item)",
+    "Activate / Retrigger"
+   ],
+   "file_seen": [],
+   "source": "https://loopypro.com/manual#10.2.5",
+   "note": "No radio widget type in the sample file."
+  },
+  "xy_pad": {
+   "triggers": [
+    "X-Value Change",
+    "Y-Value Change",
+    "Press",
+    "Release",
+    "Hold/Release (boolean)"
+   ],
+   "file_seen": [
+    "Hold",
+    "Release",
+    "Y-Value"
+   ],
+   "source": "https://loopypro.com/manual#10.2.3",
+   "note": "Triggers listed in custom mode; default mode maps to an effect."
+  },
+  "clip_slicer_button_grid": {
+   "triggers": [
+    "Press",
+    "Release",
+    "Hold/Release (boolean) - per pad"
+   ],
+   "file_seen": [
+    "Press"
+   ],
+   "source": "https://loopypro.com/manual#10.2.4",
+   "note": "4-24 pads; custom mode lets each pad hold actions. File spelling 'Press#<pad>' on ButtonGridWidget [U]."
+  },
+  "clip": {
+   "triggers": [
+    "Tap",
+    "Two-Finger Tap",
+    "Long Press",
+    "Swipe (any direction)",
+    "Swipe Up",
+    "Swipe Down",
+    "Swipe Left",
+    "Swipe Right",
+    "Long Swipe (any/up/down/left/right)"
+   ],
+   "file_seen": [
+    "Press",
+    "Long Press",
+    "Two-Finger Tap",
+    "Swipe Up/Down/Right",
+    "Play",
+    "Finish Record"
+   ],
+   "source": "https://loopypro.com/manual#3.6",
+   "note": "Set globally, per colour or per clip (Clip Settings > Gestures). Follow-action events in the file appear as gesture names (Play, Finish Record...)."
+  },
+  "follow_action_events": {
+   "triggers": [
+    "Load Project",
+    "Start Clock",
+    "Stop Clock",
+    "Begin Record",
+    "Finish Record",
+    "Begin Initial Record",
+    "Finish Initial Record",
+    "Begin Overdub",
+    "Finish Overdub",
+    "Play Clip",
+    "Stop Clip",
+    "Clear Clip",
+    "Select Clip",
+    "Deselect Clip",
+    "Amplitude Envelope"
+   ],
+   "file_seen": [
+    "Begin Record",
+    "Finish Record",
+    "Play",
+    "Stop"
+   ],
+   "source": "https://loopypro.com/manual#12.14",
+   "note": "Defined at global, colour or clip level. File spelling differs ('Play' for Play Clip) [U]."
+  },
+  "midi_binding": {
+   "triggers": [
+    "On",
+    "Off",
+    "Either",
+    "Hold (500 ms)",
+    "Double Tap (250 ms)",
+    "Absolute / Relative continuous (127/1 or 64-centred)"
+   ],
+   "file_seen": [],
+   "source": "https://loopypro.com/manual#13.2",
+   "note": "Control-profile bindings, not widget gestures."
+  }
+ },
+ "file_value_codes": {
+  "action_int": {
+   "meaning": "Action: 1=assign 2=nudge 3=toggle 4,5=save/restore (which is which [U])",
+   "seen": [
+    1,
+    3,
+    4,
+    5
+   ]
+  },
+  "ramp_unit": {
+   "meaning": "0=seconds, 1=beats [U, from values 0.1003 vs 0.25/16]",
+   "seen": [
+    0,
+    1
+   ]
+  },
+  "timing": [
+   "Sequential (=After Last)",
+   "Simultaneous (=With Last)",
+   "Next Trigger"
+  ],
+  "midi_message_hex": "status+data bytes: 'bf0000' = CC ch16 #0 value 0; 'cf7a' = Program Change ch16 value 0x7a [U for channel base]"
+ }
+}

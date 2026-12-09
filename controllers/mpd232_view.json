@@ -1,0 +1,17 @@
+{
+ "_about": "Controllers view (R6): photo + shapes in percent of the photo. Written by the editor's Save shapes; safe to edit by hand.",
+ "device": "MPD232",
+ "short": "MPD232",
+ "img": "Akai_MPD_232_edited.jpg",
+ "imgW": 2668,
+ "imgH": 1600,
+ "crop": {
+  "x": 0,
+  "y": 0,
+  "w": 100,
+  "h": 100
+ },
+ "shapes": {},
+ "nomap": [],
+ "parked": true
+}

@@ -1,0 +1,145 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Global controller profiles</title>
+<style>
+body{font:14px system-ui,sans-serif;background:#14151a;color:#e6e6ea;margin:0;padding:18px 22px;max-width:1100px}
+h1{font-size:20px;margin:0 0 4px} h2{font-size:16px;margin:22px 0 6px}
+.hint{color:#9a9aa6;font-size:12.5px} .bad{color:#ff8a80} .ok{color:#7fe3a0}
+table{border-collapse:collapse;width:100%;margin-top:6px} td,th{border-bottom:1px solid #26272f;padding:4px 6px;text-align:left;vertical-align:middle}
+th{color:#9a9aa6;font-weight:600;font-size:12px}
+select,input,button{background:#1f2028;color:#e6e6ea;border:1px solid #3a3b46;border-radius:5px;padding:3px 6px;font:inherit}
+button.primary{background:#2d5bd6;border-color:#2d5bd6} button:disabled{opacity:.4}
+tr.changed td{background:#1e2a1e} tr.gone td{background:#2a1c1c;text-decoration:line-through;color:#8a7a7a}
+code{background:#1f2028;padding:1px 4px;border-radius:3px}
+.ro{color:#9a9aa6}
+</style>
+<h1>Global controller profiles</h1>
+<p class="hint">App-level profiles (<code>*.lpcontrolprofile</code>; iCloud downloads arrive as <code>.zip</code>, both are read). They point at widgets by
+<b>position</b> (page, type, number), not by id. The originals are never changed: <b>Save edited copy</b> writes a <b>new</b>
+profile folder <code>&lt;name&gt;.lpcontrolprofile</code> next to the original. On the iPad, copy that folder (Files → Google Drive)
+into Loopy Pro's controller-profiles folder; Loopy lists it under the folder's name. Steps: <code>app\docs\global-profiles.md</code>.</p>
+<div id="top"></div><div id="body"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const post=(u,b)=>fetch(u,{method:"POST",headers:{"X-TE":"1","Content-Type":"application/json"},body:JSON.stringify(b||{})}).then(r=>r.json());
+const NOTE=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const TYPES={ButtonWidget:"Button",ButtonGridWidget:"Button grid",SliderWidget:"Slider",XYPadWidget:"XY pad",ClipSlicerWidget:"Clip slicer"};
+const WA={ButtonWidget:["Press","Release","Long Press","Hold","Double-Tap","Toggle"],SliderWidget:["Value"],XYPadWidget:["Y-Value"]};
+function trigText(t){
+  const m=/^(?:([a-z]):)?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?(?:#([0-9a-f]+))?$/i.exec(t); if(!m) return t;
+  const st=parseInt(m[2],16), cc=(st&0xF0)===0xB0, n=parseInt(m[3],16), ch=(st&15)+1, q=m[5]||"";
+  let s=(cc?"CC ":"Note ")+(cc?n:NOTE[n%12]+(Math.floor(n/12)-1)+" ("+n+")")+" ch"+ch;
+  if(m[1]==="h") s+=" · hold"; if(m[1]==="d") s+=" · double-tap"; if(m[1]==="r") s+=" · turn";
+  if(q==="0001") s+=" · Shift held"; else if(/^000[2468]$/.test(q)) s+=" · bank "+["VOL","SEND","PAN","DEVICE"][parseInt(q,16)/2-1];
+  return s;
+}
+let cur=null, edits={};
+/* 25_fixes (10): Add mapping. Builds a trigger in one of the forms the writer accepts for a NEW binding
+   (hw_set.RE_NEW_TRIGGER) and stages {trig, actions:[{make:"trigger", pos, wa}]} for global_profiles.apply_edits. */
+const ADDF=[["press","Pad / key press","9{c}{n}7f"],["shift","Pad / key press while Shift is held","9{c}{n}7f#0001"],
+  ["hold","Pad / key held","h:9{c}{n}"],["dtap","Pad / key double-tap","d:9{c}{n}"],["ccpress","Button sending CC","b{c}{n}7f"],
+  ["turn","Knob turn (CC)","b{c}{n}"],["vol","Knob turn, VOLUME bank on","r:b{c}{n}#0002"],["send","Knob turn, SEND bank on","r:b{c}{n}#0004"],
+  ["pan","Knob turn, PAN bank on","r:b{c}{n}#0006"],["dev","Knob turn, DEVICE bank on","r:b{c}{n}#0008"]];
+const RE_NEW=/^(?:9[0-9a-f][0-7][0-9a-f]7f(?:#0001)?|(?:[hd]:)?9[0-9a-f][0-7][0-9a-f]|b[0-9a-f][0-7][0-9a-f](?:7f)?|(?:r:)?b[0-9a-f][0-7][0-9a-f]#000[2468])$/;
+let add={form:"press",num:32,ch:1,page:0,type:"ButtonWidget",n:0,wa:"Press"};
+const hex2=v=>Math.max(0,Math.min(127,v|0)).toString(16).padStart(2,"0");
+function addTrig(){ const f=ADDF.find(x=>x[0]===add.form)||ADDF[0]; return f[2].replace("{c}",((Math.max(1,Math.min(16,add.ch|0))-1)).toString(16)).replace("{n}",hex2(add.num)); }
+function addBox(){
+  const pages=cur.pages||[], t=addTrig(), taken=cur.rows.some(r=>r.trig===t)||!!edits[t];
+  if(!pages.length) return `<p class="hint bad">Open a project in the editor first: a new mapping needs its pages and widgets to pick from.</p>`;
+  if(add.page>=pages.length) add.page=0;
+  const types=Object.keys(TYPES).filter(k=>((pages[add.page].types||{})[k]||[]).length);
+  if(!types.includes(add.type)){ add.type=types[0]||"ButtonWidget"; add.n=0; add.wa=(WA[add.type]||["Press#0"])[0]; }
+  const titles=((pages[add.page].types||{})[add.type])||[]; if(add.n>=titles.length) add.n=0;
+  const opts=add.type==="ButtonGridWidget"||add.type==="ClipSlicerWidget"? null : (WA[add.type]||[]);
+  const ok=!taken && RE_NEW.test(t) && titles.length && (opts? opts.includes(add.wa) : /^Press#\d+$/.test(add.wa));
+  return `<h3 style="margin:14px 0 4px;font-size:14px">Add a mapping</h3>
+  <p>Control <select id="addForm">${ADDF.map(f=>`<option value="${f[0]}" ${f[0]===add.form?"selected":""}>${esc(f[1])}</option>`).join("")}</select>
+   number <input id="addNum" type="number" min="0" max="127" value="${add.num}" style="width:5em"> channel <input id="addCh" type="number" min="1" max="16" value="${add.ch}" style="width:4em">
+   → <b>${esc(trigText(t))}</b> <span class="hint">${esc(t)}</span>${taken?` <span class="bad">this control already has a mapping: change it in its row</span>`:""}</p>
+  <p>Target <select id="addPage">${pages.map(p=>`<option value="${p.i}" ${p.i===add.page?"selected":""}>${p.i+1} ${esc(p.title)}</option>`).join("")}</select>
+   <select id="addType">${types.map(k=>`<option value="${k}" ${k===add.type?"selected":""}>${TYPES[k]}</option>`).join("")}</select>
+   <select id="addN">${titles.map((x,k)=>`<option value="${k}" ${k===add.n?"selected":""}>${k+1}${x?" · "+esc(x):""}</option>`).join("")}</select>
+   action ${opts? `<select id="addWa">${opts.map(o=>`<option ${o===add.wa?"selected":""}>${o}</option>`).join("")}</select>`
+                : `<input id="addWa" value="${esc(add.wa)}" size="8" title="Press#0, Press#1, ... = cell number">`}
+   <button id="addBtn" ${ok?"":"disabled"}>Add</button></p>
+  <p class="hint">Tip: on the APC Key 25 mk2 the pads are notes 0–39 (top-left pad = 32), the knobs are CC 48–55. The number counts widgets of that type on the page, in Loopy's order.</p>`;
+}
+document.addEventListener("input", e=>{ const id=e.target.id; if(!/^add/.test(id)||!cur) return;
+  const v=e.target.value;
+  if(id==="addForm") add.form=v; else if(id==="addNum") add.num=+v; else if(id==="addCh") add.ch=+v;
+  else if(id==="addPage"){ add.page=+v; add.n=0; } else if(id==="addType"){ add.type=v; add.n=0; add.wa=(WA[v]||["Press#0"])[0]; }
+  else if(id==="addN") add.n=+v; else if(id==="addWa") add.wa=v;
+  if(id!=="addWa"||e.target.tagName==="SELECT"){ const box=$("addbox"); if(box){ const f=document.activeElement&&document.activeElement.id; box.innerHTML=addBox(); if(f&&$(f)&&f!=="addForm"&&$(f).tagName==="INPUT"){ $(f).focus(); } } }
+  else { const b=$("addBtn"); if(b) b.disabled=!/^Press#\d+$/.test(add.wa); }
+});
+async function start(){
+  const r=await post("/api/globals/list");
+  $("top").innerHTML = r.project? `<p class="hint">Project open: <b>${esc(r.project)}</b> (names of pages and widgets come from it).</p>`
+     : `<p class="hint bad">No project is open: positions are shown without names and can't be checked.</p>`;
+  window._files=r.files;
+  const own=`<p>Another file: <input id="ownPath" size="70" placeholder="full path of a *.lpcontrolprofile folder or .zip"> <button id="ownOpen">Open</button></p>`;
+  if(!r.files.length){ $("body").innerHTML=`<p>No global profile (<code>*.lpcontrolprofile</code>) found next to the open project or in <code>TEMPLATES</code>.</p>`+own+`<div id="gx"></div>`; return; }
+  $("body").innerHTML = own + r.files.map((f,i)=>`<h2>${esc(f.split(/[\\/]/).pop())}</h2><div id="g${i}"><button data-open="${i}">Open</button></div>`).join("");
+}
+document.addEventListener("click", async e=>{
+  const t=e.target;
+  if(t.id==="ownOpen"){ const v=$("ownPath").value.trim().replace(/^"|"$/g,""); const r=await post("/api/globals/read",{path:v}); if(!r.ok){alert(r.error);return;}
+    window._files=[v]; $("body").insertAdjacentHTML("beforeend",`<div id="g0"></div>`); cur={i:0,...r}; edits={}; draw(); return; }
+  if(t.dataset.open!=null){ const i=+t.dataset.open, r=await post("/api/globals/read",{path:window._files[i]}); if(!r.ok){alert(r.error);return;} cur={i,...r}; edits={}; draw(); }
+  if(t.id==="save"){
+    const list=Object.values(edits); if(!list.length){alert("Nothing changed.");return;}
+    const r=await post("/api/globals/save",{path:cur.path,edits:list,name:$("gname").value.trim()});
+    $("msg").innerHTML = r.ok? `<span class="ok">Saved a copy: <code>${esc(r.out)}</code></span><br>${r.lines.map(esc).join("<br>")}` : `<span class="bad">${esc(r.error)} (nothing written)</span>`;
+  }
+  if(t.id==="addBtn"){ const tr=addTrig(); edits[tr]={trig:tr,actions:[{make:"trigger",pos:[add.type,add.page,add.n],wa:add.wa}]}; if(add.num<127) add.num++; draw(); return; }
+  if(t.dataset.unadd!=null){ delete edits[t.dataset.unadd]; draw(); return; }
+  if(t.dataset.rm!=null){ const row=cur.rows[+t.dataset.rm]; const k=row.trig;
+    if(edits[k]&&edits[k].remove) delete edits[k]; else edits[k]={trig:k,remove:true}; draw(); }
+});
+document.addEventListener("change", e=>{
+  const t=e.target; if(t.dataset.f==null) return;
+  const i=+t.dataset.row, row=cur.rows[i], a=row.actions[0], tg=a.target; if(!tg) return;
+  const g=id=>document.querySelector(`[data-row="${i}"][data-f="${id}"]`);
+  const type=g("type").value, page=+g("page").value, n=+g("n").value;
+  let wa=g("wa").value;
+  const cur0=(edits[row.trig]&&edits[row.trig].actions)?edits[row.trig].actions[0].pos[0]:tg.pos[0];
+  if(type!==cur0) wa=(WA[type]||["Press#0"])[0];
+  const same = type===tg.pos[0]&&page===tg.pos[1]&&n===tg.pos[2]&&wa===a.wa;
+  if(same) delete edits[row.trig]; else edits[row.trig]={trig:row.trig,actions:[{keep:0,pos:[type,page,n],wa}]};
+  draw();
+});
+function draw(){
+  const rows=cur.rows, pages=cur.pages;
+  let h=`<h2>${esc(cur.name)} <span class="hint">· ${esc(cur.device)}</span></h2><table><tr><th>Control</th><th>Does</th><th>Target (page · type · number)</th><th>Widget action</th><th></th></tr>`;
+  rows.forEach((r,i)=>{
+    const a=r.actions[0], ed=edits[r.trig], gone=ed&&ed.remove, cls=gone?"gone":ed?"changed":"";
+    let tgt="", wa="";
+    if(a&&a.editable){
+      const pos=(ed&&ed.actions)?ed.actions[0].pos:a.target.pos, w=(ed&&ed.actions)?ed.actions[0].wa:a.wa, [ty,pg,n]=pos;
+      const pageSel=`<select data-row="${i}" data-f="page">${(pages.length?pages:[{i:pg,title:""}]).map(p=>`<option value="${p.i}" ${p.i===pg?"selected":""}>${p.i+1} ${esc(p.title)}</option>`).join("")}</select>`;
+      const typeSel=`<select data-row="${i}" data-f="type">${Object.keys(TYPES).map(k=>`<option value="${k}" ${k===ty?"selected":""}>${TYPES[k]}</option>`).join("")}</select>`;
+      const titles=((pages.find(p=>p.i===pg)||{}).types||{})[ty]||[];
+      const cnt=Math.max(titles.length,n+1);
+      const nSel=`<select data-row="${i}" data-f="n">${Array.from({length:cnt},(_,k)=>`<option value="${k}" ${k===n?"selected":""}>${k+1}${titles[k]?" · "+esc(titles[k]):""}</option>`).join("")}</select>`;
+      tgt=`${pageSel} ${typeSel} ${nSel}`;
+      const opts=ty==="ButtonGridWidget"||ty==="ClipSlicerWidget"? null : (WA[ty]||[]);
+      wa= opts? `<select data-row="${i}" data-f="wa">${opts.map(o=>`<option ${o===w?"selected":""}>${o}</option>`).join("")}</select>`
+              : `<input data-row="${i}" data-f="wa" value="${esc(w)}" size="8" title="Press#0, Press#1, ... = cell number">`;
+    } else {
+      tgt=`<span class="ro">${esc(a?a.subj:"")}</span>`; wa=`<span class="ro">${esc(a?a.wa:"")}</span>`;
+    }
+    h+=`<tr class="${cls}"><td>${esc(trigText(r.trig))}<br><span class="hint">${esc(r.trig)}</span></td><td>${esc(a?a.id:"")}${r.actions.length>1?" +"+(r.actions.length-1):""}</td><td>${tgt}</td><td>${wa}</td>
+      <td><button data-rm="${i}">${gone?"Undo":"Remove"}</button></td></tr>`;
+  });
+  Object.values(edits).filter(e=>e.actions&&e.actions[0].make).forEach(e=>{ const a=e.actions[0], [ty,pg,n]=a.pos, pp=(cur.pages||[]).find(p=>p.i===pg)||{};
+    const ttl=(((pp.types||{})[ty])||[])[n]||"";
+    h+=`<tr class="changed"><td>${esc(trigText(e.trig))}<br><span class="hint">${esc(e.trig)} · new</span></td><td>Trigger Widget</td><td>${pg+1} ${esc(pp.title||"")} · ${TYPES[ty]} ${n+1}${ttl?" · "+esc(ttl):""}</td><td>${esc(a.wa)}</td>
+      <td><button data-unadd="${esc(e.trig)}">Undo</button></td></tr>`; });
+  h+=`</table><div id="addbox">${addBox()}</div><p>New profile name <input id="gname" size="28" value="${esc(cur.target??(cur.name+"_edited"))}"> <button class="primary" id="save" ${Object.keys(edits).length?"":"disabled"}>Save edited copy</button> <span class="hint">${Object.keys(edits).length} change(s)</span></p><div id="msg"></div>`;
+  (document.getElementById(`g${cur.i}`)||$("gx")).innerHTML=h;
+}
+document.addEventListener("input", e=>{ if(e.target.id==="gname" && cur) cur.target=e.target.value; });
+start();
+</script>

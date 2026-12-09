@@ -1,0 +1,43 @@
+/* 21_controller_remap R2: read-only Controllers view */
+#cv{position:fixed;inset:0;background:#0b0b10;color:#eee;z-index:80;display:none;flex-direction:column;font-size:14px}
+#cv.on{display:flex}
+#cv .cvbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:2px solid #555}
+#cv .cvbar h2{font-size:17px;margin:0 8px 0 0}
+#cv .cvbar select{font-size:14px;padding:6px 8px}
+#cv .cvpages{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 14px;border-bottom:1px solid #333}
+#cv .cvpages label{border:2px solid #666;border-radius:6px;padding:3px 8px;cursor:pointer}
+#cv .cvpages label.old{border-style:dashed;border-color:#ffb02e;color:#ffb02e}
+#cv .cvbody{flex:1;display:flex;min-height:0}
+#cv .cvmain{flex:1;overflow:auto;padding:12px 14px}
+#cv .cvside{width:360px;overflow:auto;border-left:2px solid #555;padding:12px 14px}
+#cv .cvdraw{position:relative;width:100%;min-width:760px;container-type:inline-size}
+#cv .cvc{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  text-align:center;overflow:hidden;border:2px solid #555;background:#15151c;color:#999;border-radius:4px;padding:1px;
+  font-size:max(9px,1.05cqw);line-height:1.1;cursor:pointer;font-family:inherit}
+#cv .cvc.knob{border-radius:50%}
+#cv .cvc b{font-size:max(9px,1.05cqw)}
+#cv .cvc span{max-height:2.3em;overflow:hidden;word-break:break-word}
+/* state = border style + a text tag, not colour alone */
+#cv .st-page{border:2px solid #2ff0d8;background:#0f2b29;color:#fff}
+#cv .st-other{border:2px solid #7aa2ff;background:#141c36;color:#fff}
+#cv .st-old{border:3px dashed #ffb02e;background:#33260a;color:#fff}
+#cv .st-gone{border:4px double #ff5b5b;background:#3a1010;color:#fff}
+#cv .cvc.sel{outline:4px solid #fff;outline-offset:1px}
+#cv .cvlegend{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+#cv .cvlegend i{font-style:normal;padding:2px 8px;border-radius:4px}
+#cv table{border-collapse:collapse;width:100%;font-size:13px}
+#cv th,#cv td{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}
+#cv tr[data-b]{cursor:pointer}
+#cv .cvitem{border:1px solid #444;border-radius:6px;padding:8px;margin:0 0 8px}
+#cv .cvdim{color:#aaa}
+#cv .cvtag{display:inline-block;border-radius:4px;padding:0 5px;margin-left:5px;font-size:12px}
+/* R3: editing */
+#cv .cvmini{font-size:12px;padding:3px 8px;margin:3px 4px 0 0;background:#222230;color:#eee;border:1px solid #777;border-radius:5px;cursor:pointer}
+#cv .cvmini:hover{border-color:#2ff0d8}
+#cv .cvc.chg{box-shadow:0 0 0 3px #fff}
+#cv .cvchg{border:1px solid #fff}
+#cv .cvwarn{color:#ffb02e;margin:0 0 8px}
+#cv #cvsearch,#cv #cvpage{width:100%;box-sizing:border-box;margin:0 0 8px;padding:7px 8px;background:#15151c;color:#eee;border:1px solid #777;border-radius:6px}
+#cv .cvrow select{max-width:230px}
+#cv #cvname,#cv #cvnew{background:#15151c;color:#eee;border:1px solid #777;border-radius:6px;padding:6px 8px;margin:0 6px;min-width:240px}
+#cv .cvmini:disabled{opacity:.4;cursor:default}

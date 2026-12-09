@@ -1,0 +1,8 @@
+
+/* 24_ui_fixes (2026-12-08): the top bar wraps into a second row instead of hiding controls.
+   Before: one row of ~2450 px; below that the Play/Setup switch shrank to 2 px and the last buttons were cut off. */
+#app{grid-template-rows:auto minmax(0,1fr) auto}
+#top{flex-wrap:wrap;row-gap:6px;column-gap:10px;padding:7px 14px;min-height:52px;box-sizing:border-box}
+#top > *{flex-shrink:0}
+#top #where{flex:1 1 160px;min-width:120px}
+#top .brand small{display:none}

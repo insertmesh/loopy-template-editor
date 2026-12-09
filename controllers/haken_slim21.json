@@ -1,0 +1,283 @@
+{
+ "device": "Haken Continuum Slim21",
+ "id": "haken_slim21",
+ "schema": 1,
+ "generated": "2026-11-24",
+ "summary": "Already documented in CONTINUUM_MIDI.md - not redone. This file only mirrors the key numbers.",
+ "confidence": {
+  "overall": "high (copied from Samuel's own CONTINUUM_MIDI.md, which cites Haken user guide §14.3, §15.1). Firmware version not checked. I read that file only through a summary, so re-check numbers there before building."
+ },
+ "sources": [
+  "S9"
+ ],
+ "full_doc": "CONTINUUM_MIDI.md (author's own Slim21 notes, not published)",
+ "controls": [
+  {
+   "id": "surface",
+   "label": "Playing surface (X pitch, Y, Z pressure)",
+   "group": "Surface",
+   "type": "surface",
+   "message": {
+    "type": "note + pitch bend + CC",
+    "number": "see note",
+    "channel": 1,
+    "value": "continuous"
+   },
+   "behavior": "MPE or non-MPE per preset",
+   "led": null,
+   "notes": "Main instrument on MIDI ch 1 (per Samuel). Default Y = CC1, Z = CC11 is my memory of Continuum defaults - NOT in the linked file, unverified.",
+   "confidence": "low",
+   "source": "memory",
+   "draw": {
+    "x": 2,
+    "y": 2,
+    "w": 96,
+    "h": 18
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_I",
+   "label": "Macro I",
+   "group": "Macros (sent FROM Loopy sliders)",
+   "type": "macro",
+   "message": {
+    "type": "cc",
+    "number": 12,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Real-time control, ch1 absolute.",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 2,
+    "y": 23,
+    "w": 11,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_II",
+   "label": "Macro II",
+   "group": "Macros (sent FROM Loopy sliders)",
+   "type": "macro",
+   "message": {
+    "type": "cc",
+    "number": 13,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Real-time control, ch1 absolute.",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 14,
+    "y": 23,
+    "w": 11,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_III",
+   "label": "Macro III",
+   "group": "Macros (sent FROM Loopy sliders)",
+   "type": "macro",
+   "message": {
+    "type": "cc",
+    "number": 14,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Real-time control, ch1 absolute.",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 26,
+    "y": 23,
+    "w": 11,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_IV",
+   "label": "Macro IV",
+   "group": "Macros (sent FROM Loopy sliders)",
+   "type": "macro",
+   "message": {
+    "type": "cc",
+    "number": 15,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Real-time control, ch1 absolute.",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 38,
+    "y": 23,
+    "w": 11,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_V",
+   "label": "Macro V",
+   "group": "Macros (sent FROM Loopy sliders)",
+   "type": "macro",
+   "message": {
+    "type": "cc",
+    "number": 16,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Real-time control, ch1 absolute.",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 50,
+    "y": 23,
+    "w": 11,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_VI",
+   "label": "Macro VI",
+   "group": "Macros (sent FROM Loopy sliders)",
+   "type": "macro",
+   "message": {
+    "type": "cc",
+    "number": 17,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Real-time control, ch1 absolute.",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 62,
+    "y": 23,
+    "w": 11,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "rounding",
+   "label": "Rounding rate",
+   "group": "Other",
+   "type": "cc",
+   "message": {
+    "type": "cc",
+    "number": 25,
+    "channel": 1,
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Template uses it as \"Rounding\".",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 76,
+    "y": 23,
+    "w": 11,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fx",
+   "label": "Recirculator mix (FX)",
+   "group": "Other",
+   "type": "cc",
+   "message": {
+    "type": "cc",
+    "number": 24,
+    "channel": 1,
+    "value": "0 dry - 127 full"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Template uses it as \"FX\".",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 88,
+    "y": 23,
+    "w": 10,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "presets",
+   "label": "Preset select",
+   "group": "Presets",
+   "type": "program",
+   "message": {
+    "type": "cc + pgm",
+    "number": "bf 00 00 then cf <PC>",
+    "channel": 16,
+    "value": "PC 0-127"
+   },
+   "behavior": "send",
+   "led": null,
+   "notes": "Retrigger = raw bf0000, then select = cf + hex(PC). Slot PC = 16*(k-1)+(i-1). See CONTINUUM_MIDI.md.",
+   "confidence": "high",
+   "source": "S9",
+   "draw": {
+    "x": 2,
+    "y": 33,
+    "w": 96,
+    "h": 7
+   },
+   "short": "",
+   "template": []
+  }
+ ],
+ "template_extras": [],
+ "draw": {
+  "w": 100,
+  "h": 42
+ },
+ "gaps": [
+  "Macro I = CC12 per the md; your brief said II-VI = CC13-17 - consistent (I = CC12).",
+  "Surface default CCs not in the md."
+ ],
+ "sources_detail": {
+  "S9": {
+   "what": "CONTINUUM_MIDI.md (Samuel's Slim21 file; cites Haken Continuum Fingerboard User Guide §14.3, §15.1)",
+   "url": "CONTINUUM_MIDI.md (author's own Slim21 notes, not published)",
+   "used_for": "macros CC12-17, rounding CC25, FX CC24, presets",
+   "read": "via summary only"
+  }
+ }
+}

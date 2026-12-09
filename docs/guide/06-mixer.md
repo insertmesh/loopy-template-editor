@@ -1,0 +1,119 @@
+# 6. Mixer
+
+See and change Loopy's mixer: inputs, colours, buses, main output, faders, effects and sends.
+
+[← Guide overview](README.md)
+
+---
+
+## Open the mixer
+
+Click **🎚 Mixer** (bottom left) or press **M**. The mixer fills the screen; the right panel stays. Close it with **✕ Close**, the same button, or **M** again.
+
+![The mixer](../images/mixer/mixer-overview.webp)
+
+The strips are grouped in sections, always in this order: **MIDI · MIDI Plugins · MIDI Colors · AUv3 Instruments · Hardware Inputs · Colors · Buses · Master**. Click a section title to fold it in or out.
+
+Each audio strip has rows: **Sources**, **Pre-fader FX**, **Post-fader FX**, **Destinations**, **Sends**, then **Balance**, **Fader** and **M / S** (mute / solo). Click a row title to fold it.
+
+Good to know:
+- **Extended ▾ / Simple ▴** switches to a simple view with only levels, balance, mute and solo, like Loopy.
+- **Show empty colour channels:** Loopy hides colours without clips; tick this to see them too.
+- **Every edit is instant** and listed in the **Changes** tab under 🎚 Mixer. **Ctrl+Z** undoes it. Nothing is written until you save.
+
+## Faders, balance and sends
+
+| Control | Drag | Double-click |
+|---|---|---|
+| Fader | up / down (hold **Shift** for fine steps) | back to 0 dB |
+| Balance | left / right (**Shift** = fine) | centre |
+| Send dial | up / down (**Shift** = fine) | switches between 0 % and 100 % |
+
+For exact numbers, click the strip name: the **Mixer** tab on the right shows number fields for gain, balance, mute and solo.
+
+## Effects
+
+![Right-click menu of an effect](../images/mixer/effect-menu.png)
+
+- **Click** an effect to select it. **Double-click** turns it on or off (off effects look crossed out).
+- **Drag** it to another strip's Pre-fader FX or Post-fader FX row to move it.
+- **Hold Alt while you drop** to use the **same** effect in both places (one shared instance) instead of moving it.
+- **Right-click** for: turn on/off, **Show / Hide button in layout**, move up or down, move to pre-/post-fader, **Make independent copy**, **Remove from this strip**, and "Select all…" helpers.
+
+A link mark with a number (🔗N) means one effect is shared by N strips: on/off and every setting apply everywhere. Letters after a name (A, B…) tell instances apart.
+
+### Add an effect
+Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
+
+![Add effect menu](../images/mixer/add-effect-menu.png)
+
+- **New built-in effect:** Loopy's own EQ, filters, reverb, dynamics. Items marked **⚠ file name unknown** were never seen in a real Loopy file: test them on the iPad first.
+- **New AUv3 effect (seen in this project):** plugins already in the project.
+- **Same instance as an existing effect (shared).**
+
+> For AUv3 plugins the **[Plugins](09-plugins.md)** view is the safer way: it copies the plugin's real saved state from the library.
+
+## Sends, destinations, sources
+
+- **＋ in the Sends row:** send this strip to a bus, or **＋ New bus…**.
+- Right-click a send to rename it, move it to another slot, copy/paste the send order of a strip, set the **Send position**, or **🗑 Delete send**.
+- **Send moves** (top bar of the mixer) decides what happens to actions when you reorder sends: **A · actions keep slot number** or **B · actions follow the bus**.
+- **＋ in Destinations** picks where a strip plays to (main output, a colour, a bus).
+- **＋ in Sources** picks what a colour records from (an input, or another colour to resample).
+
+## Strips
+
+![Right-click menu of a strip](../images/mixer/strip-menu.png)
+
+- **Reorder:** drag a strip name onto another strip in the same section, or use **◀ Move left / Move right ▶**.
+- **Right-click a strip name** for: select, move, add a clip (colours), show/hide its button (inputs, instruments), delete, copy/paste send order.
+- **Main output** can't be deleted.
+
+### Add a strip
+**＋ Add ▾** at the top of the mixer:
+
+![Add to the mixer](../images/mixer/add-menu.png)
+
+- **🎤 Hardware input** (named "Input N").
+- **🎹 AUv3 instrument** — to get a working copy of an instrument, use the [Plugins](09-plugins.md) view instead.
+- **🎛️ MIDI** devices and the on-screen keyboard.
+- **● New colour…** and **🚌 Bus** (named "Bus N").
+
+## Colours
+
+A colour (colour group) is one mixer channel for its clips.
+
+### New colour
+**＋ Colour** in the Mixer tab, **● New colour…** in ＋ Add, or **＋ New colour and clip…** under the new-clip button all open this window:
+
+![New colour window](../images/mixer/new-colour.png)
+
+1. Give the colour a real **name** (required), for example "Keys" or "Drums".
+2. Keep Loopy's suggested colour, or pick one from the palette.
+3. Tick **＋ Add a clip of this colour on …** if you want a clip right away.
+4. Click **Create colour**.
+
+### Rename or recolour
+Click the colour's strip name. In the **Mixer** tab, change the **Name** field and the colour.
+
+### Delete a colour
+Right-click the colour strip → **🗑 Delete colour…**:
+
+![Delete colour window](../images/mixer/delete-colour.png)
+
+- **Delete all its clips too**, or
+- **Move its clips to another colour** (pick the destination).
+
+**Cancel** writes nothing. **Delete colour at Push** stages the delete; it is written when you save.
+
+> The menu also has a plain **🗑 Delete colour** without this window. It leaves the clips as they are, and Loopy's behaviour then is not known. Use **Delete colour…**.
+
+## Select several
+
+**Ctrl+click** or **Shift+click** selects several strips, effects or sends of one kind. Right-click a selected item to edit them together. The **Select all …** items at the end of each right-click menu do the same in one click.
+
+## Not known yet
+
+Some values have never been checked against Loopy. The Mixer tab lists them under **NOT KNOWN YET [U]**: the exact fader range (shown −60 … +12 dB), the send position numbers, whether new effects need a full plugin state, and what Loopy does with clips of a deleted colour. Check such changes on the iPad.
+
+Next: [Controllers](07-controllers.md)

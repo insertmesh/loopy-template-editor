@@ -1,0 +1,186 @@
+{
+ "0|track|Pads": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "0|track|Keys": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "0|track|Vox": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "0|track|Guit": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "0|track|Lead": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "0|track|Bass": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "0|track|Drums": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "0|track|Perc": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Long-press opens the Vox/Mic EQ (#4854) on every column (copy leftover) → retarget per group or drop."
+  ]
+ },
+ "2|slider|VHS Pad": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "One of the two 'VHS Pad' strips really controls group VHS Keys → rename 'VHS Keys'. VHS Pad strip 'F' send drives the Keys synth; nano profile switches of the VHS strips are swapped."
+  ]
+ },
+ "3|slider|SyFX": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Drives the VHS groups' sends, not drums → retarget or remove."
+  ]
+ },
+ "3|slider|VcFX": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Drives the VHS groups' sends, not drums → retarget or remove."
+  ]
+ },
+ "3|button|B": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "There are two 'B' buttons: the 2nd one sends note 3 = pattern D → rename 'D'."
+  ]
+ },
+ "4|slider|SyFX": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Labelled SyFX but controls SlimAu group VOLUME → rename or retarget."
+  ]
+ },
+ "5|steppeddial|Primer": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Selects presets on a King of VHS instance — no Primer plugin exists → rename or remove."
+  ]
+ },
+ "5|steppeddial|Monolit": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Selects presets on a King of VHS instance — no Monolit plugin exists → rename or remove."
+  ]
+ },
+ "5|text|1-Pitch": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Edits BYOD on bus A."
+  ]
+ },
+ "5|text|5-Lofi": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Text says '5-Lofi' but dial is '4-Lofi' → renumber 1–7."
+  ]
+ },
+ "5|text|5-Delay": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Numbered 5 twice; dial edits NA Analog Rack Delay (OFF), the active delay is Tonwerk Delay → renumber + retarget."
+  ]
+ },
+ "5|steppeddial|1-Pitch": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Edits BYOD on bus A."
+  ]
+ },
+ "5|steppeddial|TapeMod": {
+  "flags": [
+   "target"
+  ],
+  "notes": [
+   "Edits CHOWTapeModel, which is switched OFF → retarget or remove."
+  ]
+ },
+ "5|steppeddial|4-Lofi": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Text above says '5-Lofi' → FX chain numbering is broken; renumber 1–7."
+  ]
+ },
+ "5|steppeddial|5-Delay": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Numbered 5 twice; dial edits NA Analog Rack Delay (OFF), the active delay is Tonwerk Delay → renumber + retarget."
+  ]
+ },
+ "5|steppeddial|6-Revrb": {
+  "flags": [
+   "label"
+  ],
+  "notes": [
+   "Renumber 1–7 (chain numbering broken)."
+  ]
+ }
+}

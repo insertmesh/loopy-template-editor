@@ -1,0 +1,1391 @@
+{
+ "device": "Akai MPD232",
+ "id": "mpd232",
+ "schema": 1,
+ "generated": "2026-11-24",
+ "summary": "16 pads x 4 banks, 8 knobs x 3 banks, 8 faders x 3 banks, 8 switches x 3 banks, 3 transport buttons. Unit not yet delivered.",
+ "confidence": {
+  "overall": "STRUCTURE high (official user guide); FACTORY NUMBERS NOT FOUND. The per-preset note/CC table lives in Akai \"MPD232 Preset Documentation\" which I could not download. Everything else here is what each control CAN send.",
+  "recommendation": "When the unit arrives: press Edit, touch each control, and read Type / Channel / Note or CC off the display, or load the Akai MPD232 Editor. Or just assign our own numbers (the planned layout in IDEA_02_MPD232_M1 already wants its own)."
+ },
+ "sources": [
+  "S4",
+  "S5",
+  "S6"
+ ],
+ "midi_in_out": "USB class-compliant; iPad needs the Apple Camera Connection Kit; to use with iOS hold the Up Cursor while powering on (manual p.3).",
+ "planned_use_idea02_M1": {
+  "note": "From IDEA_02_MPD232_M1.md (first 60 lines read). Design idea only - nothing is built.",
+  "pad_banks": {
+   "A": "Clips scenes 1-2",
+   "B": "Clips scenes 3-4",
+   "C": "Clip scene 5 + 8 drum voices",
+   "D": "Utility: page jumps, bars 1/2/4/8, Intro/Verse/Refrain/Bridge/Solo"
+  },
+  "knob_banks": {
+   "K1": "4 Turnado X/Y pairs",
+   "K2": "FX amounts, LP filters, pump depth, verb return",
+   "K3": "Slim21 macros I-VI, Rounding, FX"
+  },
+  "fader_banks": {
+   "F1": "Vol Pads,Keys,Vox,Guit,Lead,Bass,Drums,Perc",
+   "F2": "Returns A-F, Master, Phones",
+   "F3": "DrumComputer voice levels 1-8"
+  }
+ },
+ "controls": [
+  {
+   "id": "pad_1",
+   "label": "Pad 1",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 2.0,
+    "y": 54.599999999999994,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_2",
+   "label": "Pad 2",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 12.2,
+    "y": 54.599999999999994,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_3",
+   "label": "Pad 3",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 22.4,
+    "y": 54.599999999999994,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_4",
+   "label": "Pad 4",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 32.599999999999994,
+    "y": 54.599999999999994,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_5",
+   "label": "Pad 5",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 2.0,
+    "y": 44.4,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_6",
+   "label": "Pad 6",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 12.2,
+    "y": 44.4,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_7",
+   "label": "Pad 7",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 22.4,
+    "y": 44.4,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_8",
+   "label": "Pad 8",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 32.599999999999994,
+    "y": 44.4,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_9",
+   "label": "Pad 9",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 2.0,
+    "y": 34.2,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_10",
+   "label": "Pad 10",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 12.2,
+    "y": 34.2,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_11",
+   "label": "Pad 11",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 22.4,
+    "y": 34.2,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_12",
+   "label": "Pad 12",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 32.599999999999994,
+    "y": 34.2,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_13",
+   "label": "Pad 13",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 2.0,
+    "y": 24.0,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_14",
+   "label": "Pad 14",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 12.2,
+    "y": 24.0,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_15",
+   "label": "Pad 15",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 22.4,
+    "y": 24.0,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_16",
+   "label": "Pad 16",
+   "group": "Pads (16 x 4 banks = 64)",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16 (per pad)",
+    "value": "velocity + pressure"
+   },
+   "behavior": "Edit Mode: Note Mode = Momentary or Toggle",
+   "led": {
+    "type": "RGB (17 colours: Off, Red, Orange, Amber, Yellow, Green, Green Blue, Aqua, Light Blue, Blue, Purple, Pink, Hot Pink, Light Purple, Light Green, Light Pink, Grey)",
+    "how": "On Color / Off Color set per pad in Edit Mode; not host-controlled in the manual text I read"
+   },
+   "notes": "FACTORY NOTE NUMBER NOT VERIFIED. Type may be Note / Program Change / Program Bank. Pad numbering (bottom-left = 1) is assumed (IDEA_02 [U]).",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 32.599999999999994,
+    "y": 24.0,
+    "w": 9.6,
+    "h": 9.6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_1",
+   "label": "Knob 1 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 46.0,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_1",
+   "label": "Switch 1",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 46.0,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_1",
+   "label": "Fader 1",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 47.0,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_2",
+   "label": "Knob 2 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 52.7,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_2",
+   "label": "Switch 2",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 52.7,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_2",
+   "label": "Fader 2",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 53.7,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_3",
+   "label": "Knob 3 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 59.4,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_3",
+   "label": "Switch 3",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 59.4,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_3",
+   "label": "Fader 3",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 60.4,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_4",
+   "label": "Knob 4 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 66.1,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_4",
+   "label": "Switch 4",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 66.1,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_4",
+   "label": "Fader 4",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 67.1,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_5",
+   "label": "Knob 5 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 72.8,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_5",
+   "label": "Switch 5",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 72.8,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_5",
+   "label": "Fader 5",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 73.8,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_6",
+   "label": "Knob 6 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 79.5,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_6",
+   "label": "Switch 6",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 79.5,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_6",
+   "label": "Fader 6",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 80.5,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_7",
+   "label": "Knob 7 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 86.2,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_7",
+   "label": "Switch 7",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 86.2,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_7",
+   "label": "Fader 7",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 87.2,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "knob_8",
+   "label": "Knob 8 (Q-link/potentiometer)",
+   "group": "Knobs (8 x 3 banks)",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (min/max settable; Type CC / Aftertouch / Inc-Dec)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Partial hint: Spectrasonics says Preset 1 factory knobs send e.g. knob 1 = CC3, knob 2 = CC9 (secondary source).",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 92.9,
+    "y": 4,
+    "w": 6,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "switch_8",
+   "label": "Switch 8",
+   "group": "Switches (8 x 3 banks)",
+   "type": "button",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "Note / CC / Program Change / Bank / Keystroke; Momentary or Toggle; Invert option"
+   },
+   "behavior": "selectable",
+   "led": null,
+   "notes": "Factory values NOT VERIFIED. While Time Div is lit the 4 left switches select note-repeat division instead of sending MIDI.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 92.9,
+    "y": 12,
+    "w": 6,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "fader_8",
+   "label": "Fader 8",
+   "group": "Faders (8 x 3 banks)",
+   "type": "fader",
+   "message": {
+    "type": "cc",
+    "number": null,
+    "channel": "Common or USB A1-A16/B1-B16",
+    "value": "0-127 (Type CC or Aftertouch; min/max settable)"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Factory CC numbers NOT VERIFIED. Spectrasonics (secondary): Preset 1 sliders 7/8 = CC26/CC27.",
+   "confidence": "low",
+   "source": "S4, S5",
+   "draw": {
+    "x": 93.9,
+    "y": 20,
+    "w": 4,
+    "h": 26
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "t_stop",
+   "label": "Transport STOP",
+   "group": "Transport",
+   "type": "transport",
+   "message": {
+    "type": "selectable",
+    "number": null,
+    "channel": "Common or USB",
+    "value": "Edit Mode Transport Type: MIDI (Start/Stop), pre-assigned MIDI CC, MMC, MMC/MIDI SysEx, or PTEX (Pro Tools Express only)"
+   },
+   "behavior": "momentary",
+   "led": null,
+   "notes": "Exact default message not verified.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 46,
+    "y": 50,
+    "w": 7,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "t_play",
+   "label": "Transport PLAY",
+   "group": "Transport",
+   "type": "transport",
+   "message": {
+    "type": "selectable",
+    "number": null,
+    "channel": "Common or USB",
+    "value": "Edit Mode Transport Type: MIDI (Start/Stop), pre-assigned MIDI CC, MMC, MMC/MIDI SysEx, or PTEX (Pro Tools Express only)"
+   },
+   "behavior": "momentary",
+   "led": null,
+   "notes": "Exact default message not verified.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 54,
+    "y": 50,
+    "w": 7,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "t_rec",
+   "label": "Transport REC",
+   "group": "Transport",
+   "type": "transport",
+   "message": {
+    "type": "selectable",
+    "number": null,
+    "channel": "Common or USB",
+    "value": "Edit Mode Transport Type: MIDI (Start/Stop), pre-assigned MIDI CC, MMC, MMC/MIDI SysEx, or PTEX (Pro Tools Express only)"
+   },
+   "behavior": "momentary",
+   "led": null,
+   "notes": "Exact default message not verified.",
+   "confidence": "low",
+   "source": "S4",
+   "draw": {
+    "x": 62,
+    "y": 50,
+    "w": 7,
+    "h": 6
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "full_level",
+   "label": "Full Level",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 2,
+    "y": 4,
+    "w": 9,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "level16",
+   "label": "16 Level",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 2,
+    "y": 10,
+    "w": 9,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "note_repeat",
+   "label": "Note Repeat",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 2,
+    "y": 16,
+    "w": 9,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "tap",
+   "label": "Tap Tempo",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 12,
+    "y": 4,
+    "w": 9,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "time_div",
+   "label": "Time Div",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 12,
+    "y": 10,
+    "w": 9,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pad_bank",
+   "label": "Pad Bank (A-D)",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 12,
+    "y": 16,
+    "w": 9,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "ctrl_bank",
+   "label": "Control Bank (1-3)",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 22,
+    "y": 4,
+    "w": 9,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "seq",
+   "label": "Seq On/Off, Seq Rec, Seq Edit, 16 step buttons",
+   "group": "Local functions (no MIDI assignment)",
+   "type": "local",
+   "message": {
+    "type": "none",
+    "number": null,
+    "channel": null,
+    "value": null
+   },
+   "behavior": "device-internal",
+   "led": null,
+   "notes": "Per the manual these affect the device itself (e.g. which bank is active); not assignable MIDI messages.",
+   "confidence": "high",
+   "source": "S4",
+   "draw": {
+    "x": 70,
+    "y": 50,
+    "w": 24,
+    "h": 5
+   },
+   "short": "",
+   "template": []
+  }
+ ],
+ "template_extras": [],
+ "draw": {
+  "w": 100,
+  "h": 60
+ },
+ "gaps": [
+  "Factory pad notes, knob/fader/switch CCs, transport defaults: not found (see confidence).",
+  "Pad numbering direction unverified (manual numbers pads 01-64 across banks).",
+  "The \"Preset 15 Generic\" mentioned by Madrix as a clean generic preset: not verified."
+ ],
+ "sources_detail": {
+  "S4": {
+   "what": "Akai MPD232 User Guide (v1.x English section of MPD232_me.pdf)",
+   "url": "https://www.la-bs.com/Objets/MPD232_me.pdf",
+   "used_for": "control counts, banks, what each control type can send, channels, LED colours",
+   "read": "English pages read"
+  },
+  "S5": {
+   "what": "Spectrasonics Omnisphere 3 Hardware Guide: MPD232 page",
+   "url": "https://support.spectrasonics.net/manual/Omnisphere3HW/3/en/topic/setting-up-the-mpd232",
+   "used_for": "partial hint of Preset 1 CC numbers (secondary source)",
+   "read": "search snippet only"
+  },
+  "S6": {
+   "what": "IDEA_02_MPD232_M1.md and mockups (Samuel's earlier layout idea)",
+   "url": "IDEA_02_MPD232_M1.md (author's own layout notes, not published)",
+   "used_for": "planned use per bank",
+   "read": "first ~60 lines"
+  }
+ }
+}

@@ -1,0 +1,603 @@
+{
+ "device": "Novation Circuit Tracks",
+ "id": "circuit_tracks",
+ "schema": 1,
+ "generated": "2026-11-24",
+ "summary": "Groovebox: 2 synth tracks (ch1, ch2), 2 MIDI tracks, 4 drum tracks (ch10, notes 60/62/64/65), project control on ch16, 8 macro knobs (CC80-87).",
+ "confidence": {
+  "overall": "high for everything cited from the official Programmer's Reference Guide v3 (PDF text extracted, page numbers noted); gaps listed below"
+ },
+ "sources": [
+  "S7",
+  "S8"
+ ],
+ "midi_in_out": "USB (class compliant) and 5-pin DIN. Own editor: Novation Components (not needed for defaults).",
+ "drum_cc_ch10": {
+  "drum 1": {
+   "patch select": 8,
+   "level": 12,
+   "pitch": 14,
+   "decay": 15,
+   "distortion": 16,
+   "EQ": 17,
+   "pan": 77
+  },
+  "drum 2": {
+   "patch select": 18,
+   "level": 23,
+   "pitch": 34,
+   "decay": 40,
+   "distortion": 42,
+   "EQ": 43,
+   "pan": 78
+  },
+  "drum 3": {
+   "patch select": 44,
+   "level": 45,
+   "pitch": 46,
+   "decay": 47,
+   "distortion": 48,
+   "EQ": 49,
+   "pan": 79
+  },
+  "drum 4": {
+   "patch select": 50,
+   "level": 53,
+   "pitch": 55,
+   "decay": 57,
+   "distortion": 61,
+   "EQ": 76,
+   "pan": 80
+  }
+ },
+ "project_control": {
+  "channel": 16,
+  "reverb_send_cc": {
+   "synth1": 88,
+   "synth2": 89,
+   "drum1": 90,
+   "drum2": 106,
+   "drum3": 109,
+   "drum4": 110
+  },
+  "delay_send_cc": {
+   "synth1": 111,
+   "synth2": 112,
+   "drum1": 113,
+   "drum2": 114,
+   "drum3": 115,
+   "drum4": 116
+  },
+  "master_filter": {
+   "frequency_cc": 74,
+   "resonance_cc": 71,
+   "note": "0-63 low-pass, 64 off, 65-127 high-pass"
+  },
+  "mixer_cc": {
+   "synth1_level": 12,
+   "synth2_level": 14,
+   "synth1_pan": 117,
+   "synth2_pan": 118
+  },
+  "nrpn": {
+   "reverb type": "1:18",
+   "reverb decay": "1:19",
+   "reverb damping": "1:20",
+   "delay time": "1:6",
+   "delay time sync": "1:7",
+   "delay feedback": "1:8",
+   "delay width": "1:9",
+   "delay L-R ratio": "1:10",
+   "delay slew": "1:11",
+   "FX bypass": "1:21 (0 = FX on, 1 = bypass)"
+  },
+  "select": {
+   "synth1_patch": "PGM 0-63 on ch1",
+   "synth2_patch": "PGM 0-63 on ch2",
+   "project_instant": "PGM 0-63 on ch16",
+   "project_queued": "PGM 64-127 on ch16"
+  }
+ },
+ "synth_parameters": "Full CC/NRPN tables (oscillators, mixer, filter CC74 freq, CC71 res, envelopes, LFOs, FX, mod matrix, macros) are in the guide pp.3-10; not copied here to keep the file small.",
+ "controls": [
+  {
+   "id": "macro_1",
+   "label": "Macro knob 1",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 80,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 20.0,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_2",
+   "label": "Macro knob 2",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 81,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 29.7,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_3",
+   "label": "Macro knob 3",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 82,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 39.4,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_4",
+   "label": "Macro knob 4",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 83,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 49.099999999999994,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_5",
+   "label": "Macro knob 5",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 84,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 58.8,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_6",
+   "label": "Macro knob 6",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 85,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 68.5,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_7",
+   "label": "Macro knob 7",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 86,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 78.19999999999999,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "macro_8",
+   "label": "Macro knob 8",
+   "group": "Macro knobs",
+   "type": "knob",
+   "message": {
+    "type": "cc",
+    "number": 87,
+    "channel": "track channel (1 = Synth 1, 2 = Synth 2)",
+    "value": "0-127"
+   },
+   "behavior": "continuous",
+   "led": null,
+   "notes": "Position CC. Each macro also has 4 destinations A-D set by NRPN 3:x (see guide). Drum/MIDI tracks: macros not listed in the guide.",
+   "confidence": "high",
+   "source": "S7 p.6-9",
+   "draw": {
+    "x": 87.89999999999999,
+    "y": 2,
+    "w": 8.5,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "synth1",
+   "label": "Synth 1 track",
+   "group": "Tracks",
+   "type": "track",
+   "message": {
+    "type": "note",
+    "number": "keyboard",
+    "channel": 1,
+    "value": "velocity"
+   },
+   "behavior": "notes + CC/NRPN per guide",
+   "led": null,
+   "notes": "PGM 0-63 on ch1 = synth 1 patch",
+   "confidence": "high",
+   "source": "S7 p.3",
+   "draw": {
+    "x": 20,
+    "y": 14,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "synth2",
+   "label": "Synth 2 track",
+   "group": "Tracks",
+   "type": "track",
+   "message": {
+    "type": "note",
+    "number": "keyboard",
+    "channel": 2,
+    "value": "velocity"
+   },
+   "behavior": "notes + CC/NRPN per guide",
+   "led": null,
+   "notes": "PGM 0-63 on ch2 = synth 2 patch",
+   "confidence": "high",
+   "source": "S7 p.3",
+   "draw": {
+    "x": 40,
+    "y": 14,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "midi1",
+   "label": "MIDI track 1",
+   "group": "Tracks",
+   "type": "track",
+   "message": {
+    "type": "note",
+    "number": "keyboard",
+    "channel": "user-set",
+    "value": "velocity"
+   },
+   "behavior": "sends notes on its own channel",
+   "led": null,
+   "notes": "channel not in the guide I read",
+   "confidence": "low",
+   "source": "S7 (gap)",
+   "draw": {
+    "x": 60,
+    "y": 14,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "midi2",
+   "label": "MIDI track 2",
+   "group": "Tracks",
+   "type": "track",
+   "message": {
+    "type": "note",
+    "number": "keyboard",
+    "channel": "user-set",
+    "value": "velocity"
+   },
+   "behavior": "sends notes on its own channel",
+   "led": null,
+   "notes": "channel not in the guide I read",
+   "confidence": "low",
+   "source": "S7 (gap)",
+   "draw": {
+    "x": 80,
+    "y": 14,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "drum_1",
+   "label": "Drum 1",
+   "group": "Drum tracks",
+   "type": "drum",
+   "message": {
+    "type": "note",
+    "number": 60,
+    "channel": 10,
+    "value": "velocity"
+   },
+   "behavior": "trigger",
+   "led": null,
+   "notes": "Level / pitch / decay / distortion / EQ / pan have CCs on ch10 (see drum_cc table in this file).",
+   "confidence": "high",
+   "source": "S7 p.11",
+   "draw": {
+    "x": 20,
+    "y": 25,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "drum_2",
+   "label": "Drum 2",
+   "group": "Drum tracks",
+   "type": "drum",
+   "message": {
+    "type": "note",
+    "number": 62,
+    "channel": 10,
+    "value": "velocity"
+   },
+   "behavior": "trigger",
+   "led": null,
+   "notes": "Level / pitch / decay / distortion / EQ / pan have CCs on ch10 (see drum_cc table in this file).",
+   "confidence": "high",
+   "source": "S7 p.11",
+   "draw": {
+    "x": 40,
+    "y": 25,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "drum_3",
+   "label": "Drum 3",
+   "group": "Drum tracks",
+   "type": "drum",
+   "message": {
+    "type": "note",
+    "number": 64,
+    "channel": 10,
+    "value": "velocity"
+   },
+   "behavior": "trigger",
+   "led": null,
+   "notes": "Level / pitch / decay / distortion / EQ / pan have CCs on ch10 (see drum_cc table in this file).",
+   "confidence": "high",
+   "source": "S7 p.11",
+   "draw": {
+    "x": 60,
+    "y": 25,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "drum_4",
+   "label": "Drum 4",
+   "group": "Drum tracks",
+   "type": "drum",
+   "message": {
+    "type": "note",
+    "number": 65,
+    "channel": 10,
+    "value": "velocity"
+   },
+   "behavior": "trigger",
+   "led": null,
+   "notes": "Level / pitch / decay / distortion / EQ / pan have CCs on ch10 (see drum_cc table in this file).",
+   "confidence": "high",
+   "source": "S7 p.11",
+   "draw": {
+    "x": 80,
+    "y": 25,
+    "w": 19,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "pads",
+   "label": "32 pads (8 x 4 grid)",
+   "group": "Pad grid",
+   "type": "pad",
+   "message": {
+    "type": "note",
+    "number": "depends on mode",
+    "channel": "track channel",
+    "value": "velocity"
+   },
+   "behavior": "step edit / keyboard / drum trigger",
+   "led": null,
+   "notes": "Pad->note mapping is a device mode, not documented in the programmer guide.",
+   "confidence": "low",
+   "source": "S7 gap",
+   "draw": {
+    "x": 20,
+    "y": 36,
+    "w": 75,
+    "h": 18
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "project_ch16",
+   "label": "Project control channel",
+   "group": "Project",
+   "type": "project",
+   "message": {
+    "type": "pgm/cc/nrpn",
+    "number": "see tables",
+    "channel": 16,
+    "value": "see tables"
+   },
+   "behavior": "receive",
+   "led": null,
+   "notes": "PGM 0-63 = select project (instant); 64-127 = select project (queued). Reverb/delay sends, master filter, sidechain, mixer on ch16.",
+   "confidence": "high",
+   "source": "S7 p.10,12",
+   "draw": {
+    "x": 2,
+    "y": 14,
+    "w": 16,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  },
+  {
+   "id": "transport",
+   "label": "Transport / clock",
+   "group": "Project",
+   "type": "transport",
+   "message": {
+    "type": "realtime",
+    "number": "start / stop / continue / clock",
+    "channel": "n/a",
+    "value": "n/a"
+   },
+   "behavior": "listed as supported",
+   "led": null,
+   "notes": "Guide lists Start, Stop, Continue, Timing Clock, Song Position, Song Select as supported; direction (send vs receive) set in the Circuit Tracks sync settings - not stated in the guide extract.",
+   "confidence": "medium",
+   "source": "S7 p.10",
+   "draw": {
+    "x": 2,
+    "y": 25,
+    "w": 16,
+    "h": 8
+   },
+   "short": "",
+   "template": []
+  }
+ ],
+ "template_extras": [],
+ "draw": {
+  "w": 100,
+  "h": 56
+ },
+ "gaps": [
+  "MIDI track 1/2 channels and pad-to-note mapping per mode are not in the programmer guide.",
+  "Guide page 11 drum table was extracted with column shifts in the layout view; I re-extracted in raw mode and the numbers above come from that.",
+  "I did not verify on hardware."
+ ],
+ "sources_detail": {
+  "S7": {
+   "what": "Novation Circuit Tracks Programmer's Reference Guide v3 (official)",
+   "url": "https://fael-downloads-prod.focusrite.com/customer/prod/downloads/circuit_tracks_programmer_s_reference_guide_v3.pdf",
+   "used_for": "channels, drum notes, drum CCs, macro CCs, project control, patch/project select",
+   "read": "pp.1-13 extracted and read"
+  },
+  "S8": {
+   "what": "Novation Circuit Tracks user guide / appendix",
+   "url": "https://userguides.novationmusic.com/hc/en-gb/articles/25494477003154-Circuit-Tracks-appendix",
+   "used_for": "pointer only",
+   "read": "search snippet only"
+  }
+ }
+}

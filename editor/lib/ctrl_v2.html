@@ -1,0 +1,94 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Controllers</title>
+<style>
+<!--CSS-->
+</style></head>
+<body class="t-select wshapes">
+<div id="app">
+ <div class="bar">
+  <b>Controllers</b><span class="hint"><span id="srcName"></span> · Save mappings = drafts in the editor · Apply = into the editor + the Save-to-project dialog</span>
+  <span class="sep"></span>Page <span class="tabs" id="pageTabs"></span>
+  <span class="sep"></span>
+  <a href="/globals" target="_blank" class="hint" style="margin-right:6px" title="Global profiles: app-level, edited as a new copy to import on the iPad">🌐 Global profiles…</a>
+  <button id="layoutBtn">⇄ Side by side</button>
+  <button id="undoBtn" disabled>↶ Undo</button>
+  <span class="sep"></span>
+  <span class="hint" id="chg">no changes</span>
+  <button id="saveBtn" disabled title="Put the changed mappings into the editor as drafts (like the widget editor). Nothing goes into the file yet.">Save mappings</button>
+  <button id="applyBtn" disabled class="primary" title="Save mappings, make them active in the editor, then open the Save-to-project dialog">Apply…</button>
+ </div>
+ <div class="bar">
+  Controller <span class="tabs" id="devTabs"></span>
+  <span class="sep"></span>
+  Viewing profile <select id="profSel"></select> <span id="profWhy" class="hint"></span>
+  <span class="sep"></span>
+  <span id="pageProf" class="hint"></span>
+  <span class="sep"></span>
+  <button id="listBtn" title="The older list view: every binding as text, plus create / copy / rename / delete profiles">List view / Profiles…</button>
+  <button id="closeBtn" title="Back to the editor (Esc)">✕ Close</button>
+ </div>
+ <div id="prompt"><span class="big" id="promptTxt"></span><span class="hint" id="promptSub" style="color:#bfeee8"></span><span style="flex:1"></span><button id="promptGo" class="primary" style="display:none">Map</button><button id="promptCancel">Cancel (Esc)</button></div>
+ <div id="body">
+  <div id="work">
+   <div class="pane" id="pagePane">
+    <div class="ptitle"><strong id="pageTitle"></strong><span id="pageStats"></span>
+     <span style="flex:1"></span>
+     <span class="tools"><button id="wsBtn" class="on" title="Draw each widget like its kind. The real build reuses the editor's widget drawing.">Widget shapes</button><button id="bbBtn" title="Plain rectangles = the widget's frame">Bounding boxes</button></span>
+    </div>
+    <div id="page"></div>
+    <div class="legend" id="wLegend">
+     <label><input type="checkbox" data-hide="wh-map" checked><i style="background:#1a3a18;border:2px solid var(--mapb)"></i>mapped in viewing profile</label>
+     <label><input type="checkbox" data-hide="wh-un" checked><i style="background:var(--un);border:2px solid var(--unb)"></i>not mapped</label>
+     <label><input type="checkbox" data-hide="wh-other" checked><i style="border:3px dotted var(--other)"></i>only in another profile</label>
+     <span class="hint">· untick = hide that overlay</span>
+    </div>
+   </div>
+   <div id="split" title="Drag to resize"></div>
+   <div class="pane" id="ctrlPane">
+    <div class="ptitle">
+     <strong id="devTitle"></strong>
+     <span class="tools" id="toolBtns">
+      <button data-tool="select" class="on" title="Select: click to see and edit. Shift-click adds, Alt-click picks one item out of a group. Drag on empty space = box select.">➤ Select</button>
+      <button data-tool="map" title="Map: click a control (or widget), then click its partner on the other side. Shift-click several.">⇄ Map</button>
+     </span>
+     <button id="autoMapBtn" disabled title="Map the selected controls to the selected widgets in order (left→right, top→bottom)">⚡ Automap</button>
+     <span class="sep" style="width:1px;height:20px;background:var(--line)"></span>
+     <button id="editBtn" title="Fix the photo and the shapes">✎ Edit shapes</button>
+     <span class="layer" id="layerInfo"></span>
+    </div>
+    <div class="ptitle" id="editRow">
+     <span class="hint">Draw:</span>
+     <span class="tools"><button data-draw="button" title="Drag on the photo: rectangle">▭ Button</button><button data-draw="encoder" title="Drag on the photo: ellipse">◯ Encoder</button><button data-draw="fader" title="Drag on the photo: fader track">▯ Fader</button></span>
+     <button id="fitBtn" title="Show the 2 corner squares of each group">Fit groups</button>
+     <button id="autoBtn" title="Place shapes from the device's known layout">Auto-place</button>
+     <span class="sep" style="width:1px;height:20px;background:var(--line)"></span>
+     <button id="upBtn" title="Preview a different photo for this session only. Not saved yet (parked): to replace a photo for good, put it in app\controllers\images and its name in the shapes file.">Load image… (preview)</button><input type="file" id="upFile" accept="image/*" hidden>
+     <button id="cropBtn">Crop</button>
+     <button id="saveShapesBtn" class="primary" title="Save the shapes (and crop) of this controller. They are the same in every project.">Save shapes</button><button id="editDone" class="primary">Done</button>
+    </div>
+    <div class="ptitle">
+     <label class="hint">Photo <input type="range" id="opa" min="0" max="100" value="80"></label>
+     <label class="hint"><input type="checkbox" id="lblChk" checked> labels</label>
+     <label class="hint"><input type="checkbox" id="warnChk" checked> warnings</label>
+    </div>
+    <div id="ctrlBox"><div id="inner"><img id="img" alt=""></div></div>
+    <div class="hint" id="ctrlHint"></div>
+    <div class="legend" id="cLegend">
+     <label><input type="checkbox" data-hide="ch-map" checked><i style="background:var(--map);border:2px solid var(--mapb)"></i>mapped → this page / action</label>
+     <label><input type="checkbox" data-hide="ch-far" checked><i style="background:rgba(124,255,107,.13);border:2px dashed var(--mapb)"></i>→ widget on another page</label>
+     <label><input type="checkbox" data-hide="ch-gone" checked><i style="background:var(--gone);border:2px solid var(--goneb)"></i>→ invalid target</label>
+     <label><input type="checkbox" data-hide="ch-un" checked><i style="background:var(--un);border:2px solid var(--unb)"></i>not mapped</label>
+     <label><input type="checkbox" data-hide="ch-other" checked><i style="border:3px dotted var(--other)"></i>in another profile</label>
+     <label><input type="checkbox" data-hide="ch-nomap" checked><i style="border:2px solid #ff5050;background:repeating-linear-gradient(45deg,rgba(255,60,60,.7) 0 2px,transparent 2px 5px)"></i>can't be mapped / <i style="outline:2px solid var(--acc);border:2px solid #ff5050"></i>function key</label>
+    </div>
+   </div>
+  </div>
+  <div id="side"></div>
+ </div>
+</div>
+<div id="marq"></div>
+<div id="cmenu"></div>
+<div id="toast"></div>
+<script>
+<!--JS-->
+</script>
+</body></html>

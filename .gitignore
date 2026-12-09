@@ -1,0 +1,35 @@
+# Loopy Pro projects and anything big or personal
+*.lpproj
+# 25_fixes: the neutral demo file for the tests and the guide IS in the repo
+!tests/samples/*.lpproj
+*.zip
+*.wav
+*.aif
+*.aiff
+*.m4a
+*.mp3
+*.caf
+_backups/
+_scratch/
+*.bak.json
+
+# generated
+__pycache__/
+*.pyc
+editor/page/editor_core.template.html
+editor/recent_projects.json
+*.log
+
+# local tool config / secrets
+.claude/
+.env
+*.key
+token.json
+credentials.json
+
+# OS junk
+desktop.ini
+Thumbs.db
+.DS_Store
+*.lnk
+*_original.jpg
