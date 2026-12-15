@@ -18,6 +18,6 @@ The editor runs on your PC and changes a Loopy Pro project file (`.lpproj`). You
 | 10 | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) | Change many actions at once, retire a plugin, all hardware bindings |
 | 11 | [Base templates](11-base-templates.md) | Export from Loopy, use a file as a base, make a new template from it |
 | 12 | [Getting the file onto the iPad](12-ipad.md) | Download first, then open in Loopy |
-| 13 | [Troubleshooting and safety](13-troubleshooting.md) | Backups, build 725 only, common errors |
+| 13 | [Troubleshooting and safety](13-troubleshooting.md) | Archive copies, build 725 only, common errors |
 
 Technical notes on the file format: [`../file-format/`](../file-format/). How the editor is built: [`../architecture.md`](../architecture.md).

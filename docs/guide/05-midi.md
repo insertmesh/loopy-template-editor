@@ -34,8 +34,8 @@ A widget without mappings shows **No MIDI bindings.**
 ## Remove a mapping
 
 1. Click **✕** on its row. The removal is a **draft**.
-2. Make it active with **Apply all drafts (N)** in the top bar, or in the **Changes** tab.
-3. Save with **Save to project file…**. Every other mapping stays exactly as it was.
+2. Move it into the Changes list with **Apply to draft (N)** in the top row.
+3. Save with **Save project** (or Save new version / Save as new project). Every other mapping stays exactly as it was.
 
 ## Controller map strip
 

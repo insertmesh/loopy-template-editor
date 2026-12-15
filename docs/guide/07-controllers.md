@@ -22,7 +22,7 @@ When the project has no controller profile, **Controllers…** opens straight on
 
 1. Under **New empty profile**, type a name and tick your controller. The list shows every MIDI controller this project already knows (the ones Loopy lists as MIDI inputs of this project).
 2. Click **Create**, then map **at least one control** before you save. An empty profile is not written.
-3. **Save to project file…**.
+3. **Apply to draft** (top row), then **Save project**.
 
 The list says "No MIDI controller is known in this project"? Then Loopy has never seen the controller with this project:
 1. Connect the controller to the iPad and open the project in Loopy Pro.
@@ -80,9 +80,11 @@ Stepped dials and rotary dials are not offered as targets yet.
 
 ## Save your mappings
 
-1. **Save mappings** puts them into the editor as drafts (Changes tab).
-2. **Apply…** shows a summary; **Apply N** makes them active and opens **Save to project file…**.
-3. Confirm there to write the file.
+1. **Save mappings** puts them into the editor as drafts.
+2. **Apply…** shows a summary; **Apply N** moves them into the Changes list (the same as **Apply to draft** in the top row, which stays visible over this view).
+3. **Save project** (or Save new version / Save as new project) writes them. Nothing is written before that.
+
+**MIDI numbers, controller shapes and global profiles** join the same sequence. They are not part of the project: they are written to the editor's own controller files and apply to **all projects**. The Changes list and the save window mark them that way.
 
 Closing the view with unsaved mappings asks first.
 
@@ -151,7 +153,7 @@ Names: up to 60 plain letters, digits, spaces and `_ . ( ) + & , -`; not "Intern
 - A controller **cannot** be created automatically from an image. That is not built.
 - **Load image… (preview)** shows another photo for this session only. It stores nothing.
 
-**✎ Edit shapes** lets you draw, move and resize the clickable shapes (▭ Button, ◯ Encoder, ▯ Fader), **Fit groups**, **Crop** the photo, and **Save shapes** (for all projects; the old file is kept as `<name>_view.bak.json`).
+**✎ Edit shapes** lets you draw, move and resize the clickable shapes (▭ Button, ◯ Encoder, ▯ Fader), **Fit groups** and **Crop** the photo. **Done** puts the shapes into your changes (they apply to all projects); nothing is written yet. Leaving the page or switching the controller does the same. To delete shapes you don't need Edit shapes: select them and press **Delete**, or right-click → **Delete shape**. The control keeps its MIDI number and mappings, and **Restore deleted shapes** brings the shape back. When you save, the shape file is written and the old one is kept as `<name>_view.bak.json`.
 
 ## Add your own controller (manual steps for now)
 
@@ -161,7 +163,7 @@ This is file work, not a button in the editor. A coding agent can do steps 1–3
 2. **Tell the editor the device name:** add one line to `DEVICE_FILES` in `editor\lib\ctrl_view.py`: a part of the name Loopy gives the device (lower case) → `<name>`. Without it the editor never finds your files.
 3. **Photo:** put a top-down photo in `app\controllers\images\`. Then create `app\controllers\<name>_view.json` that names it (model: `nanokontrol2_view.json`: `device`, `short`, `img`, `imgW`, `imgH`, empty `shapes`). For a Shift layer or knob banks, copy the `layers` block of `apc_key25_mk2_view.json` and change the ids.
 4. **Make Loopy know the device:** in Loopy Pro, map one control of it in any profile of a project, export the project and open it in the editor. The editor can't add a device itself, because Loopy stores its own ID for each device.
-5. **Draw the shapes:** open **Controllers…**, pick your controller's tab, **✎ Edit shapes**, draw a shape over a control, choose in the panel which control it is (**Use for this control**), repeat, then **Save shapes**. Saving needs the `_view.json` from step 3.
+5. **Draw the shapes:** open **Controllers…**, pick your controller's tab, **✎ Edit shapes**, draw a shape over a control, choose in the panel which control it is (**Use for this control**), repeat, then **Done**, **Apply to draft** and save. This needs the `_view.json` from step 3.
 
 Step 5 works only after step 4: the view shows only controllers that the open project knows.
 

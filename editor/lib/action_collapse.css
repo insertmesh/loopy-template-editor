@@ -1,0 +1,20 @@
+.acolbar{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 6px}
+.acolbar .acg{display:flex;gap:4px}
+.acolbar .tb.tbs{padding:2px 6px}
+.acard .ah .acol{padding:0 6px;min-width:22px}
+.acard .ah .atim{display:inline-block;min-width:16px;text-align:center;color:var(--dim);font-weight:700;cursor:help}
+.acard .ah .asum{display:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acard .ah .asum .sq{margin-right:3px}
+.acard .ah .asum.asumg{color:var(--warn)}
+.acard.collapsed{padding-top:4px;padding-bottom:4px}
+.acard.collapsed .ah select{display:none}
+.acard.collapsed .ah{flex-wrap:wrap;row-gap:2px}
+.acard.collapsed .ah .ab{margin-left:auto}
+.acard.collapsed .ah .asum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;order:9;flex:1 0 100%;line-height:1.3;word-break:break-word}
+.acard.collapsed > :not(.ah){display:none}
+
+.opts .orow{display:grid;grid-template-columns:1fr 1fr;gap:4px;min-width:0}
+.opts textarea{width:100%;box-sizing:border-box;font:inherit;resize:vertical}
+.opts select,.opts input[type=number]{min-width:0;width:100%;box-sizing:border-box}
+.opts input[type=checkbox]{justify-self:start;width:auto}
+.opts .ounk{font-size:11px;margin-top:6px}

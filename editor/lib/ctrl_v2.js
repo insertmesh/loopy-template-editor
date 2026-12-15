@@ -1,9 +1,39 @@
 "use strict";
 /* ---- R6 Controllers v2 (iframe /ctrl2). Data + staging come from the editor page:
    window.parent.LP_CTRL (lib\ctrl_view.py build) and window.parent.CTRL_API (lib\ctrl_view.js).
-   Mappings: Save mappings -> drafts (E.hwd); Apply -> E.hw + the Save-to-project dialog. Nothing here writes a file,
-   except Save shapes (POST /api/ctrl_shapes -> app\controllers\<device>_view.json). ---- */
+   Mappings: Save mappings -> drafts (E.hwd); Apply -> E.hw + Apply to draft. Nothing here writes a file,
+   not even Done in Edit shapes: it stages the shapes as a pending change of the editor page (API.stageShapes -> E.ctrlShapes); the normal save writes
+   them (payload "shapes" -> app\controllers\<device>_view.json).
+   MIDI numbers: "Apply" stages them as pending changes of the editor page (API.stageNumbers -> E.ctrlNums); the normal
+   The normal save writes them (payload "numbers" -> app\controllers\<device>.json + bank offsets). ---- */
 const PW = window.parent, LP = PW.LP_CTRL || {}, API = PW.CTRL_API;
+/* The parent page embedded views + pictures when it was loaded; saved shapes / numbers would be missing from that copy
+   (they ARE on disk). So every time this view opens it asks the server for the current files (sync, once). */
+(function freshFromDisk(){
+  try {
+    const names = Object.keys(Object.assign({}, LP.views||{}, LP.pictures||{}));
+    if (!names.length) return;
+    const x = new XMLHttpRequest();
+    x.open("GET", "/ctrl2/data?t="+Date.now()+"&"+names.map(n=>"d="+encodeURIComponent(n)).join("&"), false);
+    x.send();
+    if (x.status!==200) return;
+    const f = JSON.parse(x.responseText);
+    LP.views = Object.assign(LP.views||{}, f.views||{}); LP.pictures = Object.assign(LP.pictures||{}, f.pictures||{});
+  } catch(e){ /* old server without the route: keep the page-load copy */ }
+})();
+/* numbers on disk (the baseline of "changed"), then the editor page's pending number edits laid over them */
+const FILE_NUM = {}, FILE_OFFS = {};
+Object.keys(LP.pictures||{}).forEach(dv=>{ FILE_NUM[dv]={}; ((LP.pictures[dv]||{}).controls||[]).forEach(c=>{ FILE_NUM[dv][c.id]={type:c.kind,number:c.num,channel:c.ch}; }); });
+Object.keys(LP.views||{}).forEach(dv=>{ FILE_OFFS[dv]=((LP.views[dv]||{}).banks||[]).map(b=>(b.keys||[]).map(k=>k.numOffset||0)); });
+(function overlayPending(){
+  let pend={}; try { pend = (API && API.numbers && API.numbers()) || {}; } catch(e){}
+  Object.keys(pend).forEach(dv=>{
+    const d=pend[dv], pic=(LP.pictures||{})[dv];
+    if (pic) Object.keys(d.c||{}).forEach(id=>{ const c=pic.controls.find(x=>x.id===id), e=d.c[id]; if (c){ c.kind=e.type; c.num=e.number; c.ch=e.channel; } });
+    const v=(LP.views||{})[dv];
+    if (v && d.offs) (v.banks||[]).forEach((b,bi)=>(b.keys||[]).forEach((k,ki)=>{ if (ki && d.offs[bi] && d.offs[bi][ki]!=null) k.numOffset=d.offs[bi][ki]; }));
+  });
+})();
 const CM = {source: (PW.TE && PW.TE.file) || "", pages: LP.layout || [], files: LP.files || [], pictures: LP.pictures || {},
   pageLinks: LP.pageLinks || {}, views: LP.views || {}};
 const IMG = "/ctrl2/img/";
@@ -21,17 +51,39 @@ const DEVICES = Object.keys(CM.views).sort().map(key=>{
   const v = CM.views[key], L = v.layers;
   const layers = L ? {layerKey:L.layerKey, shiftNames:L.shiftNames||{}, setKeys:L.setKeys||[],
     shiftIds:(re=>id=>re.test(id))(new RegExp(L.shiftIds)), setIds:(re=>id=>re.test(id))(new RegExp(L.setIds))} : null;
-  return {key, short:v.short||key, img:v.img, ar:(v.imgW||1)/(v.imgH||1), pxAr:(v.imgW||1)/(v.imgH||1), shapes0:v.shapes||{}, crop0:v.crop,
+  /* banks (MPD232): selector buttons that give the same shapes another set of controls; see controls() */
+  const banks = (v.banks||[]).map(b=>({name:b.name, keys:b.keys||[], re:new RegExp(b.ids)}));
+  return {key, short:v.short||key, banks, img:v.img, ar:(v.imgW||1)/(v.imgH||1), pxAr:(v.imgW||1)/(v.imgH||1), shapes0:v.shapes||{}, hidden0:Array.isArray(v.hidden)?v.hidden.filter(x=>typeof x==='string'):[], crop0:v.crop,
     nomap0:v.nomap||[], layers, parked:!!v.parked};
 });
-if (!DEVICES.length) DEVICES.push({key:"", short:"no controller", img:"", ar:1, pxAr:1, shapes0:{}, nomap0:[], layers:null, parked:true});
+if (!DEVICES.length) DEVICES.push({key:"", short:"no controller", img:"", ar:1, pxAr:1, shapes0:{}, hidden0:[], nomap0:[], layers:null, banks:[], parked:true});
 
 /* ---------- state ---------- */
-const st = {page:0, dev:0, prof:{}, profWhy:{}, sel:{c:new Set(),w:new Set()}, focus:null, tool:"select", mode:"", fit:false, draw:"",
+/* the selected controls, in click order (a Set keeps insertion order). st.selHow remembers whether an id came in by a box select;
+   it is emptied with the selection, so it can never describe an older selection. */
+class CtrlSel extends Set { clear(){ super.clear(); st.selHow.clear(); } delete(i){ st.selHow.delete(i); return super.delete(i); } }
+const st = {page:0, dev:0, prof:{}, profWhy:{}, sel:{c:new CtrlSel(),w:new Set()}, focus:null, tool:"select", mode:"", fit:false, draw:"",
   arm:null, pick:null, edit:null, auto:null, stack:false, crop:{}, shapes:{}, nomap:{}, changes:[], pageProf:{}, linksGone:false, newShape:0,
-  layer:{}, kset:{}, groups:{w:[], c:{}}, shapesDirty:{}};
+  layer:{}, kset:{}, bank:{}, groups:{w:[], c:{}}, shapesDirty:{},
+  hidden:{}, shapeUndo:{}, selHow:new Map(), orderPicked:null, numPrev:null};
+/* a shape saved earlier that belongs to no control / can't-map key / function key is a "new shape" waiting for its control */
+DEVICES.forEach(d=>{
+  const v=CM.views[d.key]; if (!v) return;
+  const known=new Set(((CM.pictures[d.key]||{}).controls||[]).map(c=>c.id));
+  (v.nomap||[]).forEach(n=>known.add(n.id)); (v.banks||[]).forEach(b=>(b.keys||[]).forEach(k=>known.add(k.id)));
+  if (v.layers){ known.add(v.layers.layerKey.id); (v.layers.setKeys||[]).forEach(k=>known.add(k.id)); }
+  Object.keys(d.shapes0).forEach(id=>{ if (!known.has(id)) d.shapes0[id].custom=true; });
+  d.known=known;
+});
 DEVICES.forEach(d=>{st.shapes[d.key]=JSON.parse(JSON.stringify(d.shapes0)); st.crop[d.key]=Object.assign({x:0,y:0,w:100,h:100}, d.crop0||{});
-  st.nomap[d.key]=d.nomap0.slice(); st.layer[d.key]="base"; st.groups.c[d.key]=[];});
+  st.nomap[d.key]=d.nomap0.slice(); st.hidden[d.key]=new Set(d.hidden0); st.shapeUndo[d.key]=[]; st.layer[d.key]="base"; st.bank[d.key]=(d.banks||[]).map(()=>0); st.groups.c[d.key]=[];});
+/* the shapes the editor page already holds as a pending change are laid over the file's shapes (the file's own stay the baseline of Reset / Restore) */
+(function overlayShapes(){
+  let pend={}; try { pend=(API && API.shapes && API.shapes())||{}; } catch(e){}
+  DEVICES.forEach(d=>{ const p=pend[d.key]; if (!p || !p.shapes) return;
+    st.shapes[d.key]=JSON.parse(JSON.stringify(p.shapes)); Object.keys(st.shapes[d.key]).forEach(id=>{ if (d.known && !d.known.has(id)) st.shapes[d.key][id].custom=true; });
+    if (p.crop) st.crop[d.key]=Object.assign({x:0,y:0,w:100,h:100}, p.crop); st.hidden[d.key]=new Set(p.hidden||[]); });
+})();
 
 /* one v2 binding = one action of one trigger (a file binding with 2 actions becomes 2 rows; Save puts them back together in order) */
 const cellOfWa = wa=>{const m=/^Press#(\d+)$/.exec(wa||""); return m? +m[1] : null;};
@@ -92,8 +144,22 @@ const shapeId = id=>String(id).split("~")[0];
 
 /* ---------- controls visible now (layer + encoder set) ---------- */
 function setName(n){const L=dev().layers; return L? "set "+n+" ("+L.setKeys[n-1].name+")" : "";}
+/* Banks: bank 0 (A) keeps the plain ids, so existing mappings stay on bank A. Other banks are separate controls on the same
+   shape: id "pad_1~bB", shape "pad_1". They differ from bank A only by the MIDI number / channel the user gives them: a key may carry
+   numOffset (added to the number of bank A; unknown number stays unknown) and ch. Without either, the copy matches no mapping. */
+const bankKey = c=>{const d=dev(), i=(d.banks||[]).findIndex(b=>b.re.test(c.id)); return i<0? null : {b:d.banks[i], i, k:st.bank[d.key][i]};};
+function withBanks(list){
+  const d=dev(); if (!d.banks.length) return list;
+  return list.map(c=>{
+    const bk=bankKey(c); if (!bk) return c;
+    const key=bk.b.keys[bk.k]||{}, name=bk.b.name+" "+(key.label||"");
+    if (bk.k===0) return {...c, label:c.label+" · "+name};
+    return {...c, id:c.id+"~b"+key.label, shape:c.id, bank:bk.k, label:c.label+" · "+name,
+      num: c.num==null? null : c.num+(key.numOffset||0), ch: key.ch!=null? key.ch : c.ch};
+  });
+}
 function controls(){
-  const d=dev(), base=(CM.pictures[d.key]||{controls:[]}).controls, L=d.layers;
+  const d=dev(), L=d.layers, base=withBanks((CM.pictures[d.key]||{controls:[]}).controls);
   if (!L) return base;
   const lay=st.layer[d.key], k=st.kset[d.key], out=[];
   base.forEach(c=>{
@@ -105,8 +171,11 @@ function controls(){
   return out;
 }
 function fnKeys(){
-  const d=dev(), L=d.layers; if (!L) return [];
-  const lay=st.layer[d.key], out=[{id:L.layerKey.id, label:L.layerKey.label, act:"layer", on:lay==="shift"}];
+  const d=dev(), L=d.layers; if (!L && !d.banks.length) return [];
+  const lay=st.layer[d.key], out=[];
+  d.banks.forEach((b,bi)=>b.keys.forEach((k,i)=>out.push({id:k.id, label:k.label, act:"bank", bi, n:i+1, on:st.bank[d.key][bi]===i, name:b.name})));
+  if (!L) return out;
+  out.push({id:L.layerKey.id, label:L.layerKey.label, act:"layer", on:lay==="shift"});
   if (lay==="shift") L.setKeys.forEach((s,i)=>out.push({id:s.id, label:s.label, act:"set", n:i+1, on:st.kset[d.key]===i+1, name:s.name}));
   return out;
 }
@@ -125,6 +194,7 @@ function tName(t){
 }
 function msgText(c){
   if (c.type==="key") return "Keys (any note)";
+  if (c.num==null) return (c.kind==="cc"?"CC":"Note")+" number not known yet";
   let s = c.kind==="cc"? "CC "+c.num : "Note "+noteName(c.num);
   if (c.ch!==1) s+=" · channel "+c.ch;
   if (c.layer==="shift") s = "Shift held + "+s+"";
@@ -235,6 +305,7 @@ function renderBars(){
   const profs = profilesOf(dev().key);
   $("profSel").innerHTML = profs.length? profs.map(p=>`<option ${p===curProf()?"selected":""}>${esc(p)}</option>`).join("") : "<option>no profile for this controller in the file</option>";
   $("profSel").disabled = !profs.length;
+  renderProfOps(profs.length ? curProf() : "");
   $("profWhy").textContent = st.profWhy[dev().key] ? "("+st.profWhy[dev().key]+")" : "";
   const l = pageLink(page().sid);
   $("pageProf").innerHTML = l
@@ -242,7 +313,7 @@ function renderBars(){
     : `Page ${page().n} has no profile link – Loopy keeps the last profile. ${profs.length?`<button id="ppSet" class="primary">🔗 Link page ${page().n} ⇄ ${esc(curProf())}</button>`:""}`;
   const pend = st.changes.filter(c=>c.status!=="applied"), unsaved = st.changes.filter(c=>c.status==="new");
   $("chg").innerHTML = !st.changes.length? "no changes" : !pend.length? `${st.changes.length} applied (mockup)` : `${pend.length} pending change${pend.length===1?"":"s"} (${unsaved.length} unsaved)`;
-  $("undoBtn").disabled = !pend.length; $("saveBtn").disabled = !unsaved.length; $("applyBtn").disabled = !pend.length;
+  $("undoBtn").disabled = !pend.length && !canUndoShapes(); $("saveBtn").disabled = !unsaved.length; $("applyBtn").disabled = !pend.length;
   $("layoutBtn").textContent = st.stack? "⇅ Stacked" : "⇄ Side by side";
   $("work").classList.toggle("stack", st.stack);
   document.body.classList.toggle("t-map", st.tool==="map"); document.body.classList.toggle("armed", !!st.arm);
@@ -269,8 +340,9 @@ function renderBars(){
   $("fitBtn").classList.toggle("on", st.fit);
   $("cropBtn").classList.toggle("on", st.mode==="crop");
   document.querySelectorAll("[data-draw]").forEach(b=>b.classList.toggle("on",b.dataset.draw===st.draw));
-  const L=dev().layers;
-  $("layerInfo").style.display = L? "" : "none";
+  const L=dev().layers, DB=dev().banks;
+  $("layerInfo").style.display = (L||DB.length)? "" : "none";
+  if (!L && DB.length) $("layerInfo").innerHTML = DB.map((b,i)=>esc(b.name)+" <b>"+esc((b.keys[st.bank[dev().key][i]]||{}).label||"")+"</b>").join(" · ")+` <span class="hint">– click the bank buttons on the photo</span>`;
   if (L) $("layerInfo").innerHTML = `Layer <b>${st.layer[dev().key]==="shift"?"Shift":"Normal"}</b> · Encoders <b>${esc(setName(st.kset[dev().key]))}</b> <span class="hint">– click the teal function keys on the photo</span>`;
 }
 
@@ -313,6 +385,7 @@ function renderPage(){
 }
 
 /* ---------- controller panel ---------- */
+const isHidden = sid=>!!(st.hidden[dev().key] && st.hidden[dev().key].has(sid));   // deleted: kept in the view file under "hidden", the control stays
 const shapeType = sid=>{const s=st.shapes[dev().key][sid]; return (s&&s.type)||"button";};
 function renderCtrl(){
   const d = dev(), bx=$("ctrlBox"), inner=$("inner"), cr=st.crop[d.key];
@@ -335,24 +408,29 @@ function renderCtrl(){
     : st.mode==="crop"?"Drag a box over the part of the photo you want to keep."
     : st.mode==="edit"? (st.draw?"Drag on the photo to draw a "+st.draw+". Then choose in the sidebar which control it is."
         : st.fit?"Drag the 2 corner squares of a group. All shapes in that group follow."
-        : "Click / Shift-click / drag a box to select shapes. Drag a selected shape to move all selected · drag the white squares to scale (buttons and faders: width and height separately; encoders stay circles).")
-    : "Hover shows the partner. Click = select (Shift adds, Alt = one item of a group) · drag on empty space = box select · right-click = actions.";
-  const add = (id,cls,html,title,sid)=>{const sh=S[sid]; if(!sh) return; const e=document.createElement("div"); e.className="s "+shapeType(sid)+" "+cls; e.dataset.c=id;
+        : "Click / Shift-click / drag a box to select shapes. Drag a selected shape to move all selected · drag the white squares to scale (buttons and faders: width and height separately; encoders stay circles). Delete key = delete the selected shapes (Undo / Restore bring them back).")
+    : "Hover shows the partner. Click = select (Shift adds, Alt = one item of a group) · drag on empty space = box select · Delete = remove the shape (mappings stay) · right-click = actions.";
+  const add = (id,cls,html,title,sid)=>{const sh=S[sid]; if(!sh || isHidden(sid)) return; const e=document.createElement("div"); e.className="s "+shapeType(sid)+" "+cls; e.dataset.c=id;
     Object.assign(e.style,{left:sh.x+"%",top:sh.y+"%",width:sh.w+"%",height:sh.h+"%"}); e.innerHTML=html; e.title=title; inner.appendChild(e);};
   const gm = id=>groupOf("c",id)?'<span class="gmark">⛓</span>':"";
+  const NP = activeNumPrev();
   controls().forEach(c=>{
     const cs=ctrlState(c), cls=["st-"+cs.s];
+    let np=""; const bc=NP&&baseCtrl(c), pv=bc&&NP[bc.id];
+    if (pv){ cls.push("hasnew"); const shown = pv.bad? "!" : String(pv.num+((c.num!=null&&bc.num!=null)? c.num-bc.num : 0));
+      np=`<span class="newnum${pv.bad?" bad":""}" title="${esc(pv.bad? pv.bad : "new number after Apply")}">${esc(shown)}</span>`; }
     if (linked && linked.has(c.id)) cls.push("lnk");
     if (st.sel.c.has(c.id)) cls.push("msel");
     if (st.arm && ((st.arm.side==="c"&&st.arm.ids.has(c.id))||(st.arm.side==="w"&&st.arm.more.has(c.id)))) cls.push("armed");
     const t = cs.mine.length? shortTarget(cs.mine) : "";
-    add(c.id, cls.join(" "), `<span class="tag">${esc(t)}</span>`+(cs.warn.length?'<span class="dot"></span>':"")+(autoC[c.id]?`<span class="badge">${autoC[c.id]}</span>`:"")+gm(c.id), c.label+" – "+msgText(c), c.shape||c.id);
+    add(c.id, cls.join(" "), `<span class="tag">${esc(t)}</span>`+(cs.warn.length?'<span class="dot"></span>':"")+(autoC[c.id]?`<span class="badge">${autoC[c.id]}</span>`:"")+gm(c.id)+np, c.label+" – "+msgText(c), c.shape||c.id);
   });
   st.nomap[d.key].forEach(n=>add(n.id,"st-nomap"+(st.sel.c.has(n.id)?" msel":""),"",n.label+" – can't be mapped (click for why)",n.id));
-  fnKeys().forEach(f=>add(f.id,"st-fn"+(f.on?" fnon":"")+(st.sel.c.has(f.id)?" msel":""),`<span class="fn">${esc(f.label)}</span>`,"Function key: "+(f.act==="layer"?"switches to the Shift layer":"switches the 8 encoders to "+setName(f.n))+" – can't be mapped",f.id));
+  fnKeys().forEach(f=>add(f.id,"st-fn"+(f.on?" fnon":"")+(st.sel.c.has(f.id)?" msel":""),`<span class="fn">${esc(f.label)}</span>`,"Function key: "+(f.act==="bank"?"selects "+f.name.toLowerCase()+" "+f.label:f.act==="layer"?"switches to the Shift layer":"switches the 8 encoders to "+setName(f.n))+" – can't be mapped",f.id));
   Object.keys(S).filter(id=>S[id].custom).forEach(id=>add(id,"st-newshape"+(st.sel.c.has(id)?" msel":""),'<span class="tag">?</span>',"New shape – choose its control in the sidebar",id));
   if (st.mode==="edit" && st.fit) drawGroups(S);
   if (st.mode==="edit" && !st.fit && st.sel.c.size) drawTBox(S);
+  { const nh=st.hidden[d.key].size, rb=$("restoreBtn"); rb.textContent="Restore deleted shapes ("+nh+")"; rb.disabled=!nh; }
   document.body.classList.toggle("nolabels", !$("lblChk").checked);
   document.body.classList.toggle("nowarn", !$("warnChk").checked);
   document.body.classList.toggle("m-edit", !!st.mode);
@@ -365,7 +443,7 @@ function shortTarget(list){
   if (t.gone) return "✕ invalid";
   return (t.page===page().sid||t.page==null?"":"↗ ")+tName(t).replace(" (whole widget)","").slice(0,10);
 }
-function selShapeIds(){return [...new Set([...st.sel.c].map(shapeId))].filter(sid=>st.shapes[dev().key][sid]);}
+function selShapeIds(){return [...new Set([...st.sel.c].map(shapeId))].filter(sid=>st.shapes[dev().key][sid] && !isHidden(sid));}
 /* encoders are circles: width = height in photo pixels. Percent of the photo -> h% = w% * imgW / imgH. */
 const pxAr = ()=>dev().pxAr||1;
 function circle(o, cx, cy, wPct){ const w=Math.max(0.3,wPct), h=w*pxAr(); return {...o, x:cx-w/2, y:cy-h/2, w, h}; }
@@ -388,7 +466,7 @@ function drawTBox(S){
     Object.assign(h.style,{left:`calc(${xs[hx]}% - 6px)`,top:`calc(${ys[hy]}% - 6px)`}); inner.appendChild(h);});
 }
 function groupBoxes(S){
-  const G={}; const put=(k,id)=>{const s=S[id]; if(!s) return; const g=G[k]||(G[k]={x1:1e9,y1:1e9,x2:-1e9,y2:-1e9,ids:[]}); if(g.ids.includes(id)) return;
+  const G={}; const put=(k,id)=>{const s=S[id]; if(!s || isHidden(id)) return; const g=G[k]||(G[k]={x1:1e9,y1:1e9,x2:-1e9,y2:-1e9,ids:[]}); if(g.ids.includes(id)) return;
     g.x1=Math.min(g.x1,s.x); g.y1=Math.min(g.y1,s.y); g.x2=Math.max(g.x2,s.x+s.w); g.y2=Math.max(g.y2,s.y+s.h); g.ids.push(id);};
   for (const id in S) if (S[id].grp) put(S[id].grp,id);
   st.groups.c[dev().key].forEach(g=>g.ids.forEach(id=>put(g.name,shapeId(id))));
@@ -411,10 +489,11 @@ function actionCard(b, a, opts={}){
   const tt = ts.length? ts.map(t=>t.gone? `<span class="bad">invalid target</span> <span class="m">the widget was deleted – remove or re-map this</span>`
       : `${esc(tName(t))} <span class="m">${t.type?esc(kname(t.type))+" · ":""}${t.page==null?"not on a page":esc(pageName(t.page))}</span>`).join("<br>")
     : '<span class="m">acts on the whole project (no widget)</span>';
-  const params = Object.entries(a.params||{}).filter(([k])=>k!=="Widget Action"&&k!=="Context").map(([k,v])=>`<span class="chip">${esc(k)}: ${esc(typeof v==="object"?"…":v)}</span>`).join("");
+  const words = API.words ? API.words(a) : "";   // the line a folded action shows in the Actions tab; the settings it covers get no raw chip
+  const params = Object.entries(a.params||{}).filter(([k])=>k!=="Widget Action"&&k!=="Context"&&!(words&&/^(Type|Action|Parameter|Constant|List|Message|Ramp (Duration|Unit))$/.test(k))).map(([k,v])=>`<span class="chip">${esc(k)}: ${esc(typeof v==="object"?"…":v)}</span>`).join("");
   return `<div class="card ${ts.some(t=>t.gone)?"gone":""} ${b.isNew?"new":""}">
     <div class="acts">${opts.noEdit?"":`<button data-edit="${bi}" title="Edit this mapping">✎ Edit</button>`}<button class="danger" data-del="${bi}" title="Remove this mapping">✕</button></div>
-    <div class="t">${esc(a.id)}${a.wa?` · ${esc(a.wa)}`:""}</div>
+    <div class="t" title="${esc(words?a.id+" "+JSON.stringify(a.params||{}):"")}">${words? esc(words) : esc(a.id)+(a.wa?` · ${esc(a.wa)}`:"")}</div>
     <div>${tt}</div>${params?`<div style="margin-top:3px">${params}</div>`:""}
     <div class="m">${esc(opts.from||"")} ${statusChip(b)}</div></div>`;
 }
@@ -436,7 +515,7 @@ function emptySide(){
    <h4>Page ⇄ profile</h4>
    <p class="hint">Loopy stores this in the project's <i>Internal</i> profile: “when page X opens → Switch Control Profile Y”. The editor can write it (one iPad check after the first build).</p>
    ${ol.length?`<div class="note">The file has ${ol.length} old link${ol.length>1?"s":""} for pages that no longer exist: ${ol.map(([,p])=>esc(p)).join(", ")}. They do nothing. <button id="cleanLinks">Remove them</button></div>`:""}
-   <h4>Saving</h4><p class="hint"><b>Save mappings</b> puts your changes into the editor as drafts (Changes tab). <b>Apply…</b> makes them active and opens <b>Save to project file…</b>; the file is only written when you confirm there.</p>`;
+   <h4>Saving</h4><p class="hint"><b>Save mappings</b> puts your changes into the editor as drafts (Changes tab). <b>Apply…</b> moves them into the Changes list (same as <b>Apply to draft</b> in the top row). Nothing is written until you save (<b>Save project</b>, <b>Save new version</b> or <b>Save as new project</b>).</p>`;
 }
 function renderSide(){
   const sd=$("side"), tot=st.sel.c.size+st.sel.w.size;
@@ -480,6 +559,7 @@ function renderCtrlSide(id){
   const stateTxt={map:"mapped (this page / action)",far:"mapped – the widget is on another page",gone:"mapped to an invalid target (deleted widget)",un:"not mapped in "+curProf(),other:"not mapped in "+curProf()+" – mapped in another profile"}[cs.s];
   let h=`<h3>${esc(c.label)}</h3>
    <div class="kv"><div>Sends</div><div>${esc(msgText(c))}</div><div>Kind</div><div>${esc(c.type)}</div><div>Profile</div><div>${esc(curProf())}</div><div>State</div><div>${esc(stateTxt)}</div>${groupOf("c",id)?`<div>Group</div><div>⛓ ${esc(groupOf("c",id).name)}</div>`:""}</div>`;
+  h+=numberEditor(c);
   if (c.layer==="shift") h+=`<div class="note">Shift layer: Loopy stores this as the pad's trigger with the suffix #0001. It only fires while Shift is held on the controller.</div>`;
   cs.warn.forEach(w=>h+=`<div class="warnl">${esc(w)}</div>`);
   const gestures = isRange? ["Turn"] : ["Press","Double press","Long press"];
@@ -515,12 +595,227 @@ function renderCtrlSide(id){
   if (cs.mine.length) h+=`<details><summary>Technical (raw trigger)</summary><div class="hint">${cs.mine.map(b=>esc(b.trig)).join("<br>")}</div></details>`;
   sd.innerHTML=h;
 }
+/* ---------- MIDI numbers: edit + save (controllers\\<device>.json message, bank offsets in <device>_view.json) ---------- */
+const baseCtrl = c=>((CM.pictures[dev().key]||{controls:[]}).controls).find(x=>x.id===(c.shape||c.id));
+const bankIdxOf = id=>dev().banks.findIndex(b=>b.re.test(id));
+function numberEditor(c){
+  const b=baseCtrl(c); if (!b) return "";
+  const bi=bankIdxOf(b.id), bk=bi>=0? dev().banks[bi] : null;
+  let h=`<h4>MIDI message</h4><div class="numed" data-nid="${esc(b.id)}">
+   <div class="row"><label>Type</label><select id="numType">${b.kind==="note"||b.kind==="cc"?"":`<option value="" selected>– (not set)</option>`}<option value="note" ${b.kind==="note"?"selected":""}>Note</option><option value="cc" ${b.kind==="cc"?"selected":""}>CC</option></select></div>
+   <div class="row"><label>Number (0–127)</label><input type="number" id="numNum" min="0" max="127" step="1" value="${b.num==null?"":b.num}"> <span class="hint" id="numName"></span></div>
+   <div class="row"><label>Channel (1–16)</label><input type="number" id="numCh" min="1" max="16" step="1" value="${b.ch==null?"":b.ch}"></div>`;
+  if (c.shape && c.shape!==c.id && !c.layer && !c.bit) h+=`<div class="hint">These fields change the plain control (bank A). This bank's own number is the plain number plus the offset below.</div>`;
+  if (bk){
+    h+=`<div class="hint" style="margin-top:6px">${esc(bk.name)}: number = plain number + offset (offset applies to every control of this bank)</div><table class="pairs">`
+      +bk.keys.map((k,ki)=>`<tr><td>${esc(bk.name)} ${esc(k.label||"")}</td><td>${ki? `+ <input type="number" data-bk="${bi}:${ki}" min="-127" max="127" step="1" value="${k.numOffset||0}" style="width:56px">` : "plain"}</td><td>= <b data-bkres="${ki}"></b></td></tr>`).join("")+`</table>`;
+  }
+  h+=`<div id="numWarn"></div>`;
+  if (st.numNote && st.numNote.id===b.id) h+=st.numNote.html;
+  const fb=(FILE_NUM[dev().key]||{})[b.id], pend = fb && !(fb.type===b.kind && fb.number===b.num && fb.channel===b.ch);
+  if (pend) h+=`<div class="note">Pending: the controller file still has ${esc(msgWords(fb.type,fb.number,fb.channel))}. It is written when you save in the editor (it applies to all projects).</div>`;
+  h+=`<div class="row"><button class="primary" id="numApply">Apply</button><span class="hint">puts the change into the editor's changes · then Apply to draft and save · it applies to all projects (the controller file)</span></div></div>`;
+  setTimeout(numPreview,0);
+  return h;
+}
+function numDraft(){
+  const box=document.querySelector(".numed"); if (!box) return null;
+  const b=(CM.pictures[dev().key]||{controls:[]}).controls.find(x=>x.id===box.dataset.nid); if (!b) return null;
+  const num=$("numNum").value.trim(), ch=$("numCh").value.trim(), kind=$("numType").value;
+  const offs={}; box.querySelectorAll("[data-bk]").forEach(i=>{offs[i.dataset.bk]=i.value.trim()===""?0:Number(i.value);});
+  return {b, kind, num:/^\d+$/.test(num)?+num:null, ch:/^\d+$/.test(ch)?+ch:null, offs};
+}
+const msgKey = (k,n,ch)=>k+" "+n+" ch"+ch;
+function msgWords(k,n,ch){ return (k==="cc"?"CC "+n:"Note "+noteName(n))+(ch!==1?" · channel "+ch:""); }
+/* every plain control + its bank copies, with the draft values (over: id -> {kind,num,ch}) instead of the current ones.
+   offsOver: {"bank:key": offset} of the bank being edited; bankMine: index of that bank (its controls count as "mine"), or -1 */
+function numEntries(over, offsOver, bankMine){
+  const entries=[], d=dev();
+  (CM.pictures[d.key]||{controls:[]}).controls.forEach(c=>{
+    const o=over[c.id], own=!!o, kind=own?o.kind:c.kind, num=own?o.num:c.num, ch=own?o.ch:c.ch, bx=bankIdxOf(c.id);
+    if (bx<0){ if (num!=null && ch!=null && kind) entries.push({id:c.id,label:c.label,kind,num,ch,mine:own}); return; }
+    d.banks[bx].keys.forEach((k,ki)=>{
+      const off = ki===0? 0 : (bx===bankMine && offsOver && (bx+":"+ki) in offsOver? offsOver[bx+":"+ki] : (k.numOffset||0));
+      if (num==null || (ki && ch==null)) return;
+      entries.push({id:c.id,label:c.label+(ki||d.banks[bx].keys.length>1?" · "+d.banks[bx].name+" "+(k.label||""):""),kind,num:num+off,ch:ki&&k.ch!=null?k.ch:ch,mine:own||(bx===bankMine)});});
+  });
+  return entries;
+}
+function dupLines(entries){
+  const groups={}; entries.forEach(e=>(groups[msgKey(e.kind,e.num,e.ch)]=groups[msgKey(e.kind,e.num,e.ch)]||[]).push(e));
+  return Object.values(groups).filter(g=>g.length>1 && g.some(e=>e.mine)).slice(0,6)
+    .map(g=>`<div class="warnl">${esc(msgWords(g[0].kind,g[0].num,g[0].ch))} is used by ${g.length} controls: ${esc(g.slice(0,4).map(e=>e.label).join(", "))}${g.length>4?", …":""}. Loopy cannot tell them apart (warning only).</div>`);
+}
+function numPreview(){
+  const d=numDraft(); if (!d) return;
+  $("numName").textContent = d.kind==="note" && d.num!=null && d.num<=127? "= "+noteName(d.num) : "";
+  const bi=bankIdxOf(d.b.id);
+  document.querySelectorAll(".numed [data-bkres]").forEach(e=>{
+    const off=e.dataset.bkres==="0"? 0 : (d.offs[bi+":"+e.dataset.bkres]||0);
+    e.textContent = d.num==null? "?" : (d.num+off>=0&&d.num+off<=127? String(d.num+off) : "out of range ("+(d.num+off)+")");});
+  const warn=dupLines(numEntries({[d.b.id]:{kind:d.kind,num:d.num,ch:d.ch}}, d.offs, bi));
+  const same = d.kind===d.b.kind && d.num===d.b.num && d.ch===d.b.ch;
+  $("numWarn").innerHTML = warn.join("")+(same? "" : oldMapNote([{b:d.b}]));
+}
+/* mappings in the open project that sit on a control's current number: they are not changed */
+function oldMapNote(list){
+  const n=list.reduce((a,it)=>a+(it.b.num==null?0:binds.filter(b=>b.device===dev().key && b.msg.type===it.b.kind && b.msg.num===it.b.num && b.msg.ch===it.b.ch).length),0);
+  return n? `<div class="note">${n} mapping${n===1?"":"s"} in the open project use the old number${list.length>1?"s":""}${list.length===1?" ("+esc(msgWords(list[0].b.kind,list[0].b.num,list[0].b.ch))+")":""}. They are not changed and stay on the old number.</div>` : "";
+}
+/* the one place a number edit leaves this view: it becomes a pending change of the editor page (nothing is written here) */
+function stageNums(items, offsets){   // items: [{b: plain control, kind, num, ch}]
+  const d=dev(), fn=FILE_NUM[d.key]||{};
+  const stage=items.map(it=>({id:it.b.id,label:it.b.label,type:it.kind,number:it.num,channel:it.ch,old:fn[it.b.id]||null}));
+  const noteText=oldMapNote(items.filter(it=>it.b.kind!==it.kind||it.b.num!==it.num||it.b.ch!==it.ch));
+  try { API.stageNumbers(d.key, stage, offsets, FILE_OFFS[d.key]||null); }
+  catch(e){ return toast("Numbers NOT staged: "+e); }
+  items.forEach(it=>{ it.b.kind=it.kind; it.b.num=it.num; it.b.ch=it.ch; });
+  if (offsets) d.banks.forEach((b,bi)=>b.keys.forEach((k,ki)=>{ if (ki) k.numOffset=offsets[bi][ki]; }));
+  st.numNote = noteText? {id:items.length===1?items[0].b.id:"*", html:noteText} : null;
+  toast(items.length+" control"+(items.length===1?"":"s")+" changed in the editor's changes · Apply to draft, then save (applies to all projects)");
+  renderAll();
+}
+function applyNumbers(){
+  const d=numDraft(); if (!d) return;
+  if (!API || !API.stageNumbers) return toast("This editor page cannot take number changes (reload the editor).");
+  if (d.kind!=="note" && d.kind!=="cc") return toast("Choose Note or CC first.");
+  if (d.num==null || d.num>127) return toast("Number must be 0–127.");
+  if (d.ch==null || d.ch<1 || d.ch>16) return toast("Channel must be 1–16.");
+  const banks=dev().banks; let offsets=null;
+  if (banks.length){
+    offsets=banks.map((b,bi)=>b.keys.map((k,ki)=>ki===0? 0 : ((bi+":"+ki) in d.offs? d.offs[bi+":"+ki] : (k.numOffset||0))));
+    if (offsets.some(row=>row.some(v=>!Number.isInteger(v)||v<-127||v>127))) return toast("Bank offsets must be whole numbers from -127 to 127.");
+  }
+  stageNums([{b:d.b,kind:d.kind,num:d.num,ch:d.ch}], offsets);
+}
+
+/* ---------- several controls at once: set type / channel for all, fill numbers in order ---------- */
+/* natural order = by id: pad_2 before pad_10 (text part first, then the number), never the click order */
+function naturalCmp(a,b){
+  const pa=/^(.*?)(\d+)$/.exec(String(a)), pb=/^(.*?)(\d+)$/.exec(String(b));
+  if (pa && pb){ if (pa[1]!==pb[1]) return pa[1]<pb[1]?-1:1; return (+pa[2])-(+pb[2]); }
+  return String(a)<String(b)?-1:String(a)>String(b)?1:0;
+}
+/* ORDER of the numbers: "click" = the order the controls were selected (a box select adds its controls in picture order),
+   "pic" = left to right, top to bottom on the photo, "pad" = by control number (pad_2 before pad_10). */
+const ORDERS = [["click","Click order"],["pic","As on the picture"],["pad","Control number"]];
+const selHowOf = id=>(st.selHow.get(id)||"click");
+function defaultOrder(){ const ids=[...st.sel.c]; return ids.length && ids.every(id=>selHowOf(id)==="box")? "pic" : "click"; }
+const curOrder = ()=>st.orderPicked || defaultOrder();
+/* ids sorted left to right, top to bottom by the shapes' positions. Rows: a shape belongs to the row of the one above it when its centre
+   is within half a (median) shape height, so slightly uneven shapes still count as one row. Ids without a shape come last. */
+function pictureSort(ids){
+  const S=st.shapes[dev().key], pos=[], none=[];
+  ids.forEach(id=>{ const s=S[shapeId(id)]; if (s && Number.isFinite(s.x+s.y+s.w+s.h)) pos.push({id,cx:s.x+s.w/2,cy:s.y+s.h/2,h:s.h}); else none.push(id); });
+  if (!pos.length) return none;
+  const hs=pos.map(p=>p.h).sort((a,b)=>a-b), tol=0.5*hs[hs.length>>1], rows=[];
+  pos.sort((a,b)=>a.cy-b.cy).forEach(p=>{
+    const r=rows[rows.length-1];
+    if (r && Math.abs(p.cy-r.cy)<=tol){ r.items.push(p); r.cy=r.items.reduce((a,q)=>a+q.cy,0)/r.items.length; } else rows.push({cy:p.cy,items:[p]}); });
+  return rows.flatMap(r=>r.items.sort((a,b)=>a.cx-b.cx).map(p=>p.id)).concat(none);
+}
+function multiTargets(order){   // plain controls of the selection (bank / layer copies edit their plain control), in the chosen order
+  const seen=new Set(), out=[]; let skipped=0;
+  [...st.sel.c].forEach(id=>{ const c=ctrlById(id); if (!c) return; const b=baseCtrl(c);
+    if (!b || seen.has(b.id)) return; seen.add(b.id);
+    if (b.type==="key" || b.type==="keys"){ skipped++; return; } out.push(b); });
+  order = order || curOrder();
+  if (order==="pad") out.sort((x,y)=>naturalCmp(x.id,y.id));
+  else if (order==="pic"){ const by=new Map(out.map(b=>[b.id,b])); return {list:pictureSort(out.map(b=>b.id)).map(id=>by.get(id)), skipped}; }
+  return {list:out, skipped};     // click order = the order of the selection
+}
+const multiKeyOf = list=>dev().key+"|"+list.map(b=>b.id).sort(naturalCmp).join(",");
+/* the new numbers shown on the picture while typing (only while the multi editor shows this very selection) */
+function activeNumPrev(){
+  const np=st.numPrev; if (!np || st.mode || st.sel.w.size) return null;
+  const {list}=multiTargets("pad"); if (list.length<2) return null;
+  return np.key===multiKeyOf(list)? np.map : null;
+}
+/* what would be written: {rows:[{b,kind,num,ch,bad}], error, nothing} from the form values */
+function multiPlan(form){
+  const {list}=multiTargets(form.order), rows=[];
+  const fill = form.start!=="", start = fill? Number(form.start) : null, down = form.dir==="down", step = Math.max(1,Math.floor(Number(form.step)||1));
+  const chSet = form.ch!=="", ch = chSet? Number(form.ch) : null;
+  let error="";
+  if (fill && (!Number.isInteger(start) || start<0 || start>127)) error="First number must be a whole number from 0 to 127.";
+  else if (chSet && (!Number.isInteger(ch) || ch<1 || ch>16)) error="Channel must be a whole number from 1 to 16.";
+  list.forEach((b,i)=>{
+    const kind = form.type || b.kind, num = fill? start+(down?-1:1)*step*i : b.num, c2 = chSet? ch : b.ch;
+    let bad="";
+    if (kind!=="note" && kind!=="cc") bad="choose Note or CC";
+    else if (num==null) bad="no number (type a first number)";
+    else if (num>127) bad="would be "+num+" (over 127)";
+    else if (num<0) bad="would be "+num+" (under 0)";
+    else if (c2==null) bad="no channel (type one)";
+    rows.push({b,kind,num,ch:c2,bad});
+  });
+  const nothing = !form.type && !fill && !chSet;
+  return {rows, error, nothing, fill};
+}
+function multiForm(){
+  return {type:($("mnType")||{}).value||"", ch:(($("mnCh")||{}).value||"").trim(), start:(($("mnStart")||{}).value||"").trim(),
+          dir:($("mnDir")||{}).value||"up", step:(($("mnStep")||{}).value||"1").trim(), order:($("mnOrder")||{}).value||curOrder()};
+}
+function multiEditor(){
+  const all=multiTargets("pad").list; if (all.length<2) return "";
+  // typed values belong to ONE selection: another selection starts empty, so a second Apply can't renumber it by accident
+  const selKey=multiKeyOf(all);
+  if (st.multiKey!==selKey){ st.multi=null; st.multiKey=selKey; st.orderPicked=null; st.numPrev=null; }
+  const order=curOrder(), {list,skipped}=multiTargets(order);
+  const keep=st.multi||{type:"",ch:"",start:"",dir:"up",step:"1"};
+  const sel=(v,x)=>v===x?"selected":"";
+  const bankNote = (dev().banks.length && dev().banks.some((b,i)=>st.bank[dev().key][i]>0))? `<div class="hint">A bank other than A is shown: these fields change the plain control (bank A); the shown bank's number is the plain number plus its offset.</div>` : "";
+  return `<h4>MIDI message of ${list.length} controls</h4><div class="numed" id="multiEd">
+   <div class="hint">Empty field = keep what each control has.${skipped?" "+skipped+" keyboard key(s) skipped (no fixed number).":""}</div>
+   <div class="row"><label>Order</label><select id="mnOrder">${ORDERS.map(([v,t])=>`<option value="${v}" ${sel(order,v)}>${t}</option>`).join("")}</select></div>
+   <div class="hint" id="mnOrdHint"></div>
+   <div class="row"><label>Type</label><select id="mnType"><option value="" ${sel(keep.type,"")}>keep</option><option value="note" ${sel(keep.type,"note")}>Note</option><option value="cc" ${sel(keep.type,"cc")}>CC</option></select></div>
+   <div class="row"><label>Channel (1–16)</label><input type="number" id="mnCh" min="1" max="16" step="1" value="${esc(keep.ch)}" placeholder="keep"></div>
+   <div class="row"><label>First number</label><input type="number" id="mnStart" min="0" max="127" step="1" value="${esc(keep.start)}" placeholder="keep"> <span class="hint" id="mnName"></span></div>
+   <div class="row"><label>Then</label><select id="mnDir"><option value="up" ${sel(keep.dir,"up")}>count up (+) ↑</option><option value="down" ${sel(keep.dir,"down")}>count down (−) ↓</option></select> step <input type="number" id="mnStep" min="1" max="127" step="1" value="${esc(keep.step)}" style="width:52px"></div>
+   ${bankNote}<div id="mnPrev"></div><div id="numWarn"></div>
+   ${st.numNote && st.numNote.id==="*"? st.numNote.html : ""}
+   <div class="row"><button class="primary" id="mnApply">Apply to ${list.length} controls</button><span class="hint">puts the change into the editor's changes · then Apply to draft and save (applies to all projects)</span></div></div>`;
+}
+function multiPreview(){
+  if (!$("mnPrev")) return;
+  const form=multiForm(); st.multi=form;
+  const plan=multiPlan(form), n=plan.rows.length;
+  if ($("mnOrdHint") && n) $("mnOrdHint").textContent = "Numbers go "+plan.rows[0].b.label+" first … "+plan.rows[n-1].b.label+" last"+(form.order==="click"?" (the order you selected them)":form.order==="pic"?" (left to right, top to bottom on the picture)":" (by control number)")+".";
+  st.numPrev = plan.fill? {key:multiKeyOf(plan.rows.map(r=>r.b)), map:Object.fromEntries(plan.rows.map(r=>[r.b.id,{num:r.num,bad:r.bad}]))} : null;
+  renderCtrl();                                                          // the new numbers on the picture
+  $("mnName").textContent = (form.type||"note")==="note" && form.start!=="" && /^\d+$/.test(form.start) && +form.start<=127? "= "+noteName(+form.start) : "";
+  const bads=plan.rows.filter(r=>r.bad);
+  let h=`<table class="pairs">`+plan.rows.map(r=>{
+    const was=r.b.num==null?"?":(r.b.kind==="cc"?"CC "+r.b.num:"Note "+r.b.num)+" ch"+(r.b.ch==null?"?":r.b.ch);
+    const now=r.bad? `<span style="color:#ff8a8a">${esc(r.bad)}</span>` : (r.kind==="cc"?"CC "+r.num:"Note "+r.num+" ("+noteName(r.num)+")")+" ch"+r.ch;
+    return `<tr><td>${esc(r.b.label)}</td><td>${esc(was)}</td><td>→ <b>${now}</b></td></tr>`;}).join("")+`</table>`;
+  if (plan.error) h=`<div class="warnl">${esc(plan.error)}</div>`+h;
+  if (bads.length) h=`<div class="warnl">${bads.length} control${bads.length===1?"":"s"} cannot be set (marked red). Lower / raise the first number or change direction. Nothing is changed until this is fixed.</div>`+h;
+  $("mnPrev").innerHTML=h;
+  const ok=!plan.error && !bads.length && !plan.nothing;
+  $("mnApply").disabled=!ok;
+  const over={}; plan.rows.forEach(r=>{ if(!r.bad) over[r.b.id]={kind:r.kind,num:r.num,ch:r.ch}; });
+  $("numWarn").innerHTML = ok? dupLines(numEntries(over,null,-1)).join("") + oldMapNote(plan.rows.filter(r=>r.b.kind!==r.kind||r.b.num!==r.num||r.b.ch!==r.ch)) : "";
+}
+function applyMulti(){
+  if (!API || !API.stageNumbers) return toast("This editor page cannot take number changes (reload the editor).");
+  const plan=multiPlan(multiForm());
+  if (plan.error) return toast(plan.error);
+  if (plan.nothing) return toast("Set a type, a channel or a first number first.");
+  const bad=plan.rows.find(r=>r.bad); if (bad) return toast(bad.b.label+": "+bad.bad+". Nothing changed.");
+  st.multi=null; st.numPrev=null;                                         // applied: empty the fields, the numbers on the picture go
+  stageNums(plan.rows.map(r=>({b:r.b,kind:r.kind,num:r.num,ch:r.ch})), null);
+}
 function renderNomapSide(id){
   const n=st.nomap[dev().key].find(n=>n.id===id);
   $("side").innerHTML=`<h3>${esc(n.label)}</h3><div class="note" style="border-color:#7a2020;color:#ffc9c9">Can't be mapped. ${esc(n.why)}</div>`;
 }
 function renderFnSide(id){
   const f=fnById(id);
+  if (f.act==="bank"){ $("side").innerHTML=`<h3>${esc(f.name)} ${esc(f.label)} – bank button</h3><div class="note" style="border-color:#7a2020;color:#ffc9c9">Can't be mapped: it sends no MIDI, it switches the controller itself.</div>
+   <p>Selects <b>${esc(f.name.toLowerCase())} ${esc(f.label)}</b>. The same shapes on the photo then show that bank's own controls, each mapped separately. Bank A is the plain set; mappings made before banks existed are on bank A.</p>
+   <div class="note">A bank copy is matched to a mapping by its MIDI number and channel. Bank copies share the shape, so they differ only by the note / CC (or channel) you assign them on the controller. Until those are known (MPD232 factory numbers are not documented), only bank A can match mappings.</div>`; return; }
   $("side").innerHTML=`<h3>${esc(f.label)} – function key</h3><div class="note" style="border-color:#7a2020;color:#ffc9c9">Can't be mapped: the controller uses it itself.</div>
    <p>${f.act==="layer"? "Switches the controller to its <b>Shift layer</b>: 40 more pads, the 4 arrow buttons under the grid and the 5 scene buttons get their own mappings. Click it on the photo to toggle." :
      `Switches the 8 encoders to <b>${esc(setName(f.n))}</b> (printed “${esc(f.name.toUpperCase())}” under the button). Click it on the photo.`}</p>
@@ -560,13 +855,14 @@ function renderMulti(){
   if (cs.length && ws.length) h+=`<p class="hint"><b>Automap</b> adds pairs in order (left→right, top→bottom) and keeps old mappings. <b>Remap</b> first removes every mapping of the selected items. Both show a numbered preview.</p>`;
   else if (cs.length) h+=`<p class="hint">Now select widgets on the page (click or drag a box) – this selection stays. Knobs/faders alone: Automap → the first unmapped dials/sliders on this page.</p>`;
   else h+=`<p class="hint">Now select controls on the controller (click or drag a box) – this selection stays.</p>`;
+  if (!ws.length && !st.mode){ const me=multiEditor(); if (me){ h+=me; setTimeout(multiPreview,0); } }
   h+=selActions();
   if (cs.length) h+=`<h4>Controls</h4><div class="hint">${cs.map(c=>esc(c.label)).join(", ")}</div>`;
   if (ws.length) h+=`<h4>Widgets</h4><div class="hint">${ws.map(w=>esc(tLabel(w))).join(", ")}</div>`;
   $("side").innerHTML=h;
 }
 const order = arr=>arr.sort((a,b)=>Math.abs(a.y-b.y)>0.5? a.y-b.y : a.x-b.x);
-const orderC = ids=>{const S=st.shapes[dev().key]; return order(ids.filter(id=>ctrlById(id)).map(id=>({id,...S[shapeId(id)]}))).map(o=>o.id);};
+const orderC = ids=>{const S=st.shapes[dev().key]; return order(ids.filter(id=>ctrlById(id)).map(id=>({x:1e9,y:1e9,...S[shapeId(id)],id}))).map(o=>o.id);};
 const orderW = keys=>order(keys.map(k=>({id:k,x:allT[k].frame[0],y:allT[k].frame[1]}))).map(o=>o.id);
 function buildAuto(mode){
   const cs=orderC([...st.sel.c]);
@@ -600,7 +896,7 @@ function renderApply(){
   let h=`<h3>Apply</h3><p class="hint">${pend.length} change${pend.length===1?"":"s"}:</p>`;
   for (const k in byProf) h+=`<div class="card"><div class="t">${esc(k)}</div><div class="m">${byProf[k].map(chText).map(esc).join("<br>")}</div></div>`;
   h+=`${(()=>{const sk=[...touchedKeys(pend)].map(k=>({k,r:specsFor(k)})).filter(x=>x.r.bad); return sk.length?`<div class="note">${sk.length} trigger${sk.length===1?"":"s"} will <b>not</b> be written (format unknown):<br>${sk.map(x=>esc(x.r.rows[0]?ctrlLabel(x.r.rows[0]):x.k.split("\u0000")[3])+" – "+esc(x.r.bad)).join("<br>")}</div>`:"";})()}
-   <div class="note">Apply makes the changes active in the editor (Changes tab) and opens <b>Save to project file…</b>. The file is only written when you confirm there (a backup is made first).</div>
+   <div class="note">Apply moves the changes into the Changes list. They are written only when you save (Save project makes an archive copy of the project file first).</div>
    <div class="row"><button class="primary" id="applyOk">Apply ${pend.length}</button><button id="applyCancel">Cancel</button></div>`;
   $("side").innerHTML=h;
 }
@@ -675,8 +971,9 @@ function commitMap(){
 function selectClick(side,id,shift,alt){
   const ids = alt? [id] : (groupOf(side,id)? groupOf(side,id).ids.slice() : [id]);
   const set=st.sel[side];
-  if (shift){ const allIn=ids.every(i=>set.has(i)); ids.forEach(i=>allIn?set.delete(i):set.add(i)); }
-  else { set.clear(); ids.forEach(i=>set.add(i)); }
+  const addId=i=>{ if (!set.has(i)){ set.add(i); if (side==="c") st.selHow.set(i,"click"); } };   // a deselected id comes back LAST
+  if (shift){ const allIn=ids.every(i=>set.has(i)); ids.forEach(i=>allIn?set.delete(i):addId(i)); }
+  else { set.clear(); ids.forEach(addId); }
   st.auto=null; st.edit=null; st.applyView=false;
   if (side==="c" && set.size===1 && !st.sel.w.size && !st.mode){       // jump to the target's page
     const c=ctrlById(id); if (c){const ts=ctrlState(c).mine.flatMap(targetsOf).filter(x=>x.page);
@@ -706,7 +1003,9 @@ function showMenu(x,y){
     +it("group","⛓ Group selected",st.sel.c.size>1||st.sel.w.size>1)+it("ungroup","Ungroup selected",anyGroup)+"<hr>"
     +it("auto","⚡ Automap",canAuto())+it("remap","↻ Remap (remove, then map to each other)",st.sel.c.size&&st.sel.w.size)
     +it("mapto","⇄ Map to… (click other side)",tot>0)+it("remove","✕ Remove mappings",hasMappings())+"<hr>"
-    +it("transform","⤡ Transform shapes (controller)",st.sel.c.size>0)+it("clear","Clear selection",tot>0);
+    +it("transform","⤡ Transform shapes (controller)",st.sel.c.size>0)+it("clear","Clear selection",tot>0)
+    +(st.mode==="edit"? "<hr>"+it("copy","⧉ Copy shape (Ctrl+C)",selShapeIds().length>0)+it("paste","⎘ Paste shape (Ctrl+V)",!!st.clip) : "")
+    +"<hr>"+it("delshape","🗑 Delete shape (Del)",selShapeIds().length>0)+it("restore","Restore deleted shapes ("+st.hidden[dev().key].size+")",st.hidden[dev().key].size>0);
   m.style.display="block"; const r=m.getBoundingClientRect();
   m.style.left=Math.min(x,innerWidth-r.width-6)+"px"; m.style.top=Math.min(y,innerHeight-r.height-6)+"px";
 }
@@ -729,6 +1028,67 @@ function runCmd(k, lastSide){
     st.arm={side, ids:new Set(st.sel[side]), more:new Set()}; return renderAll();}
   if (k==="transform"){st.mode="edit"; st.fit=false; st.draw=""; st.sel.w.clear(); toast("Edit shapes: drag to move, white squares to scale"); return renderAll();}
   if (k==="clear"){clearAll(); return renderAll();}
+  if (k==="copy") return copyShapes();
+  if (k==="paste") return pasteShapes();
+  if (k==="delshape") return deleteSelectedShapes();
+  if (k==="restore") return restoreShapes();
+}
+/* copy / paste of shapes (edit mode). A pasted shape is a NEW shape (custom, new unique id, a little to the lower right);
+   choose its control in the sidebar afterwards, like any shape drawn by hand. */
+function copyShapes(){
+  const S=st.shapes[dev().key], ids=selShapeIds();
+  if (!ids.length) return toast("Select a shape first, then copy.");
+  st.clip={n:0, shapes:ids.map(id=>{const o=S[id]; return {x:o.x,y:o.y,w:o.w,h:o.h,type:o.type||"button"};})};
+  toast("Copied "+ids.length+" shape"+(ids.length===1?"":"s")+" · Ctrl+V pastes");
+}
+function pasteShapes(){
+  if (!st.clip || !st.clip.shapes.length) return toast("Nothing copied yet.");
+  const S=st.shapes[dev().key], n=++st.clip.n, off=2*n, made=[];
+  st.clip.shapes.forEach(o=>{
+    let id; do { id="shape_"+(++st.newShape); } while (id in S);
+    S[id]={x:o.x+off,y:o.y+off,w:o.w,h:o.h,type:o.type,custom:true}; made.push(id);});
+  st.sel.c.clear(); made.forEach(id=>st.sel.c.add(id)); st.sel.w.clear(); st.shapesDirty[dev().key]=true;
+  toast("Pasted "+made.length+" shape"+(made.length===1?"":"s")+" · drag to place, then pick its control in the sidebar");
+  renderAll();
+}
+
+/* Delete shapes: Edit shapes mode, or directly in the normal mode (Delete key / right-click on a selected control; then it is staged at once). A shape of a real control is HIDDEN, not removed: the control keeps its MIDI numbers and
+   mappings, the shape stays in the view file's "shapes" and its id goes into "hidden" (Restore brings it back). A shape that belongs to
+   no control (drawn / pasted by hand) is removed outright. Undo steps back one delete / restore at a time. */
+function mappedCount(sid){   // mappings in the open project on the control under this shape (all banks / layers / encoder sets)
+  const d=dev(), pc=((CM.pictures[d.key]||{controls:[]}).controls).find(c=>c.id===sid); if (!pc || pc.num==null) return 0;
+  const nums=[pc.num]; d.banks.forEach(b=>{ if (b.re.test(pc.id)) b.keys.forEach(k=>{ if (k.numOffset) nums.push(pc.num+k.numOffset); }); });
+  return binds.filter(b=>b.device===d.key && b.msg.type===pc.kind && nums.includes(b.msg.num) && b.msg.ch===pc.ch).length;
+}
+function deleteSelectedShapes(){
+    const d=dev(), S=st.shapes[d.key], H=st.hidden[d.key], ids=selShapeIds();
+  if (!ids.length) return toast("Select a shape first, then press Delete.");
+  const mapped=ids.map(sid=>({sid,n:mappedCount(sid)})).filter(x=>x.n>0);
+  if (mapped.length){
+    const total=mapped.reduce((a,x)=>a+x.n,0), nm=mapped.map(x=>(((CM.pictures[d.key]||{controls:[]}).controls).find(c=>c.id===x.sid)||{label:x.sid}).label);
+    if (!confirm(mapped.length+" of the "+ids.length+" selected shape"+(ids.length===1?"":"s")+" belong"+(ids.length===1&&mapped.length===1?"s":"")+" to controls that are mapped in this project ("+nm.slice(0,6).join(", ")+(nm.length>6?", …":"")+"; "+total+" mapping"+(total===1?"":"s")+").\n\nDeleting only hides the shape: the mappings and the MIDI numbers stay as they are. Delete anyway?")) return;
+  }
+  const snap={custom:{}, hidden:[]};
+  ids.forEach(sid=>{ if (S[sid].custom){ snap.custom[sid]=S[sid]; delete S[sid]; } else { H.add(sid); snap.hidden.push(sid); } });
+  snap.at=st.changes.length; st.shapeUndo[d.key].push(snap); st.sel.c.clear(); st.auto=null; st.shapesDirty[d.key]=true;
+  toast("Deleted "+ids.length+" shape"+(ids.length===1?"":"s")+" · Undo brings "+(ids.length===1?"it":"them")+" back"+(mapped.length?" · mappings kept":"")+(st.mode?" · Done puts it in the changes":" · Apply to draft, then save"));
+  stageOutsideEdit(); renderAll();
+}
+function restoreShapes(){
+  const d=dev(), H=st.hidden[d.key]; if (!H.size) return;
+  const was=[...H]; H.clear(); st.shapeUndo[d.key].push({custom:{}, hidden:[], restored:was, at:st.changes.length}); st.shapesDirty[d.key]=true;
+  toast("Restored "+was.length+" deleted shape"+(was.length===1?"":"s")+(st.mode?" · Done puts it in the changes":" · Apply to draft, then save")); stageOutsideEdit(); renderAll();
+}
+function canUndoShapes(){   // in Edit shapes: any shape step; outside: only when no mapping change came after it (Undo always takes back the newest step)
+  const U=st.shapeUndo[dev().key], last=U[U.length-1]; if (!last) return false;
+  return !!st.mode || (last.at||0) >= st.changes.length;
+}
+function stageOutsideEdit(){ if (!st.mode) stageDirty(true); }
+function undoShapes(){   // -> true when a shape delete / restore was undone
+  const d=dev(), U=st.shapeUndo[d.key]; if (!canUndoShapes()) return false;
+  const snap=U.pop(), S=st.shapes[d.key], H=st.hidden[d.key];
+  Object.assign(S, snap.custom); snap.hidden.forEach(sid=>H.delete(sid)); (snap.restored||[]).forEach(sid=>H.add(sid));
+  st.shapesDirty[d.key]=true; st.sel.c.clear(); toast("Undone: "+(snap.restored?"shape restore":"shape delete")); stageOutsideEdit(); renderAll(); return true;
 }
 
 /* ---------- events ---------- */
@@ -738,12 +1098,12 @@ document.addEventListener("click", e=>{
   if (!e.target.closest("#cmenu")) hideMenu();
   const t=e.target.closest("[data-p],[data-d],[data-w],[data-c],[data-assign],[data-wassign],[data-pickw],[data-picka],[data-edit],[data-del],[data-tool],[data-draw],[data-cm],#ppSet,#ppClear,#pickCancel,#cleanLinks,#autoOk,#autoCancel,#applyOk,#applyCancel,#edOk,#edCancel,#rgSet,#rgClr,#spSet,#edT,#nsUse,#nsNomap,#nsDel");
   if (!t) return;
-  const sh=e.shiftKey;
+  const sh=e.shiftKey||e.ctrlKey||e.metaKey;   // Shift or Ctrl / Cmd click adds / removes one control
   if (t.dataset.cm){if(!t.disabled) runCmd(t.dataset.cm,lastSide); return;}
-  if (t.dataset.tool){st.tool=t.dataset.tool; st.arm=null; st.pick=null; if(st.mode){st.mode=""; st.draw=""; st.fit=false;} return renderAll();}
+  if (t.dataset.tool){st.tool=t.dataset.tool; st.arm=null; st.pick=null; if(st.mode) leaveEdit(); return renderAll();}
   if (t.dataset.draw){st.draw = st.draw===t.dataset.draw?"":t.dataset.draw; return renderAll();}
   if (t.dataset.p){st.page=+t.dataset.p; st.sel.w.clear(); st.auto=null; const l=applyPageLink(); if(l) toast("Page "+page().n+" → profile "+l.prof+" (page link)"); return renderAll();}
-  if (t.dataset.d){st.dev=+t.dataset.d; clearAll(); return renderAll();}
+  if (t.dataset.d){stageDirty(true); st.dev=+t.dataset.d; clearAll(); return renderAll();}
   if (t.id==="ppSet"){const sid=String(page().sid), prev=st.pageProf[sid]; linkTouched.add(sid); st.pageProf[sid]=curProf(); st.changes.push({kind:"pp",sid,prev,status:"new"}); applyPageLink(); toast("Page "+page().n+" now switches to "+curProf()+" when it opens"); return renderAll();}
   if (t.id==="ppClear"){const sid=String(page().sid), prev=st.pageProf[sid]; linkTouched.add(sid); st.pageProf[sid]=null; st.changes.push({kind:"pp",sid,prev,status:"new"}); toast("Page "+page().n+" no longer switches the profile"); return renderAll();}
   if (t.id==="cleanLinks"){const removed=orphanLinks(); st.linksGone=true; st.changes.push({kind:"ppclean",removed,status:"new"}); toast("Old page links marked for removal"); return renderAll();}
@@ -791,8 +1151,9 @@ document.addEventListener("click", e=>{
   if (t.dataset.c){ const id=t.dataset.c; lastSide="c";
     if (st.mode) return;                                         // edit mode: pointer events
     const f=fnById(id);
-    if (f){ if (f.act==="layer") st.layer[dev().key]= st.layer[dev().key]==="shift"?"base":"shift"; else st.kset[dev().key]=f.n;
-      st.sel.c.clear(); st.arm=null; st.sel.c.add(id); toast(f.act==="layer"? "Layer: "+(st.layer[dev().key]==="shift"?"Shift":"Normal") : "Encoders: "+setName(f.n)); return renderAll();}
+    if (f){ if (f.act==="bank") st.bank[dev().key][f.bi]=f.n-1;
+      else if (f.act==="layer") st.layer[dev().key]= st.layer[dev().key]==="shift"?"base":"shift"; else st.kset[dev().key]=f.n;
+      st.sel.c.clear(); st.arm=null; st.sel.c.add(id); toast(f.act==="bank"? f.name+" "+f.label+": the shapes now show that bank's own controls" : f.act==="layer"? "Layer: "+(st.layer[dev().key]==="shift"?"Shift":"Normal") : "Encoders: "+setName(f.n)); return renderAll();}
     if (st.nomap[dev().key].some(n=>n.id===id)){ st.sel.c.clear(); st.sel.c.add(id); return renderAll();}
     if (st.pick && st.pick.widget){const c=ctrlById(id), g=$("gSel").value, T=allT[st.pick.widget]; if(c) addMap(c,g,T,defWA(g,T)); st.pick=null; return renderAll();}
     if (!ctrlById(id)){st.sel.c.clear(); st.sel.c.add(id); return renderAll();}
@@ -886,19 +1247,84 @@ function doSave(){
   toast(r.n+" trigger"+(r.n===1?"":"s")+" saved as drafts in the editor"+(r.skipped.length?" · "+r.skipped.length+" not written (format unknown)":"")+". Nothing is in the file yet.");
   return r;
 }
-function confirmLeave(){ const n=st.changes.filter(c=>c.status==="new").length, sh=Object.values(st.shapesDirty).some(Boolean);
+function confirmLeave(){ stageDirty(true); const n=st.changes.filter(c=>c.status==="new").length, sh=Object.values(st.shapesDirty).some(Boolean);
   return (!n && !sh) || confirm((n? n+" mapping change"+(n===1?" is":"s are")+" not saved. ":"")+(sh?"Shape edits are not saved. ":"")+"Close anyway?"); }
 function closeView(){ if (confirmLeave()) API.close(); }
 document.addEventListener("keydown", e=>{
   if (e.key==="Escape"){hideMenu(); if (st.arm||st.pick||st.auto||st.draw||st.edit||st.applyView){st.arm=null; st.pick=null; st.auto=null; st.draw=""; st.edit=null; st.applyView=false;} else if (st.sel.c.size||st.sel.w.size) {st.sel.c.clear(); st.sel.w.clear();} else return closeView(); renderAll();}
   if (e.key==="Enter" && st.arm && st.arm.more.size) commitMap();
+  const tg=e.target||{}, typing = /^(TEXTAREA|SELECT)$/.test(tg.tagName||"") || (tg.tagName==="INPUT" && !/^(range|checkbox|radio|button|submit|file)$/i.test(tg.type||"text"));   // a slider or checkbox that still has the focus is not typing
+  if ((e.ctrlKey||e.metaKey) && !typing && (st.mode==="edit" || e.key.toLowerCase()==="z")){
+    const k=e.key.toLowerCase();
+    if (k==="c"){ e.preventDefault(); copyShapes(); }
+    else if (k==="v"){ e.preventDefault(); pasteShapes(); }
+    else if (k==="z" && !e.shiftKey && canUndoShapes()){ e.preventDefault(); undoShapes(); }
+  }
+  /* Delete removes the selected shapes in every mode (Backspace only in Edit shapes), never while typing or while a mapping is being picked */
+  if ((e.key==="Delete"||e.key==="Backspace") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey){
+    if (st.mode==="edit"){ e.preventDefault(); e.stopPropagation(); deleteSelectedShapes(); }
+    else if (e.key==="Delete" && st.sel.c.size && !st.arm && !st.pick && !st.auto){ e.preventDefault(); e.stopPropagation(); deleteSelectedShapes(); }
+    else if (e.key==="Backspace") e.preventDefault();       // no "back" navigation by accident
+  }
 });
 document.addEventListener("change", e=>{
   if (e.target.dataset.hide) document.body.classList.toggle(e.target.dataset.hide, !e.target.checked);
   if (e.target.id==="shType" && e.target.value){const S=st.shapes[dev().key]; selShapeIds().forEach(sid=>{S[sid].type=e.target.value; if (S[sid].type==="encoder") S[sid]=squareUp(S[sid]);}); st.shapesDirty[dev().key]=true; renderCtrl();}
 });
+const numEdited = e=>{ if (!e.target.closest(".numed")) return;
+  if (e.target.id==="mnOrder") st.orderPicked=e.target.value;           /* his own choice: kept for this selection */
+  if (e.target.closest("#multiEd")) multiPreview(); else numPreview(); };
+$("side").addEventListener("input", numEdited);
+$("side").addEventListener("change", numEdited);
+$("side").addEventListener("click", e=>{ if (e.target.id==="numApply") applyNumbers(); else if (e.target.id==="mnApply") applyMulti(); });
 $("promptCancel").onclick=()=>{st.arm=null; st.pick=null; renderAll();};
 $("promptGo").onclick=()=>commitMap();
+/* ---------- profile New / Copy / Rename / Delete (the parent's own functions, window.CTRL_API.profileOps) ----------
+   They change the editor's drafts (Changes list, undo, save), then the page is reloaded from the editor so every
+   list reads the new state. Unsaved mapping / shape edits of this view must be saved first (they would be lost by the reload). */
+const PO = API && API.profileOps, pf = {what:null, name:""};
+function renderProfOps(cur){
+  const box=$("profOps"); if (!box) return;
+  if (!PO){ box.style.display="none"; return; }
+  const inf = cur? PO.info(cur) : null, none = !inf;
+  $("pNew").disabled = false;
+  $("pCopy").disabled = none || inf.source==null; $("pRen").disabled = none || inf.busy; $("pDel").disabled = none || inf.busy;
+  $("pCopy").title = none? "Select a profile first" : inf.source==null? "A new empty profile has nothing to copy yet" : "Copy the selected profile as it is saved in the file";
+  $("pRen").title = none? "Select a profile first" : inf.busy? "This profile has unsaved control changes: save or revert them first" : "Rename the selected profile";
+  $("pDel").title = none? "Select a profile first" : inf.busy? "This profile has unsaved control changes: save or revert them first" : "Delete the selected profile";
+}
+function profFormOpen(what){
+  stageDirty(true);
+  if (st.changes.some(c=>c.status==="new") || Object.values(st.shapesDirty).some(Boolean)) return toast("Save mappings first (or undo them): changing profiles reloads this view.");
+  const cur=curProf(), inf=cur? PO.info(cur) : null;
+  if (what!=="new" && !inf) return toast("Select a profile first.");
+  pf.what=what; pf.name=inf? inf.name : "";
+  $("pfErr").textContent=""; $("profForm").style.display="flex"; $("pfDevs").innerHTML=""; $("pfName").style.display="";
+  $("pfOk").className="primary";
+  if (what==="delete"){ $("pfName").style.display="none"; $("pfOk").className="danger"; $("pfOk").textContent="Delete";
+    $("pfLabel").textContent="Delete profile \u201C"+inf.name+"\u201D with all its bindings?"+(inf.refs&&inf.state!=="new"? " "+inf.refs+" page-switch action(s) in the project name it; they are removed or updated." : "")+" (A draft: you can undo it.)"; }
+  else {
+    $("pfOk").textContent = what==="new"? "Create" : what==="copy"? "Copy" : "Rename";
+    $("pfLabel").textContent = what==="new"? "New empty profile, name:" : what==="copy"? "Name of the copy of \u201C"+inf.name+"\u201D:" : "New name for \u201C"+inf.name+"\u201D:";
+    $("pfName").value = what==="copy"? (inf.name+" copy").slice(0,60) : what==="rename"? inf.name : "";
+    if (what==="new") $("pfDevs").innerHTML = PO.devices().map(d=>`<label><input type="checkbox" data-nd="${esc(d.dev)}" ${/APC/.test(d.dev)?"checked":""}> ${esc(d.label)}</label>`).join("") || '<span class="hint">No MIDI controller is known in this project.</span>';
+    $("pfName").focus(); $("pfName").select();
+  }
+}
+function profFormClose(){ $("profForm").style.display="none"; pf.what=null; }
+function profFormGo(){
+  const what=pf.what; if (!what) return;
+  let res;
+  if (what==="new") res = PO.create($("pfName").value, [...document.querySelectorAll("#pfDevs [data-nd]")].filter(x=>x.checked).map(x=>x.dataset.nd));
+  else res = PO.run(what, pf.name, $("pfName").value);
+  if (res.error){ $("pfErr").textContent=res.error; return; }
+  const name = what==="delete"? null : $("pfName").value.trim() || pf.name;
+  API.reopen({page:st.page, dev:st.dev, prof:name});
+}
+$("pNew").onclick=()=>profFormOpen("new"); $("pCopy").onclick=()=>profFormOpen("copy");
+$("pRen").onclick=()=>profFormOpen("rename"); $("pDel").onclick=()=>profFormOpen("delete");
+$("pfNo").onclick=profFormClose; $("pfOk").onclick=profFormGo;
+$("pfName").addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); profFormGo(); } else if (e.key==="Escape"){ e.stopPropagation(); profFormClose(); } });
 $("profSel").onchange=e=>{st.prof[dev().key]=e.target.value; st.profWhy[dev().key]="chosen by hand"; renderAll();};
 $("lblChk").onchange=()=>renderCtrl();
 $("warnChk").onchange=()=>document.body.classList.toggle("nowarn", !$("warnChk").checked);
@@ -907,6 +1333,7 @@ $("wsBtn").onclick=()=>{document.body.classList.add("wshapes"); $("wsBtn").class
 $("bbBtn").onclick=()=>{document.body.classList.remove("wshapes"); $("bbBtn").classList.add("on"); $("wsBtn").classList.remove("on");};
 $("layoutBtn").onclick=()=>{st.stack=!st.stack; $("pagePane").style.flexBasis="46%"; renderAll();};
 $("undoBtn").onclick=()=>{
+  if (undoShapes()) return;
   let k=st.changes.length-1; while(k>=0&&st.changes[k].status==="applied") k--; if(k<0) return;
   const c=st.changes.splice(k,1)[0];
   if (c.kind==="add") binds.splice(binds.indexOf(c.b),1);
@@ -921,23 +1348,30 @@ $("applyBtn").onclick=()=>{clearAll(); st.applyView=true; renderAll();};
 $("closeBtn").onclick=()=>closeView();
 $("listBtn").onclick=()=>{ if (confirmLeave()) API.openList(curProf()); };
 $("autoMapBtn").onclick=()=>{buildAuto("auto"); renderAll();};
-$("editBtn").onclick=()=>{st.mode = st.mode? "" : "edit"; st.draw=""; st.fit=false; st.arm=null; st.pick=null; st.sel.w.clear(); renderAll();};
-async function saveShapes(){
-  const d=dev(), S=st.shapes[d.key], out={};
-  for (const id in S){ const o=S[id]; out[id]={x:o.x,y:o.y,w:o.w,h:o.h,type:o.type||"button"}; if (o.grp) out[id].grp=o.grp; if (o.label) out[id].label=o.label; }
-  try {
-    const r=await fetch("/api/ctrl_shapes",{method:"POST",headers:{"Content-Type":"application/json","X-TE":"1"},body:JSON.stringify({device:d.key,shapes:out,crop:st.crop[d.key]})}).then(r=>r.json());
-    if (!r.ok) return toast("Shapes NOT saved: "+r.error);
-    st.shapesDirty[d.key]=false; d.shapes0=JSON.parse(JSON.stringify(S)); d.crop0={...st.crop[d.key]};
-    toast("Saved "+r.count+" shapes for the "+d.short+" (all projects) · old file kept as "+r.backup);
-  } catch(e){ toast("Shapes NOT saved: "+e); }
-  renderAll();
+/* every way out of Edit shapes (Done, the button itself, Select / Map, another controller, Close) puts the edited shapes into the changes */
+function leaveEdit(){ st.mode=""; st.draw=""; st.fit=false; stageDirty(); }
+$("editBtn").onclick=()=>{ if (st.mode) leaveEdit(); else st.mode="edit"; st.draw=""; st.fit=false; st.arm=null; st.pick=null; st.sel.w.clear(); renderAll();};
+const normShapes = S=>{ const out={}; for (const id in S){ const o=S[id]; out[id]={x:o.x,y:o.y,w:o.w,h:o.h,type:o.type||"button"}; if (o.grp) out[id].grp=o.grp; if (o.label) out[id].label=o.label; } return out; };
+function stageDirty(quiet){   // stages every controller whose shapes were edited
+  DEVICES.forEach(d=>{ if (st.shapesDirty[d.key]) saveShapes(d, quiet); });
 }
-$("saveShapesBtn").onclick=()=>saveShapes();
-$("editDone").onclick=()=>{st.mode=""; st.draw=""; st.fit=false; renderAll();};
+function saveShapes(d, quiet){   // stages the shapes as a pending change of the editor page; nothing is written here
+  d = d || dev(); const out=normShapes(st.shapes[d.key]);
+  if (!API || !API.stageShapes) return toast("This editor page cannot take shape changes (reload the editor).");
+  const cur={shapes:out, crop:st.crop[d.key], hidden:[...st.hidden[d.key]].filter(id=>id in out)};
+  const base={shapes:normShapes(d.shapes0), crop:Object.assign({x:0,y:0,w:100,h:100}, d.crop0||{}), hidden:[...d.hidden0].filter(id=>id in d.shapes0)};
+  let n; try { n=API.stageShapes(d.key, cur, base, d.short); } catch(e){ return toast("Shapes were NOT kept: "+e); }
+  st.shapesDirty[d.key]=false;
+  if (!quiet) toast(n ? "Shapes of the "+d.short+" are in the editor's changes · Apply to draft, then save · they apply to all projects" : "The shapes of the "+d.short+" are the same as in the file: nothing to save");
+}
+(function(){ let n={}; try { n=(API && API.newItems && API.newItems())||{}; } catch(e){} const k=(n.widgets||0)+(n.pages||0);
+  if (k) setTimeout(()=>toast(k+" new widget(s) / page(s) you made in this session have no id yet, so they are not in the lists here. Save first, then map them."), 400); })();
+$("globLink").onclick=e=>{ e.preventDefault(); if (API && API.openGlobals) API.openGlobals(); };
+$("editDone").onclick=()=>{ leaveEdit(); renderAll(); };
 $("fitBtn").onclick=()=>{st.fit=!st.fit; st.draw=""; renderAll();};
 $("cropBtn").onclick=()=>{st.mode = st.mode==="crop"?"edit":"crop"; if (st.mode==="crop") st.crop[dev().key]={x:0,y:0,w:100,h:100}; renderAll();};
-$("autoBtn").onclick=()=>{st.shapes[dev().key]=JSON.parse(JSON.stringify(dev().shapes0)); st.shapesDirty[dev().key]=false; toast("Shapes reset to the saved "+dev().short+" shapes"); renderCtrl();};
+$("restoreBtn").onclick=()=>restoreShapes();
+$("autoBtn").onclick=()=>{st.shapes[dev().key]=JSON.parse(JSON.stringify(dev().shapes0)); st.hidden[dev().key]=new Set(dev().hidden0); st.shapeUndo[dev().key]=[]; st.shapesDirty[dev().key]=false; saveShapes(); renderAll();};
 $("upBtn").onclick=()=>$("upFile").click();
 $("upFile").onchange=e=>{const f=e.target.files[0]; if(!f) return; const u=URL.createObjectURL(f); const im=new Image(); im.onload=()=>{dev().upload=u; dev().ar=im.width/im.height; st.crop[dev().key]={x:0,y:0,w:100,h:100}; renderCtrl(); toast("Image loaded. Use Crop, then Fit groups.");}; im.src=u;};
 
@@ -953,14 +1387,14 @@ document.addEventListener("pointerdown", ev=>{
   if (inEdit && ev.target.classList.contains("th")){const ids=selShapeIds(); drag={k:"scale",dir:ev.target.dataset.th,ids,b:bboxOf(S,ids),orig:JSON.parse(JSON.stringify(S))}; ev.preventDefault(); return;}
   if (inEdit && st.draw && ev.target.closest("#inner")){drag={k:"draw",p0:pct(ev)}; const r=document.createElement("div"); r.id="drawRect"; if(st.draw==="encoder") r.style.borderRadius="50%"; $("inner").appendChild(r); ev.preventDefault(); return;}
   if (inEdit && ev.target.closest(".s")){const id=ev.target.closest(".s").dataset.c, was=st.sel.c.has(id);
-    if (!was){ if(!ev.shiftKey) st.sel.c.clear(); st.sel.c.add(id); }
+    if (!was){ if(!ev.shiftKey) st.sel.c.clear(); st.sel.c.add(id); st.selHow.set(id,"click"); }
     drag={k:"move",id,was,shift:ev.shiftKey,p0:pct(ev),ids:selShapeIds(),orig:JSON.parse(JSON.stringify(S)),moved:false};
     if (!was) renderAll();
     ev.preventDefault(); return;}
   if (st.mode==="crop" && ev.target.closest("#inner")){drag={k:"crop",p0:pct(ev)}; const r=document.createElement("div"); r.id="cropRect"; $("inner").appendChild(r); ev.preventDefault(); return;}
   const inPage=ev.target.closest("#pagePane"), inCtrl=ev.target.closest("#ctrlBox");
   if (st.mode!=="crop" && !st.draw && (inPage||inCtrl) && !ev.target.closest(".s,.w,button,input,select,label,.th,.h")){
-    drag={k:"marq",side:inCtrl?"c":"w",x0:ev.clientX,y0:ev.clientY,add:ev.shiftKey,moved:false}; ev.preventDefault();}
+    drag={k:"marq",side:inCtrl?"c":"w",x0:ev.clientX,y0:ev.clientY,add:ev.shiftKey||ev.ctrlKey||ev.metaKey,moved:false}; ev.preventDefault();}
 });
 document.addEventListener("pointermove", ev=>{
   if (!drag) return;
@@ -992,14 +1426,16 @@ document.addEventListener("pointerup", ev=>{
     if (!d.add) set.clear();
     const hit=e=>{const r=e.getBoundingClientRect(); return r.left<d.r.x2&&r.right>d.r.x1&&r.top<d.r.y2&&r.bottom>d.r.y1;};
     if (d.side==="w") document.querySelectorAll(".w[data-w]").forEach(e=>{const k=e.dataset.w; if(allT[k].kind!=="text"&&hit(e)) set.add(k);});
-    else document.querySelectorAll(".s[data-c]").forEach(e=>{const id=e.dataset.c; if((st.mode==="edit"||ctrlById(id))&&hit(e)) set.add(id);});
+    else {   // boxed controls join the selection in picture order (left to right, top to bottom)
+      const hits=[]; document.querySelectorAll(".s[data-c]").forEach(e=>{const id=e.dataset.c; if((st.mode==="edit"||ctrlById(id))&&hit(e)) hits.push(id);});
+      pictureSort(hits).forEach(id=>{ if (!set.has(id)){ set.add(id); st.selHow.set(id,"box"); } }); }
     st.auto=null; lastSide=d.side; return renderAll();}
   if (d.k==="move"){suppressClick=true;
     if (!d.moved && d.was && d.shift){st.sel.c.delete(d.id);}
     else if (!d.moved && d.was && !d.shift){st.sel.c.clear(); st.sel.c.add(d.id);}
     return renderAll();}
   if (d.k==="scale"||d.k==="grp"){suppressClick=true; return renderAll();}
-  if (d.k==="draw" && d.r && d.r.w>0.8 && d.r.h>0.8){suppressClick=true; const id="shape_"+(++st.newShape), r=d.r;
+  if (d.k==="draw" && d.r && d.r.w>0.8 && d.r.h>0.8){suppressClick=true; let id; do { id="shape_"+(++st.newShape); } while (id in st.shapes[dev().key]); const r=d.r;
     let o={x:r.x,y:r.y,w:r.w,h:r.h,type:st.draw,custom:true}; if (st.draw==="encoder") o=squareUp(o);
     st.shapes[dev().key][id]=o; st.shapesDirty[dev().key]=true; st.sel.c.clear(); st.sel.c.add(id); st.draw=""; return renderAll();}
   if (d.k==="draw"){const r=$("drawRect"); r&&r.remove(); return;}
@@ -1009,5 +1445,8 @@ document.addEventListener("pointerup", ev=>{
   if (d.k==="crop"){const r=$("cropRect"); r&&r.remove();}
 });
 window.addEventListener("resize", ()=>{renderPage(); renderCtrl();});
+try { const R = PW.CTRL_REOPEN; if (R){ PW.CTRL_REOPEN = null; PW.CTRL_REOPEN_PROF = R.prof || null;   // coming back from a profile change: same page, controller and profile
+  if (R.page>=0 && R.page<CM.pages.length) st.page=R.page; if (R.dev>=0 && R.dev<DEVICES.length) st.dev=R.dev; } } catch(e){}
 applyPageLink();
+try { const R2 = PW.CTRL_REOPEN_PROF; if (R2 && profilesOf(dev().key).includes(R2)){ st.prof[dev().key]=R2; st.profWhy[dev().key]="chosen by hand"; } PW.CTRL_REOPEN_PROF = null; } catch(e){}
 renderAll();

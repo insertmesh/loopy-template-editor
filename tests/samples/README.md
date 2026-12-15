@@ -15,6 +15,6 @@ A neutral Loopy Pro 2.0.5 (build 725) project for the tests and the user guide's
 
 Some dials and buttons have no action: they drove plugins that were removed.
 
-**Used by:** `test_ctrl_v2.py`, `test_profiles.py`, `test_remap.py`, `test_page_delete.py`, `test_globals_add.py` (their default source; `test_globals_add.py` makes its scratch global profile from this file's APC device row). Each test works on a temporary copy, so this file is never changed. The other suites need the author's own project files, which are not in the repo; without them they print `skipped: samples not in repo` and exit 0.
+**Used by:** `test_ctrl_v2.py`, `test_profiles.py`, `test_remap.py`, `test_page_delete.py`, `test_globals_add.py`, `test_save_overhaul.py` (its optional second argument is a larger real project, skipped when not given) (their default source; `test_globals_add.py` makes its scratch global profile from this file's APC device row). Each test works on a temporary copy, so this file is never changed. The other suites need the author's own project files, which are not in the repo; without them they print `skipped: samples not in repo` and exit 0.
 
 **Made from** one of the author's test projects with the editor's own writer (save points removed, plugin effects deleted), then the plugin strips, the actions aimed at them and personal names removed, with every crash rule checked (0 dangling references, no empty `outputConfigurations` on buses or inputs, no `"amount":null`, one `TrackPlaybackSequenceTrack` per clip).

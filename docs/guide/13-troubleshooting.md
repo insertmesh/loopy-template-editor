@@ -9,10 +9,10 @@ How the editor protects your files, what it can't do, and what to do when someth
 ## Safety rules
 
 - **Only Loopy Pro 2.0.5 (build 725).** The editor refuses every other build. A newer Loopy may store things differently, so the editor does not guess.
-- **Nothing is written until you save.** Every change is a draft in the browser.
+- **Nothing is written until you save.** Every change stays in the browser until **Apply to draft** and a save; an automatic backup keeps it through a reload or crash.
 - **Every save is checked.** The editor writes a temporary file, checks it (zip intact, database intact, only the intended things changed, nothing points at a deleted object) and only then replaces your project. If any check fails, your file stays as it was.
-- **No silent overwrite.** If the file changed since you loaded it, the save is refused. **Save as new project…** never overwrites an existing file.
-- **Backups:** only templates in a `RELEASE` folder get an archive copy (`archive\<name>_v<version>.lpproj`). Every other file gets **no copy**. Keep your own copy of anything you care about before you edit it.
+- **No silent overwrite.** If the file changed since you loaded it, the save is refused. **Save project** asks "Do you want to overwrite the file…?" first. **Save as new project** never overwrites an existing file.
+- **Archive copies:** every **Save project** first copies the current file into `archive\` next to it (`<name>_<date>_<time>`, the 5 newest are kept). **Save new version** moves the old file there. **Save as new project** makes no copy. The plugin library and the controller files are not part of any project: they are written at once or at the save, with `.bak` copies where noted.
 - **Audio** is never changed: it is copied byte for byte.
 - **Save points** that Loopy keeps inside the file stay exactly as they are, unless you trim them yourself.
 
@@ -21,9 +21,10 @@ How the editor protects your files, what it can't do, and what to do when someth
 | What you see | Why | What to do |
 |---|---|---|
 | **Load…** refuses the file because of its build | The file comes from another Loopy version | Open and save it in Loopy Pro 2.0.5, or use a build-725 file |
-| Save refused, **Reload** offered | The file changed after you loaded it (another program, a sync app, or the iPad) | Click **Reload**, then make your change again |
+| Save stopped, **Reload** offered | The file changed after you loaded it (another program, a sync app, or the iPad) | Click **Reload**. Your pending changes were backed up automatically: click **Restore** when the editor offers them |
+| Some items are listed under **NOT written** | The editor left out what it could not write safely (the reason is next to each item); everything else was written | Read the reason, fix the cause if it is yours, and redo that item. If the finished file failed its own check because of one item, only that item is left out |
 | "Not a valid project" on the iPad | Opened from a cloud folder before it was downloaded | In the Files app, tap the file once to download it, then open it ([iPad page](12-ipad.md)) |
-| A project from the iPad opens read-only | It is a package folder or Files-app zip that Loopy saved | Use **Save as .lpproj…** ([Load and save](02-load-and-save.md#projects-saved-on-the-ipad-read-only)) |
+| A project from the iPad looks like a folder or an empty file | It is a package folder or Files-app zip that Loopy saved | Open it with **Load…** as it is; it saves like any other file ([Load and save](02-load-and-save.md#projects-saved-on-the-ipad)) |
 | No save points in Loopy after the editor | Loopy quirk | Make one save point by hand in Loopy; then all kept ones show |
 | **Controllers…** shows no controller to pick | Loopy has never seen the controller with this project | Connect the controller, open the project in Loopy, save, bring the file back ([Controllers](07-controllers.md#first-time-no-controller-profile-yet)) |
 | A global profile now drives the wrong widget | Global profiles find widgets by position; a page or widget was added or deleted earlier in the order | Check the profile again on the [Global profiles](08-global-profiles.md) page |
@@ -48,7 +49,7 @@ Some Loopy settings have never been seen in a real export, so the editor shows t
 
 1. On the PC: **Load…** the file again and check the change is there.
 2. On the iPad: download the file again (an old copy may still be cached), then open it.
-3. If the file itself is broken: go back to your own copy, or to the archive copy for a `RELEASE` template.
+3. If the file itself is broken: go back to the archive copy (`archive\` next to the project).
 
 ## More technical detail
 

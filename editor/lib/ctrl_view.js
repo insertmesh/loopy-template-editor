@@ -1,6 +1,6 @@
 /* ---- 21_controller_remap R2 + R3: the Controllers view (data: window.LP_CTRL from lib\ctrl_view.py) ----
    Changes are DRAFTS in E.hwd (the 06.4 store): "set" entries = "this trigger now does exactly this".
-   Apply -> E.hw -> the one Push (lib\hw_set.py). Nothing here writes a file. */
+   Apply -> E.hw -> the one save (lib\hw_set.py). Nothing here writes a file. */
 (function(){
   const C = window.LP_CTRL;
   const anchor = document.getElementById("apply");
@@ -81,6 +81,24 @@
   function deleteProfile(p){
     if (p.state === "new") setPop(popKey(p.name), null);
     else setPop(popKey(p.source), {pop: "delete", prof: p.source, label: "delete profile “" + p.source + "”"});
+  }
+  // The one place that carries out Copy / Rename / Delete / New, for the list view (Profiles panel) AND the Controllers page
+  // (window.CTRL_API.profileOps). Returns {error} (nothing changed) or {}. Each is one undo step and lands as a draft.
+  function doProfileOp(what, p, value){
+    const name = (value || "").trim();
+    if (what === "delete") { deleteProfile(p); if (prof === p.name) prof = (profileList()[0] || {}).name; return {}; }
+    if (what === "rename" && name === p.name) return {};
+    let error = nameProblem(name, what === "rename" ? (name === p.source ? p.source : "") : "");
+    if (what === "rename" && name === p.source) error = "";
+    if (error) return {error};
+    if (what === "copy") createProfile(name, p.source, null);
+    else { renameProfile(p, name); if (prof === p.name) prof = name; }
+    return {};
+  }
+  function doProfileNew(name, devices){
+    const error = nameProblem(name, "") || (devices.length ? "" : "Tick at least one device.");
+    if (error) return {error};
+    createProfile(name, null, devices); return {};
   }
 
   /* ---------- the file's bindings + what is staged on top ---------- */
@@ -369,25 +387,15 @@
     if ($("#cvname")) { $("#cvname").oninput = e => managing.ask.value = e.target.value; $("#cvname").focus(); }
     if ($("[data-ok]")) $("[data-ok]").onclick = () => {
       const ask = managing.ask, p = list.find(x => x.name === ask.name), name = (ask.value || "").trim();
-      if (ask.what === "delete") {
-        deleteProfile(p);
-        if (prof === p.name) prof = (profileList()[0] || {}).name;
-      } else {
-        if (ask.what === "rename" && name === p.name) { managing.ask = null; render(); return; }
-        managing.error = nameProblem(name, ask.what === "rename" ? (name === p.source ? p.source : "") : "");
-        if (ask.what === "rename" && name === p.source) managing.error = "";
-        if (managing.error) { render(); return; }
-        if (ask.what === "copy") createProfile(name, p.source, null);
-        else { renameProfile(p, name); if (prof === p.name) prof = name; }
-      }
+      const res = doProfileOp(ask.what, p, name);
+      if (res.error) { managing.error = res.error; render(); return; }
       managing.ask = null; managing.error = ""; render();
     };
     $("#cvnew").oninput = e => managing.newName = e.target.value;
     $("#cvcreate").onclick = () => {
       const name = $("#cvnew").value.trim(), devices = [...$$("[data-nd]")].filter(x => x.checked).map(x => x.dataset.nd);
-      managing.newError = nameProblem(name, "") || (devices.length ? "" : "Tick at least one device.");
+      managing.newError = doProfileNew(name, devices).error || "";
       if (managing.newError) { render(); return; }
-      createProfile(name, null, devices);
       prof = name; device = null; picked = null; managing = null; render();
     };
   }
@@ -450,7 +458,7 @@
         <span class="cvdim">Profiles saved only in the Loopy app (Global) are not in this file.</span>
         <span style="margin-left:auto"></span>
         ${nDraft ? `<button class="tb" id="cvapply">Apply ${nDraft} draft(s)</button>` : ""}
-        ${nApplied && !nDraft ? `<button class="tb primary" id="cvsave">Save to project file…</button>` : ""}
+        ${nApplied && !nDraft ? `<button class="tb primary" id="cvsave">Save project</button>` : ""}
         <button class="tb" id="cvclose">Close (Esc)</button></div>
       <div class="cvpages"><span>Tick your old pages:</span>${C.pages.filter(p => p.listed).map(p =>
         `<label class="${oldPages.has(p.id) ? "old" : ""}"><input type="checkbox" data-pg="${p.id}"${oldPages.has(p.id) ? " checked" : ""}> ${p.n} ${h(p.title)}</label>`).join("")}
@@ -567,6 +575,9 @@
   window.CTRL_API = {
     profileList, effective, describe, parseTrig, setKey, deviceName,
     devicesOf: pr => devicesOf(pr),
+    // an action in words, as in the Actions tab ("Set Send → MON A · Source Mic · = 1"); "" = not readable, the caller shows the stored names
+    words(a){ if (!a || !a.id || !a.params || !Object.keys(a.params).some(k => /^(Type|Action|Parameter|Constant|List|Message)$/.test(k))) return "";
+      try { const p = Object.assign({}, a.params); if (a.wa && !("Widget Action" in p)) p["Widget Action"] = a.wa; return teActSum({n: 1, act: a.id, subj: a.subj || "", t: "Sequential", p}); } catch (e) { return ""; } },
     origActions: k => origActions(k),
     // changes: [{dev (file name), trig, specs}] -> E.hwd as ONE undo step; does not redraw the list view
     stageFor(pr, deviceLabel, changes){
@@ -599,8 +610,18 @@
         });
       });
     },
+    // Controllers page: New / Copy / Rename / Delete profile. Same functions as the list view, same drafts.
+    profileOps: {
+      info(name){ const p = info(name); if (!p) return null;
+        return {name: p.name, source: p.source, state: p.state, busy: hasEdits(p.name), refs: p.state !== "new" ? (C.switchRefs[p.source] || 0) : 0}; },
+      devices(){ return [...new Set(C.files.map(f => f.dev).concat(MIDI_DEVS.map(m => m.dev)))].map(d => ({dev: d, label: deviceName(d)})); },
+      run: (what, name, value) => { const p = info(name); return p ? doProfileOp(what, p, value) : {error: "No profile selected."}; },
+      create: (name, devices) => doProfileNew((name || "").trim(), devices || [])
+    },
+    // reload the Controllers page from the editor's state (after a profile change); `state` = {page, dev, prof} to come back to
+    reopen(state){ window.CTRL_REOPEN = state || null; openV2(); },
     openList(pr){ closeV2(); if (pr) prof = pr; root.classList.add("on"); render(); },
-    applyAndPush(){ closeV2(); commit(() => applyHwd()); openApply(); },
+    applyAndPush(){ closeV2(); commit(() => applyHwd()); teApplyAll(); },   // same sequence as every page: Apply to draft, then save from the top row
     close: () => closeV2()
   };
   // the v2 view lives in an iframe over the whole editor; it is reloaded on every open, so it always starts from E

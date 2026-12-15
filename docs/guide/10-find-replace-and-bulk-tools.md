@@ -24,7 +24,7 @@ Open it with **Find & replace** in the top bar, **Ctrl+H**, or right-click a wid
    - Untick the rows you want to keep as they are.
 6. Click **Replace N target(s) (as drafts)**.
 
-The changed actions are now **drafts**. To finish: **Apply all drafts (N)** in the top bar, then **Save to project file…**. One **Ctrl+Z** undoes the whole replace.
+The changed actions are now **drafts**. To finish: **Apply to draft (N)** in the top row, then **Save project**. One **Ctrl+Z** undoes the whole replace.
 
 It changes only the target. Options and timing stay as they are. Global controller profiles are not included (see [Global profiles](08-global-profiles.md)).
 

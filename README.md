@@ -15,7 +15,7 @@ Personal project, work in progress. Not made by or connected to A Tasty Pixel.
 
 ## Safety
 - Only **Loopy Pro 2.0.5 (build 725)** files are accepted; other builds are refused.
-- Every save checks that the file was not changed meanwhile (SHA-256), writes a temp file, validates it and only then replaces the project. Templates in a `RELEASE/` folder are first copied to `archive/<name>_v<version>.lpproj` (one copy per version; the 5 newest plus every x.0).
+- Every save checks that the file was not changed meanwhile (SHA-256), writes a temp file, validates it and only then replaces the project. Before a save replaces a file, the unedited file is copied to `archive/<name>_<date>.lpproj` next to it (any folder; the 5 newest per project are kept). *Save new version* moves the old file there instead.
 - Still: keep your own copy of any project you care about.
 
 ## Requirements
@@ -25,7 +25,7 @@ Personal project, work in progress. Not made by or connected to A Tasty Pixel.
 ## Start
 1. Double-click `start_editor.bat`. The browser opens a start page.
 2. Click `Load…` and pick a `.lpproj`.
-3. Edit, then `Save to project file…` (or `Save as new project…`).
+3. Edit, then **Apply to draft** (top row), then `Save project`, `Save new version` or `Save as new project`.
 4. Copy the file to the iPad, **download it there first**, then open it in Loopy Pro.
 
 Details: [Install and start](docs/guide/01-install-and-start.md) · [Load and save](docs/guide/02-load-and-save.md) · [Getting the file onto the iPad](docs/guide/12-ipad.md).

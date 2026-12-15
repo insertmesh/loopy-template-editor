@@ -104,7 +104,7 @@ Right-click the colour strip → **🗑 Delete colour…**:
 - **Delete all its clips too**, or
 - **Move its clips to another colour** (pick the destination).
 
-**Cancel** writes nothing. **Delete colour at Push** stages the delete; it is written when you save.
+**Cancel** writes nothing. **Delete colour** stages the delete in your changes; it is written when you save.
 
 > The menu also has a plain **🗑 Delete colour** without this window. It leaves the clips as they are, and Loopy's behaviour then is not known. Use **Delete colour…**.
 

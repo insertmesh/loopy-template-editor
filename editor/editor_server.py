@@ -9,7 +9,7 @@ list. Drag a .lpproj onto start_editor.bat to open that file directly.
 
 Load… / Save as new project… use small endpoints that open a native Windows dialog.
 The dialog runs in a short-lived Python subprocess (tkinter.filedialog) so no HTTP
-handler thread ever touches Tk. Save to project file… uses the existing POST /api/push
+handler thread ever touches Tk. Save project uses POST /api/push
 — the one write path (build → SHA-256 stale → backup → write → validate). Nothing
 else in this server writes a project file.
 
@@ -17,6 +17,7 @@ Only this PC can reach the server (127.0.0.1); every POST needs the X-TE: 1 head
 """
 import html as _html
 import json
+from datetime import datetime
 import shutil
 import socket
 import subprocess
@@ -34,6 +35,7 @@ import data_build  # noqa: E402
 import ctrl_view  # noqa: E402  (21_controller_remap: data for the Controllers view)
 import make_page  # noqa: E402,F401  (regenerates page/editor_core.template.html on start)
 import lp_push05  # noqa: E402  (05_actions: Push incl. actions + new/deleted widgets)
+import save_flow  # noqa: E402  (2026-12-14: archive, next version, history CSV)
 import global_profiles  # noqa: E402  (R9: app-level controller profiles, edited as a NEW zip copy)
 import plugin_lib  # noqa: E402  (15_plugin_browser: plugin library for the Plugins tab)
 
@@ -42,7 +44,11 @@ STATE = {"path": None, "token": None, "loadId": 0}
 RECENT_FILE = HERE / "recent_projects.json"
 # what a Push / Save as takes from the page (23_save_points: + savepoints {keep, remove}, version for archive\)
 PAYLOAD_KEYS = ("edits", "actions", "added", "deleted", "deletedScenes", "deletedGroups", "ghosts", "mixer", "hw",
-                "create", "refs", "savepoints", "version", "withClips", "orphanClips", "deletedClips")   # 24_ui_fixes: Delete page flags
+                "create", "refs", "savepoints", "withClips", "orphanClips", "deletedClips",   # 24_ui_fixes: Delete page flags
+                "numbers")   # controller MIDI numbers (Controllers view): written to app\controllers, not into the .lpproj
+# 2026-12-14 save flow: sent next to the payload, never part of the .lpproj write: "numbers", "shapes" (controller shapes),
+# "globals" (global profile edits), "changeLog" (the page's change list for the history CSV). The old "version" key (archive
+# version for RELEASE files) is gone; a page that still sends it is ignored.
 RECENT_MAX = 8
 
 
@@ -213,7 +219,9 @@ def render_page():
         STATE["loadId"] += 1
         te = {"file": p.path.name, "stem": p.path.stem, "path": str(p.path), "build": p.build,
               "buildOk": p.build == lp_core.SUPPORTED_BUILD, "date": p.date_s,
-              "backupDir": str(p.path.parent / "_backups"), "nextId": int(p.meta.get("sequence", 0)) + 1,
+              "archiveDir": str(save_flow.archive_folder(p.path)),
+              "backupDir": str(save_flow.archive_folder(p.path)),   # old key, kept so an old page text cannot break
+              "nextId": int(p.meta.get("sequence", 0)) + 1,
               # 07.2: the real ids of the two owner rows the page must edit with `refs`
               # (Project.scenes / groups / currentScene / mixerChannelsOrder and Sequence.sequenceTracks).
               # refs owners must be real file ids - the writer cannot look them up by type.
@@ -222,11 +230,14 @@ def render_page():
               "loadId": STATE["loadId"], "recent": load_recent(),
               # 23_save_points: what kind of source this is, its save points, and how the backup is made
               "kind": p.kind, "savePoints": _save_points(p),
-              "archive": lp_push05.uses_archive(p.path), "version": lp_push05.version_of(p),
+              # "archive": the OLD page asks for a version (prompt) when this is true and the file has no version widget; every
+              # project is archived now, so the flag stays False until the page is changed (page texts then say "no copy": wrong, harmless).
+              "archive": False, "archiveAlways": True, "version": lp_push05.version_of(p),
+              # 2026-12-14 save flow: what Save new version would do (name, version, history file), nothing is written
+              "saveVersion": save_flow.plan_next_version(p.path), "historyCsv": save_flow.history_name(p.path),
               # 24_ui_fixes: clips that no page lists (offered as "also remove" in Delete page = orphanClips)
               "orphanClips": orphan_clip_count(p)}
-        if p.kind != "zip":
-            te["saveAsName"] = str(Path(*_saveas_default(p)))
+        te["saveAsName"] = str(Path(*_saveas_default(p)))   # all kinds (it used to exist for iPad-saved sources only)
         tpl = (HERE / "page" / "editor_core.template.html").read_text(encoding="utf-8")
         te_tag = "<script>window.TE = " + json.dumps(te, ensure_ascii=False) + ";</script>"
         te_tag += plugins_tag(p.path)
@@ -267,6 +278,18 @@ def plugins_api(what, req):
         except ValueError as ex:
             return {"ok": False, "error": str(ex)}
         return {"ok": True, "plugins": plugin_lib.page_data(cur) if cur else None}
+    if what == "remove":     # the library belongs to the editor, not to the project: this is immediate, undoable with "restore", changes no .lpproj
+        try:
+            r = plugin_lib.remove_entry(req.get("key"))
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, **r, "plugins": plugin_lib.page_data(cur) if cur else None}
+    if what == "restore":
+        try:
+            r = plugin_lib.restore_entry(req.get("token"))
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, **r, "plugins": plugin_lib.page_data(cur) if cur else None}
     raise lp_core.PushError("unknown plugins call")
 
 
@@ -294,6 +317,232 @@ def _saveas_default(p):
     if (folder / name).exists():
         name = p.name + "_TE.lpproj"
     return folder, name
+
+
+# ------------------------------------------------------------------ controller numbers (part of the normal save)
+def numbers_check(req):
+    """payload["numbers"] = [{device, controls: [{id, type, number, channel}], offsets}] or None.
+    -> (entries that are fine, [{"what", "why", "kind"} for every entry that is not]).
+    2026-12-14 save overhaul: a bad number entry is skipped and listed, it no longer refuses the whole save. The good
+    entries are validated again as a whole before the first controller file is touched (all-or-nothing, as before)."""
+    nums = req.get("numbers")
+    if not nums:
+        return None, []
+    clean, bad = ctrl_view.filter_numbers(nums)
+    skipped = [{"what": "controller number: " + w, "why": why, "kind": "error"} for w, why in bad]
+    if clean:
+        try:
+            ctrl_view.check_numbers(clean)
+        except (ValueError, OSError) as ex:   # the entries were fine one by one but not together: nothing of it is written
+            skipped.append({"what": "controller numbers (all of them)", "why": str(ex), "kind": "error"})
+            clean = None
+    return clean, skipped
+
+
+def numbers_write(nums, rep):
+    """Write the validated numbers (all-or-nothing) and add result lines to a push report."""
+    rep.setdefault("steps", [])
+    rep.setdefault("lines", [])
+    try:
+        r = ctrl_view.save_numbers_batch(nums)
+    except (ValueError, OSError) as ex:
+        rep["steps"].append("Controller numbers NOT written: " + str(ex))
+        rep["numbersError"] = str(ex)
+        rep.setdefault("skipped", []).append({"what": "controller numbers (all of them)", "why": "they could not be written: " + str(ex), "kind": "error"})
+        return rep
+    for fn in r.get("files", []):    # read back: every file written must still be valid JSON
+        try:
+            json.loads((ctrl_view.CONTROLLER_DIR / fn).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as ex:
+            rep.setdefault("skipped", []).append({"what": "controller file " + fn, "why": "it does not read back after writing (" + str(ex) + "); the old file is kept as *.bak.json", "kind": "error"})
+    rep["steps"].append("Controller numbers written: %d control(s) on %d controller(s) -> %s (old files kept as *.bak.json)"
+                        % (r["controls"], r["devices"], ", ".join(r["files"])))
+    rep["lines"].append("Controller files are not part of the .lpproj; they apply to every project.")
+    rep["numbers"] = r
+    return rep
+
+
+# ------------------------------------------------------------------ the rest of a normal save (2026-12-14)
+def shapes_write(req, rep):
+    """payload["shapes"] = {device, shapes, crop?, hidden?} or a list of those (one per controller). Written only after the
+    project save worked; each controller keeps its own .bak behaviour (ctrl_view.save_shapes). A bad controller entry is skipped and listed."""
+    items = req.get("shapes")
+    if not items:
+        return
+    items = items if isinstance(items, list) else [items]
+    rep.setdefault("steps", [])
+    rep.setdefault("skipped", [])
+    done = []
+    for it in items:
+        dev = it.get("device") if isinstance(it, dict) else None
+        try:
+            if not isinstance(it, dict):
+                raise ValueError("not a shapes entry")
+            r = ctrl_view.save_shapes(dev, it.get("shapes"), it.get("crop"), it.get("hidden"))
+            done.append({"device": dev, "file": r.get("file"), "count": r.get("count"), "backup": r.get("backup")})
+        except (ValueError, OSError) as ex:
+            rep["skipped"].append({"what": "controller shapes: " + str(dev), "why": str(ex), "kind": "error"})
+    if done:
+        rep["steps"].append("Controller shapes written: " + ", ".join("%s (%s shape(s), old file kept as %s)" % (d["file"], d["count"], d["backup"]) for d in done))
+        rep.setdefault("lines", []).append("Controller shapes are not part of the .lpproj; they apply to every project.")
+    rep["shapes"] = done
+
+
+def globals_write(req, rep, project_path):
+    """payload["globals"] = [{path, name?, edits: [...]}]: pending global-profile edits (docs/global-profiles.md). Written only after the
+    project save worked, as NEW profile folders next to the original (an original is never changed, so there is no .bak).
+    One bad edit is skipped and listed; a profile with no usable edit is skipped as a whole."""
+    items = req.get("globals")
+    if not items:
+        return
+    items = items if isinstance(items, list) else [items]
+    rep.setdefault("steps", [])
+    rep.setdefault("skipped", [])
+    try:
+        project = lp_core.read_project(project_path)
+    except lp_core.PushError:
+        project = None
+    done = []
+    for it in items:
+        label = "global profile: " + (Path(str(it.get("path"))).name if isinstance(it, dict) and it.get("path") else "?")
+        try:
+            if not isinstance(it, dict):
+                raise lp_core.PushError("not a global-profile entry")
+            raw = it.get("path")
+            path = Path(raw) if isinstance(raw, str) else None
+            if not path or not ((path.name.endswith(".lpcontrolprofile.zip") and path.is_file())
+                                or (path.name.endswith(".lpcontrolprofile") and path.is_dir())):
+                raise lp_core.PushError("not an existing global profile (*.lpcontrolprofile folder or exported .zip)")
+            g = global_profiles.load(path)
+            good = []
+            for e in it.get("edits") or []:
+                try:
+                    global_profiles.apply_edits(g, [e], project)
+                    good.append(e)
+                except (lp_core.PushError, KeyError, TypeError, ValueError, AttributeError) as ex:
+                    rep["skipped"].append({"what": label + ": " + str(e.get("trig") if isinstance(e, dict) else e),
+                                           "why": str(ex), "kind": "error"})
+            if not good:
+                raise lp_core.PushError("no usable edit")
+            out, lines = global_profiles.write_copy(g, good, path.parent, project, target=it.get("name") or None)
+            done.append({"path": str(out), "lines": lines})
+        except (lp_core.PushError, OSError) as ex:
+            rep["skipped"].append({"what": label, "why": str(ex), "kind": "error"})
+    if done:
+        rep["steps"].append("Global profiles written as new copies: " + ", ".join(Path(d["path"]).name for d in done))
+        rep.setdefault("lines", []).append("Global profiles are not part of the .lpproj; copy the new folder into Loopy's controller-profiles folder.")
+    rep["globals"] = done
+
+
+def extras_write(req, rep, nums, project_path):
+    """Everything that belongs to a save but not into the .lpproj, written only after the project save worked."""
+    # 2026-12-15: the project file is already written here. Whatever goes wrong in one of these must never turn the answer into
+    # "nothing was replaced": it is listed, and the other two still run.
+    for what, fn in (("controller numbers", lambda: nums and numbers_write(nums, rep)),
+                     ("controller shapes", lambda: shapes_write(req, rep)),
+                     ("global profiles", lambda: globals_write(req, rep, project_path))):
+        try:
+            fn()
+        except Exception as ex:  # noqa: BLE001
+            rep.setdefault("skipped", []).append({"what": what, "why": "could not be written (%s: %s)" % (type(ex).__name__, ex), "kind": "error"})
+
+
+def history_log(action, req, rep, project_path, p_after=None):
+    """One CSV row per change (save_flow.log_history never raises). Adds rep["history"] = {file, rows, notes}."""
+    try:
+        path = Path(project_path)
+        ver = save_flow.version_of_name(path.stem)
+        if ver is None:
+            try:
+                ver = lp_push05.version_of(p_after or lp_core.read_project(path))
+            except Exception:  # noqa: BLE001
+                ver = None
+        arch = Path(rep["archive"]).name if rep.get("archive") else ""
+        extra = []
+        if rep.get("numbers"):
+            extra.append(("Controller numbers", "%s control(s) on %s controller(s)" % (rep["numbers"].get("controls"), rep["numbers"].get("devices"))))
+        for d in rep.get("shapes") or []:
+            extra.append(("Controller shapes", "%s: %s shape(s)" % (d.get("device"), d.get("count"))))
+        for d in rep.get("globals") or []:
+            extra.append(("Global profile", "new copy " + Path(d["path"]).name))
+        if rep.get("versionNotes"):
+            extra += [("Version", n) for n in rep["versionNotes"]]
+        rows = save_flow.build_rows(action, path.name, ver, arch, req.get("changeLog"), rep.get("lines") or [],
+                                    rep.get("skipped") or [], extra)
+        notes = save_flow.log_history(path, rows)
+        rep["history"] = {"file": save_flow.history_name(path), "rows": len(rows), "notes": notes}
+        if notes:
+            rep.setdefault("notes", []).extend(notes)
+    except Exception as ex:  # noqa: BLE001 - never fails a save
+        rep["history"] = {"file": "", "rows": 0, "notes": [f"History not written ({type(ex).__name__}: {ex})"]}
+        rep.setdefault("notes", []).append(rep["history"]["notes"][0])
+
+
+def adopt(path, rep):
+    """The file at `path` is the open project now (after Save new version / a Save project that changed it)."""
+    pp = lp_core.read_project(path)
+    STATE["path"] = Path(path)
+    STATE["token"] = dict(pp.token)
+    STATE["loadId"] += 1
+    rep["file"] = Path(path).name
+    rep["path"] = str(path)
+    rep["loadId"] = STATE["loadId"]
+    rep["nextId"] = int(pp.meta.get("sequence", 0)) + 1
+    rep["kind"] = pp.kind
+    rep["recent"] = add_recent(path)
+    return pp
+
+
+def do_save_version(req):
+    """Save new version (caller holds LOCK and has checked loadId). Order: validate the new file completely, then move the old
+    one into archive\; any failure leaves the old file in place and no half-made new file (save_flow, lp_push05.push(dest=...))."""
+    cur = STATE["path"]
+    nums, num_skipped = numbers_check(req)
+    payload = {k: req.get(k) for k in PAYLOAD_KEYS}
+    payload.pop("numbers", None)
+    p0 = lp_core.read_project(cur)
+    plan = save_flow.plan_next_version(cur)
+    dest = Path(plan["path"])
+    made_archive = not save_flow.archive_folder(cur).exists()
+    save_flow.ensure_archive_folder(cur)      # a folder that cannot be made stops the save BEFORE anything is written
+    notes = []
+    vedits, vnotes = {}, []
+    if plan["hadVersion"]:
+        vedits, vnotes = save_flow.version_text_edits(p0, plan["version"], payload)
+    else:
+        vnotes = ["The file name had no version, so '_v%s' was added; the template's version text was not changed." % plan["version"]]
+    if vedits:
+        payload["edits"] = dict(payload.get("edits") or {}, **vedits)
+    try:
+        rep = lp_push05.push(cur, STATE["token"], payload, dest=dest)
+    except BaseException:
+        if made_archive:
+            try:
+                save_flow.archive_folder(cur).rmdir()     # the save failed: do not leave an empty folder behind
+            except OSError:
+                pass
+        raise
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    moved, note = save_flow.archive_move(cur, stamp)
+    if moved:
+        _, pn = save_flow.prune_archive(dest, protect=moved)
+        notes += pn
+    else:
+        notes.append(note)
+    rep["skipped"] = list(rep.get("skipped") or []) + num_skipped
+    rep["archive"] = str(moved) if moved else ""
+    rep["backup"] = rep["archive"]
+    rep["oldFile"] = {"path": str(cur), "movedToArchive": bool(moved), "archive": rep["archive"]}
+    rep["version"] = plan["version"]
+    rep["versionNotes"] = vnotes
+    rep["notes"] = notes + vnotes
+    rep["steps"] = list(rep.get("steps") or []) + ["Archive: the old file was moved to " + str(moved) if moved else "Archive: the old file stays in place (" + (note or "?") + ")"]
+    rep.pop("nothing", None)
+    pp = adopt(dest, rep)
+    rep["message"] = "Saved as new version %s. %s" % (dest.name, ("The old file is in archive\\: " + Path(moved).name) if moved else "The old file could not be moved and stays where it was.")
+    extras_write(req, rep, nums, dest)
+    history_log("version", req, rep, dest, pp)
+    return rep
 
 
 def _open_project(path):
@@ -393,11 +642,31 @@ class Handler(BaseHTTPRequestHandler):
             p = lp_core.read_project(cur)
             return self._json({"hasProject": True, "file": p.path.name, "path": str(p.path), "kind": p.kind,
                                "build": p.build, "date": p.date_s, "recent": load_recent()})
+        if self.path.split("?")[0] == "/api/save_version_preview":
+            # 2026-12-14: the name Save new version would give, BEFORE saving (nothing is written)
+            with LOCK:
+                cur = STATE["path"]
+            if cur is None:
+                return self._json({"ok": False, "error": "No project is open. Use Load… first."})
+            try:
+                r = save_flow.plan_next_version(cur)
+                p = lp_core.read_project(cur)
+                hits, found = save_flow.version_text_scan(p)
+                r.update({"ok": True, "kind": p.kind, "textVersions": sorted(found), "textCount": len(hits),
+                          "textWillChange": bool(r["hadVersion"] and len(found) == 1),
+                          "loadId": STATE["loadId"]})
+                return self._json(r)
+            except lp_core.PushError as ex:
+                return self._json({"ok": False, "error": str(ex)})
         # ---- R6: Controllers v2 view (an iframe inside the editor page) --------------------
         if self.path.split("?")[0] == "/globals":
             return self._send(200, (HERE / "lib" / "globals.html").read_bytes(), "text/html; charset=utf-8")
         if self.path.split("?")[0] == "/ctrl2":
             return self._send(200, ctrl_view.v2_page().encode("utf-8"), "text/html; charset=utf-8")
+        if self.path.split("?")[0] == "/ctrl2/data":      # fresh views + pictures from disk (the page-load copy goes stale)
+            from urllib.parse import urlparse, parse_qs
+            names = parse_qs(urlparse(self.path).query).get("d", [])
+            return self._json(ctrl_view.fresh_data(names))
         if self.path.startswith("/ctrl2/img/"):
             from urllib.parse import unquote
             img = ctrl_view.image_path(unquote(self.path[len("/ctrl2/img/"):].split("?")[0]))
@@ -410,10 +679,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok() or self.headers.get("X-TE") != "1":
             return self._send(403, b"forbidden", "text/plain")
-        if self.path not in ("/api/push", "/api/preview", "/api/save_mockup",
+        if self.path not in ("/api/push", "/api/preview", "/api/save_mockup", "/api/save_version",
                              "/api/load", "/api/load_path", "/api/save_as", "/api/ctrl_shapes",
                              "/api/globals/list", "/api/globals/read", "/api/globals/save",
-                             "/api/plugins/capture", "/api/plugins/meta"):
+                             "/api/plugins/capture", "/api/plugins/meta", "/api/plugins/remove", "/api/plugins/restore"):
             return self._send(404, b"not found", "text/plain")
         try:
             # ---- board preview: the page posts an empty body and no loadId ----------------------
@@ -428,7 +697,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/ctrl_shapes":
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
                 try:
-                    return self._json(ctrl_view.save_shapes(req.get("device"), req.get("shapes"), req.get("crop")))
+                    return self._json(ctrl_view.save_shapes(req.get("device"), req.get("shapes"), req.get("crop"), req.get("hidden")))
                 except ValueError as ex:
                     return self._json({"ok": False, "error": str(ex)})
 
@@ -490,10 +759,12 @@ class Handler(BaseHTTPRequestHandler):
                 if target.suffix.lower() != ".lpproj":
                     target = target.with_suffix(".lpproj")
                 if target == cur:
-                    raise lp_core.PushError("Save as needs a different file name. Use Save to project file… to overwrite the current file.")
+                    raise lp_core.PushError("Save as needs a different file name. Use Save project to overwrite the current file.")
                 if target.exists():
                     raise lp_core.PushError("That file already exists: " + str(target) + ". Choose a new name so nothing is overwritten by the file copy.")
+                nums, num_skipped = numbers_check(req)   # bad number entries are skipped + listed, before any file is made
                 payload = {k: req.get(k) for k in PAYLOAD_KEYS}
+                payload.pop("numbers", None)
                 # 23_save_points: an iPad-saved source must not have changed since it was loaded (same rule as
                 # the Push's stale check); its readable zip (cur for a normal file) is what gets copied.
                 cp = lp_core.read_project(cur)
@@ -504,13 +775,10 @@ class Handler(BaseHTTPRequestHandler):
                 shutil.copy2(cp.zip, target)
                 try:
                     token = dict(lp_core.read_project(target).token)  # the byte copy has the open file's hash
-                    try:
-                        rep = lp_push05.push(target, token, payload, new_file=True)
-                    except lp_core.PushError as ex:
-                        if "Nothing to write" not in str(ex):
-                            raise
-                        rep = {"ok": True, "steps": ["New file created as a " + ("byte copy" if cp.kind == "zip" else "normal .lpproj zip") +
-                                                     " of " + cur.name + " (there were no pending edits to write)"]}
+                    rep = lp_push05.push(target, token, payload, new_file=True)
+                    if rep.get("nothing"):
+                        rep["steps"] = ["New file created as a " + ("byte copy" if cp.kind == "zip" else "normal .lpproj zip") +
+                                        " of " + cur.name + " (there were no pending edits to write)"]
                 except Exception:
                     target.unlink(missing_ok=True)   # only the copy we just made, never a canonical file
                     raise
@@ -523,6 +791,12 @@ class Handler(BaseHTTPRequestHandler):
                     rep["path"] = str(target)
                     rep["loadId"] = STATE["loadId"]
                     rep["recent"] = add_recent(target)
+                    rep["kind"] = pp.kind
+                    rep["nextId"] = int(pp.meta.get("sequence", 0)) + 1
+                rep.setdefault("skipped", []).extend(num_skipped)
+                rep["archive"] = ""    # Save as new project never makes an archive copy
+                extras_write(req, rep, nums, target)
+                history_log("saveas", req, rep, target)
                 return self._json(rep)
 
             # ---- save mockup / preview / push: unchanged one-write-path logic -------------------
@@ -533,24 +807,44 @@ class Handler(BaseHTTPRequestHandler):
                     raise lp_core.PushError("No project is open. Use Load… first.")
                 if req.get("loadId") != STATE["loadId"]:
                     raise lp_core.PushError("This page is older than the last time the editor read the file (another tab or window?). Reload the page first.")
+                nums, num_skipped = numbers_check(req)   # bad number entries are skipped + listed; the good ones follow the project save
                 payload = {k: req.get(k) for k in PAYLOAD_KEYS}
+                payload.pop("numbers", None)          # controller files are not part of the .lpproj
+                if self.path == "/api/save_version":
+                    return self._json(do_save_version(req))
                 if self.path == "/api/preview":       # what would be written (nothing is written)
-                    return self._json(lp_push05.preview(STATE["path"], payload))
-                rep = lp_push05.push(STATE["path"], STATE["token"], payload)
-                # after a successful push the file is the new truth: take its token so the next push passes the stale check
-                p = lp_core.read_project(STATE["path"])
-                STATE["token"] = dict(p.token)
-                STATE["loadId"] += 1   # the open page shows pre-push data: it must reload
-                rep["loadId"] = STATE["loadId"]                              # 07.0: the page adopts these,
-                rep["nextId"] = int(p.meta.get("sequence", 0)) + 1           # so it can continue without a reload
+                    pv = lp_push05.preview(STATE["path"], payload)
+                    pv["skipped"] = list(pv.get("skipped") or []) + num_skipped
+                    return self._json(pv)
+                rep = lp_push05.push(STATE["path"], STATE["token"], payload)   # a stopped save raises: no numbers are written then
+                rep["skipped"] = list(rep.get("skipped") or []) + num_skipped
+                if rep.get("nothing"):
+                    # 2026-12-14: "nothing to write" is a plain message, not an error. The file was not touched, so the
+                    # stale token and the page's load number stay as they are.
+                    rep["message"] = "No changes to write: the pending changes already match the project file." + (
+                        " Nothing was written, but " + str(len(rep["skipped"])) + " item(s) were skipped (see the list)." if rep["skipped"] else "")
+                    rep["steps"] = ["Project file: no changes to write (it stays as it is)"]
+                    rep["lines"] = []
+                else:
+                    # after a successful push the file is the new truth: take its token so the next push passes the stale check
+                    p = lp_core.read_project(STATE["path"])
+                    STATE["token"] = dict(p.token)
+                    STATE["loadId"] += 1   # the open page shows pre-push data: it must reload
+                    rep["loadId"] = STATE["loadId"]                              # 07.0: the page adopts these,
+                    rep["nextId"] = int(p.meta.get("sequence", 0)) + 1           # so it can continue without a reload
+                    rep["kind"] = p.kind                                         # a Files zip named .lpproj is a normal zip after a save
+                extras_write(req, rep, nums, STATE["path"])
+                if not rep.get("nothing") or rep.get("numbers") or rep.get("shapes") or rep.get("globals"):
+                    history_log("save", req, rep, STATE["path"])
             body = rep
         except lp_core.PushError as ex:
             msg = str(ex)
-            body = {"ok": False, "error": msg, "reload": ("Stale" in msg or "older" in msg)}
+            # kept: the save was stopped as a whole, nothing was written, and the page still holds every pending edit
+            body = {"ok": False, "error": msg, "reload": ("Stale" in msg or "older" in msg), "kept": True}
         except Exception as ex:
             import traceback
             traceback.print_exc()
-            body = {"ok": False, "error": f"Unexpected error: {ex}. Nothing was replaced."}
+            body = {"ok": False, "error": f"Unexpected error: {ex}. Nothing was replaced.", "kept": True}
         self._json(body)
 
 

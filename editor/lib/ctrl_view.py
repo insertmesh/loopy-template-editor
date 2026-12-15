@@ -304,10 +304,12 @@ def image_path(name):
     return path if path.is_file() else None
 
 
-def save_shapes(device, shapes, crop=None):
+def save_shapes(device, shapes, crop=None, hidden=None):
     """Write the edited shapes (and crop) into app/controllers/<key>_view.json.
-    Only 'shapes' and 'crop' change; the old file is kept as <key>_view.bak.json.
-    Every number is a percent of the photo (0-100)."""
+    Only 'shapes', 'crop' and 'hidden' change; the old file is kept as <key>_view.bak.json.
+    Every number is a percent of the photo (0-100).
+    hidden: None = leave the file's "hidden" list alone; a list = the ids of deleted shapes. A deleted shape keeps its place in
+    "shapes" (Restore brings it back) and its control stays in <key>.json with its MIDI numbers: only the picture hides it."""
     path = view_file(device)
     if not path or not path.is_file():
         raise ValueError("No shapes file for this controller: " + str(device))
@@ -334,6 +336,10 @@ def save_shapes(device, shapes, crop=None):
         if s.get("label"):
             row["label"] = str(s["label"])[:40]
         clean[sid] = row
+    if hidden is not None:
+        if not isinstance(hidden, list) or any(not isinstance(h, str) for h in hidden):
+            raise ValueError("Bad list of deleted shapes.")
+        hidden = sorted({h for h in hidden if h in clean})
     data = json.loads(path.read_text(encoding="utf-8"))
     if crop is not None:
         if not isinstance(crop, dict) or any(not isinstance(crop.get(k), (int, float)) for k in ("x", "y", "w", "h")):
@@ -342,5 +348,195 @@ def save_shapes(device, shapes, crop=None):
     bak = path.with_name(path.stem + ".bak.json")
     bak.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     data["shapes"] = clean
+    if hidden is not None:
+        if hidden:
+            data["hidden"] = hidden
+        else:
+            data.pop("hidden", None)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"ok": True, "file": path.name, "count": len(clean), "backup": bak.name}
+    return {"ok": True, "file": path.name, "count": len(clean), "backup": bak.name,
+            "hidden": data.get("hidden", [])}
+
+
+# ------------------------------------------------------------------ MIDI numbers (Controllers page, "Save numbers")
+_MSG_TYPES = ("note", "cc")
+
+
+def _device_key(device):
+    return next((v for k, v in DEVICE_FILES.items() if k in str(device).lower()), None)
+
+
+def _indent_of(text):
+    """The indent a JSON file already uses (first indented line), so a save does not reformat the file."""
+    m = re.search(r"^\n?[^\n]*\n( +)\S", text)
+    return len(m.group(1)) if m else 1
+
+
+def _int_in(v, lo, hi, what):
+    if isinstance(v, str) and re.fullmatch(r"-?\d+", v.strip()):
+        v = int(v)
+    if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
+        raise ValueError(what + " must be a whole number from %d to %d." % (lo, hi))
+    return v
+
+
+def _plan_device(device, controls, offsets):
+    """Validate one device's number edits and build the new file texts. Nothing is written.
+    controls: [{id, type, number, channel}] (a later entry for the same id wins). offsets: None or one list per bank."""
+    key = _device_key(device)
+    path = CONTROLLER_DIR / f"{key}.json" if key else None
+    if not path or not path.is_file():
+        raise ValueError("No controller file for this device: " + str(device))
+    if not isinstance(controls, list):
+        raise ValueError("Number edits of " + str(device) + " must be a list.")
+    text = path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    by_id = {c.get("id"): c for c in data.get("controls", [])}
+    for e in controls:
+        if not isinstance(e, dict):
+            raise ValueError("Number edit of " + str(device) + " is not an object.")
+        cid = e.get("id")
+        ctrl = by_id.get(cid) if isinstance(cid, str) else None
+        if ctrl is None:
+            raise ValueError("Unknown control: " + repr(cid))
+        if e.get("type") not in _MSG_TYPES:
+            raise ValueError("Type must be Note or CC.")
+        number = _int_in(e.get("number"), 0, 127, "Number")
+        channel = _int_in(e.get("channel"), 1, 16, "Channel")
+        msg = ctrl.get("message")
+        if not isinstance(msg, dict):
+            msg = ctrl["message"] = {}
+        msg["type"], msg["number"], msg["channel"] = e["type"], number, channel
+    vpath = view_file(device)
+    vtext = vdata = None
+    if offsets is not None:
+        if not vpath or not vpath.is_file():
+            raise ValueError("This controller has no banks.")
+        vtext = vpath.read_text(encoding="utf-8")
+        vdata = json.loads(vtext)
+        banks = vdata.get("banks") or []
+        if not isinstance(offsets, list) or len(offsets) != len(banks):
+            raise ValueError("Bank offsets do not match the banks of this controller.")
+        clean = []
+        for b, row in zip(banks, offsets):
+            keys = b.get("keys") or []
+            if not isinstance(row, list) or len(row) != len(keys):
+                raise ValueError("Bank offsets do not match the keys of bank " + str(b.get("name")) + ".")
+            clean.append([_int_in(v, -127, 127, "Bank offset") for v in row])
+        for b, row in zip(banks, clean):
+            for k, v in zip(b["keys"], row):
+                if "numOffset" in k or v != 0:
+                    k["numOffset"] = v
+    plan = {"path": path, "old": text,
+            "new": json.dumps(data, ensure_ascii=False, indent=_indent_of(text)) if controls else None}
+    if vdata is not None:
+        plan["vpath"], plan["vold"] = vpath, vtext
+        plan["vnew"] = json.dumps(vdata, ensure_ascii=False, indent=_indent_of(vtext))
+    return plan
+
+
+def _plan_all(devices):
+    if not isinstance(devices, list) or not devices:
+        raise ValueError("No number edits were given.")
+    plans, seen = [], set()
+    for d in devices:
+        if not isinstance(d, dict):
+            raise ValueError("A number edit is not an object.")
+        dev = d.get("device")
+        if _device_key(dev) in seen:
+            raise ValueError("The same controller is listed twice: " + str(dev))
+        seen.add(_device_key(dev))
+        plans.append((d, _plan_device(dev, d.get("controls") if d.get("controls") is not None else [], d.get("offsets"))))
+    return plans
+
+
+def filter_numbers(devices):
+    """2026-12-14 save overhaul. -> (devices that are fine, [(what, why)] for every entry that is not). Each control entry
+    and each bank-offset list is checked on its own, so one bad number costs that number only. Nothing is written."""
+    bad = []
+    if not devices:
+        return None, bad
+    if not isinstance(devices, list):
+        return None, [("all of them", "the number edits are not in the expected shape")]
+    clean, seen = [], set()
+    for d in devices:
+        if not isinstance(d, dict):
+            bad.append(("an entry", "it is not in the expected shape"))
+            continue
+        dev = d.get("device")
+        key = _device_key(dev)
+        if key is None or not (CONTROLLER_DIR / f"{key}.json").is_file():
+            bad.append((str(dev), "no controller file for this device"))
+            continue
+        if key in seen:
+            bad.append((str(dev), "the same controller is listed twice"))
+            continue
+        ctrls = d.get("controls") if d.get("controls") is not None else []
+        if not isinstance(ctrls, list):
+            bad.append((str(dev), "its number edits are not a list"))
+            continue
+        good = []
+        for e in ctrls:
+            try:
+                _plan_device(dev, [e], None)
+            except (ValueError, OSError, json.JSONDecodeError) as ex:
+                bad.append((f"{dev} / {e.get('id') if isinstance(e, dict) else '?'}", str(ex)))
+                continue
+            good.append(e)
+        offs = d.get("offsets")
+        if offs is not None:
+            try:
+                _plan_device(dev, [], offs)
+            except (ValueError, OSError, json.JSONDecodeError) as ex:
+                bad.append((f"{dev} / bank offsets", str(ex)))
+                offs = None
+        if good or offs is not None:
+            seen.add(key)
+            clean.append(dict(d, controls=good, offsets=offs))
+    return (clean or None), bad
+
+
+def check_numbers(devices):
+    """Validate number edits exactly like save_numbers_batch, but write nothing. Raises ValueError."""
+    _plan_all(devices)
+    return True
+
+
+def save_numbers_batch(devices):
+    """All-or-nothing: write the number edits of several devices.
+    devices: [{device, controls: [{id, type, number, channel}], offsets: None | [[numOffset per key] per bank]}].
+    Everything is validated (and every new file text built) before the first file is touched. The old files are kept
+    as *.bak.json. Returns {ok, files: [names written], backups: [names], controls: n, devices: n}."""
+    plans = _plan_all(devices)
+    out = {"ok": True, "files": [], "backups": [], "controls": 0, "devices": len(plans)}
+    for d, plan in plans:
+        for tag in ("", "v"):
+            if tag + "new" not in plan or plan[tag + "new"] is None:
+                continue
+            path = plan[tag + "path"] if tag else plan["path"]
+            bak = path.with_name(path.stem + ".bak.json")
+            bak.write_text(plan[tag + "old"], encoding="utf-8")
+            path.write_text(plan[tag + "new"], encoding="utf-8")
+            out["files"].append(path.name)
+            out["backups"].append(bak.name)
+        out["controls"] += len(d.get("controls") or [])
+    return out
+
+
+def save_numbers(device, control_id, msg_type, number, channel, offsets=None):
+    """Write message {type, number, channel} of one control into app/controllers/<device>.json.
+    offsets (optional): one list per bank of the view file, one numOffset per bank key (key 0 = bank A has none);
+    written into controllers/<device>_view.json -> banks[i].keys[k].numOffset.
+    Everything is validated before anything is written. Other keys stay; the old files are kept as *.bak.json.
+    (The editor's own save uses save_numbers_batch; this one-control form is kept for scripts and tests.)"""
+    r = save_numbers_batch([{"device": device, "controls": [{"id": control_id, "type": msg_type, "number": number, "channel": channel}],
+                             "offsets": offsets}])
+    out = {"ok": True, "file": r["files"][0], "backup": r["backups"][0]}
+    if offsets is not None:
+        out["viewFile"] = r["files"][1]
+    return out
+
+
+def fresh_data(device_names):
+    """Views + pictures read from disk right now (the iframe asks for these, so it never shows the page-load copy)."""
+    return {"views": load_views(device_names), "pictures": load_pictures(device_names)}

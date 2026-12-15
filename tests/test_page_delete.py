@@ -63,10 +63,19 @@ def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+def refused_if_nothing_written(r):
+    """2026-12-14 save overhaul: a bad item is now SKIPPED and listed (ok, file untouched) instead of refusing the whole
+    save. These checks assert "that item is not written, the file is unchanged", so a result that wrote nothing but
+    skipped something counts as the old refusal (the reasons are the old messages)."""
+    if r.get("ok") and r.get("nothing") and r.get("skipped"):
+        raise lp_core.PushError("; ".join(s["why"] for s in r["skipped"]))
+    return r
+
+
 def push(w, payload):
     p = lp_core.read_project(w)
     try:
-        return lp_push05.push(w, dict(p.token), payload, log=lambda *_: None)
+        return refused_if_nothing_written(lp_push05.push(w, dict(p.token), payload, log=lambda *_: None))
     except lp_core.PushError as ex:
         return {"ok": False, "error": str(ex)}
 
@@ -122,8 +131,8 @@ try:
     import make_page  # noqa: E402  (regenerates the page)
     importlib.reload(make_page)
     page = (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text(encoding="utf-8")
-    ck("generated page has the Delete page command, Changes undo and Push counter",
-       "function teDeletePage(" in page and 'indexOf("__ds")===0 ? teKeepPage(c.uid)' in page and "page(s) deleted" in page)
+    ck("generated page has the Delete page command, Changes remove and save counter",
+       "function teDeletePage(" in page and 'uid.indexOf("__ds") === 0' in page and "function teKeepPage(" in page and "removed when you save, with the page's Project.scenes entry" in page)
     ck("generated page has the wrapping top bar", "#top{flex-wrap:wrap" in page)
 
     # ---- 3-page file

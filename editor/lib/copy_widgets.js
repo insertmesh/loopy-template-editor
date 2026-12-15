@@ -4,7 +4,7 @@
    Paste = on the page that is open now (same or another page of this file), keeping the selection's relative
    layout, at the nearest free spot. If the whole block fits nowhere, nothing is pasted (no overlaps).
    Action targets that point at a widget / clip INSIDE the copied selection follow the copies (#src -> #new uid;
-   the writer maps the uid to the real id at Push, G1). Targets outside the selection stay as they are.
+   the writer maps the uid to the real id when you save, G1). Targets outside the selection stay as they are.
    Actions land APPLIED (E.actions), not as drafts: the writer path is the same one an applied Duplicate draft
    uses (build_action copies the source action verbatim via a.src), so a paste pushes without an extra step.
    The action-only copy options (copy all actions / one gesture, smart paste) are right-click only now. */
@@ -74,7 +74,7 @@ function tePasteWidgets(pref){
         options:it.options, titles:it.titles, count:it.count, index:it.index, style:it.style, value:it.value, on:false, toggle:it.toggle, feedback:it.feedback,
         group:it.group, content:"new, empty", filled:false, midiclip:it.midiclip, gestures:[], midi:[], flags:[],
         src:"copy of \""+(it.label||KINDNAME[it.kind]||"widget")+"\" from "+(D.pages[WCLIP.page]||{name:"?"}).name,
-        notes:["Copy of #"+(src||it.uid)+" (Ctrl+C / Ctrl+V). Gets its real ID at Push. Actions came along; controller mappings did not."]};
+        notes:["Copy of #"+(src||it.uid)+" (Ctrl+C / Ctrl+V). Gets its real ID when you save. Actions came along; controller mappings did not."]};
       if (isClip){ a.gid = it.gid; a.loop = it.loop===undefined ? true : it.loop; a.pageUid = tePageUid(cur) || undefined; nClip++; }
       E.added.push(a); ns.add(nid);
       const L = (c.acts||[]).map(b=>{ const cb = clone(b);

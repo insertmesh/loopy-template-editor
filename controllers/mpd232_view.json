@@ -6,12 +6,497 @@
  "imgW": 2668,
  "imgH": 1600,
  "crop": {
-  "x": 0,
-  "y": 0,
-  "w": 100,
-  "h": 100
+  "x": 0.0,
+  "y": 0.0,
+  "w": 100.0,
+  "h": 100.0
  },
- "shapes": {},
- "nomap": [],
- "parked": true
+ "shapes": {
+  "pad_1": {
+   "x": 2.02,
+   "y": 83.558,
+   "w": 7.475,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_2": {
+   "x": 11.152,
+   "y": 83.558,
+   "w": 7.434,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_3": {
+   "x": 20.242,
+   "y": 83.558,
+   "w": 7.475,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_4": {
+   "x": 29.333,
+   "y": 83.558,
+   "w": 7.354,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_5": {
+   "x": 2.02,
+   "y": 68.396,
+   "w": 7.475,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_6": {
+   "x": 11.152,
+   "y": 68.396,
+   "w": 7.434,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_7": {
+   "x": 20.242,
+   "y": 68.396,
+   "w": 7.475,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_8": {
+   "x": 29.333,
+   "y": 68.396,
+   "w": 7.354,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_9": {
+   "x": 2.02,
+   "y": 53.234,
+   "w": 7.475,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_10": {
+   "x": 11.152,
+   "y": 53.234,
+   "w": 7.434,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_11": {
+   "x": 20.242,
+   "y": 53.234,
+   "w": 7.475,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_12": {
+   "x": 29.333,
+   "y": 53.234,
+   "w": 7.354,
+   "h": 12.264,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_13": {
+   "x": 2.02,
+   "y": 38.14,
+   "w": 7.475,
+   "h": 12.197,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_14": {
+   "x": 11.152,
+   "y": 38.14,
+   "w": 7.434,
+   "h": 12.197,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_15": {
+   "x": 20.242,
+   "y": 38.14,
+   "w": 7.475,
+   "h": 12.197,
+   "type": "button",
+   "grp": "pads"
+  },
+  "pad_16": {
+   "x": 29.333,
+   "y": 38.14,
+   "w": 7.354,
+   "h": 12.197,
+   "type": "button",
+   "grp": "pads"
+  },
+  "knob_1": {
+   "x": 41.212,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_1": {
+   "x": 41.939,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_1": {
+   "x": 40.929,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "knob_2": {
+   "x": 48.606,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_2": {
+   "x": 49.333,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_2": {
+   "x": 48.323,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "knob_3": {
+   "x": 55.96,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_3": {
+   "x": 56.687,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_3": {
+   "x": 55.677,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "knob_4": {
+   "x": 63.313,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_4": {
+   "x": 64.04,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_4": {
+   "x": 63.03,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "knob_5": {
+   "x": 70.707,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_5": {
+   "x": 71.434,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_5": {
+   "x": 70.424,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "knob_6": {
+   "x": 78.061,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_6": {
+   "x": 78.788,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_6": {
+   "x": 77.778,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "knob_7": {
+   "x": 85.454,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_7": {
+   "x": 86.182,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_7": {
+   "x": 85.172,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "knob_8": {
+   "x": 92.849,
+   "y": 36.523,
+   "w": 4.687,
+   "h": 7.817,
+   "type": "encoder",
+   "grp": "knobs"
+  },
+  "switch_8": {
+   "x": 93.576,
+   "y": 48.652,
+   "w": 3.232,
+   "h": 2.695,
+   "type": "button",
+   "grp": "switches"
+  },
+  "fader_8": {
+   "x": 92.566,
+   "y": 54.919,
+   "w": 5.253,
+   "h": 25.607,
+   "type": "fader",
+   "grp": "faders"
+  },
+  "t_stop": {
+   "x": 2.303,
+   "y": 6.739,
+   "w": 3.232,
+   "h": 4.178,
+   "type": "button",
+   "grp": "transport"
+  },
+  "t_play": {
+   "x": 11.313,
+   "y": 6.739,
+   "w": 3.313,
+   "h": 4.178,
+   "type": "button",
+   "grp": "transport"
+  },
+  "t_rec": {
+   "x": 20.364,
+   "y": 6.739,
+   "w": 3.232,
+   "h": 4.178,
+   "type": "button",
+   "grp": "transport"
+  },
+  "pad_bank_a": {
+   "x": 2.487,
+   "y": 19.54,
+   "w": 3.409,
+   "h": 4.086,
+   "type": "button",
+   "grp": "pad banks"
+  },
+  "pad_bank_b": {
+   "x": 11.435,
+   "y": 19.362,
+   "w": 3.196,
+   "h": 4.263,
+   "type": "button",
+   "grp": "pad banks"
+  },
+  "pad_bank_c": {
+   "x": 20.383,
+   "y": 19.54,
+   "w": 3.515,
+   "h": 3.908,
+   "type": "button",
+   "grp": "pad banks"
+  },
+  "pad_bank_d": {
+   "x": 29.224,
+   "y": 19.362,
+   "w": 3.515,
+   "h": 4.263,
+   "type": "button",
+   "grp": "pad banks"
+  },
+  "ctrl_bank_a": {
+   "x": 74.71,
+   "y": 18.119,
+   "w": 3.515,
+   "h": 4.974,
+   "type": "button",
+   "grp": "control banks"
+  },
+  "ctrl_bank_b": {
+   "x": 82.167,
+   "y": 18.296,
+   "w": 3.302,
+   "h": 4.796,
+   "type": "button",
+   "grp": "control banks"
+  },
+  "ctrl_bank_c": {
+   "x": 89.624,
+   "y": 18.474,
+   "w": 3.302,
+   "h": 4.796,
+   "type": "button",
+   "grp": "control banks"
+  },
+  "shape_1": {
+   "x": 63.528,
+   "y": 9.346,
+   "w": 5.031,
+   "h": 8.39,
+   "type": "encoder"
+  }
+ },
+ "nomap": [
+  {
+   "id": "full_level",
+   "label": "Full Level",
+   "why": "Local function of the MPD232 (no MIDI assignment), so Loopy never sees it."
+  },
+  {
+   "id": "level16",
+   "label": "16 Level",
+   "why": "Local function of the MPD232 (no MIDI assignment), so Loopy never sees it."
+  },
+  {
+   "id": "note_repeat",
+   "label": "Note Repeat",
+   "why": "Local function of the MPD232 (no MIDI assignment), so Loopy never sees it."
+  },
+  {
+   "id": "tap",
+   "label": "Tap Tempo",
+   "why": "Local function of the MPD232 (no MIDI assignment), so Loopy never sees it."
+  },
+  {
+   "id": "time_div",
+   "label": "Time Div",
+   "why": "Local function of the MPD232 (no MIDI assignment), so Loopy never sees it."
+  },
+  {
+   "id": "seq",
+   "label": "Seq On/Off, Seq Rec, Seq Edit, 16 step buttons",
+   "why": "Local function of the MPD232 (no MIDI assignment), so Loopy never sees it."
+  }
+ ],
+ "banks": [
+  {
+   "name": "Pad bank",
+   "keys": [
+    {
+     "id": "pad_bank_a",
+     "label": "A"
+    },
+    {
+     "id": "pad_bank_b",
+     "label": "B",
+     "numOffset": 16
+    },
+    {
+     "id": "pad_bank_c",
+     "label": "C",
+     "numOffset": 32
+    },
+    {
+     "id": "pad_bank_d",
+     "label": "D",
+     "numOffset": 48
+    }
+   ],
+   "ids": "^pad_\\d+$"
+  },
+  {
+   "name": "Control bank",
+   "keys": [
+    {
+     "id": "ctrl_bank_a",
+     "label": "A"
+    },
+    {
+     "id": "ctrl_bank_b",
+     "label": "B",
+     "numOffset": 24
+    },
+    {
+     "id": "ctrl_bank_c",
+     "label": "C",
+     "numOffset": 48
+    }
+   ],
+   "ids": "^(knob|switch|fader)_\\d+$"
+  }
+ ]
 }

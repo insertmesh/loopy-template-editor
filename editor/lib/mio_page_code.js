@@ -3,7 +3,7 @@
    Design: 03_mockup/build/editor_v06_8.template.html (v06.8). The MIDI tab is the *editing surface*
    for hardware bindings, per widget; the controller map strip shows every binding per device with
    hover/click-to-pin. Edits stage in the 06.4 draft store (E.hwd); gesture changes, deletions and new
-   bindings reach the file through the existing Push path (writer extensions in lp_push05.py).
+   bindings reach the file through the normal save (writer extensions in lp_push05.py).
    Nothing here is a second writer. Spec: D2 in PROJECT.md. */
 const GEST_NAMES = ["Press","Toggle","Value","Hold","Double-Tap","Release","Long Press","Y-Value",
   "Clear Track","Clock Pause","Scene Activate","Show Track Editor","Track Merge","Track Parameter",
@@ -43,7 +43,7 @@ function renderMidi(P){
   const devs = [...new Set(HW.map(b=>b.device))].sort();
   for (const d of devs) if (!(d in ctrls)) ctrls[d] = true;
   let h = `<h4>MIDI Mappings</h4>
-    <div class="sub">${showAll ? "All widgets on this page" : (items.length ? (items.length>1 ? items.length+" widgets" : (items[0].label||KINDNAME[items[0].kind])) : "Nothing selected")} · new rows are not written until Push</div>
+    <div class="sub">${showAll ? "All widgets on this page" : (items.length ? (items.length>1 ? items.length+" widgets" : (items[0].label||KINDNAME[items[0].kind])) : "Nothing selected")} · new rows are not written until you save</div>
     <div style="display:flex;gap:10px;align-items:center;margin:6px 0 10px;flex-wrap:wrap">
       <label><input type="checkbox" id="midi-showall" ${showAll?"checked":""}> Show all on page</label>
       ${devs.map(d => `<label><input type="checkbox" class="midi-ctrl" data-dev="${esc(d)}" ${ctrls[d]?"checked":""}> ${esc(d)}</label>`).join("")}

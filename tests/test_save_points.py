@@ -112,8 +112,10 @@ try:
     ck("folder without Info.plist refused", False)
 except lp_core.PushError:
     ck("folder without Info.plist refused", True)
-r = push(fresh(SP, "R10.files.zip"), {"edits": {"5731": {"label": "x"}}})
-ck("Push into a Files-zip is refused (Save as first)", not r["ok"] and "Save as" in r.get("error", ""), r.get("error", "")[:60])
+fzw = fresh(SP, "R10.files.zip")
+r = push(fzw, {"edits": {"5731": {"label": "x"}}})     # 2026-12-14: a Files-app zip is saved in place (same packaging), archived first
+ck("Push into a Files-zip is written back as a Files zip (kind stays 'fileszip'), the unedited zip archived",
+   r["ok"] and lp_core.read_project(fzw).kind == "fileszip" and sha(r["archive"]) == src_sha[SP], r.get("error", "")[:80])
 ck("API contract: read_project of a Files-zip has objs, profile, hw", bool(pf.objs) and bool(pf.profile) and bool(pf.hw))
 
 # ---------------------------------------------------------------- 2. Save as from a Files-zip (what the server does)
@@ -138,7 +140,8 @@ a, b = raw_entries(JAM), raw_entries(w)
 sp_names = [n for n in a if save_points.is_save_point_entry(n)]
 ck("%d save-point entries, stored bytes identical" % len(sp_names), len(sp_names) == 41 and all(a[n] == b.get(n) for n in sp_names),
    str(len(sp_names)))
-ck("no copy made for a file outside RELEASE", r.get("backup") == "" and not (w.parent / "_backups").exists())
+ck("a file in any folder is archived first (dated copy of the unedited file), no _backups folder", r.get("backup", "").endswith(".lpproj") and sha(r["backup"]) == src_sha[JAM]
+   and Path(r["backup"]).parent == w.parent / "archive" and not (w.parent / "_backups").exists())
 
 # ---------------------------------------------------------------- 4. the validate fix
 print("4. Widget delete that only an old save point still names (was refused)")
@@ -245,50 +248,32 @@ r = push(w0, {"savepoints": {"keep": 0, "remove": 1}})
 _test_paths.strip_audio(w0, st / "nosp.lpproj")
 ck("strip after remove-all: no audio left", r["ok"] and not any(n.lower().endswith(".aiff") for n in content(st / "nosp.lpproj")))
 
-# ---------------------------------------------------------------- 6. archive (RELEASE files)
-print("6. Archive: archive\\<name>_v<version>.lpproj for RELEASE files")
+# ---------------------------------------------------------------- 6. archive (any folder; 2026-12-14 save flow)
+print("6. Archive: archive\\<stem>_<YYYY-MM-DD_HHMMSS>.lpproj before every save, 5 kept per project (details: test_save_flow.py)")
 rel = tmp / "RELEASE"
 w = fresh(JAM, "Somewhat_Test.lpproj", "RELEASE")
-r = push(w, {"edits": {"5731": {"label": "no version yet"}}})
-ck("RELEASE file without a version widget or given version: refused", not r["ok"] and "version" in r.get("error", ""))
-r = push(w, {"edits": {"5731": {"label": "no version yet"}}, "version": "0.3"})
-ck("with version 0.3 from the dialog: archived as Somewhat_Test_v0.3", r["ok"] and r["backup"].endswith("Somewhat_Test_v0.3.lpproj"),
-   r.get("error", "") or r.get("backup", ""))
-ck("archive copy = the file before the Push", sha(rel / "archive" / "Somewhat_Test_v0.3.lpproj") == src_sha[JAM])
-sha_before_2nd = sha(w)                       # the newer v0.3 state (after the first save)
-r = push(w, {"edits": {"5731": {"label": "v0.4"}}, "version": "0.3"})
-ck("same version saved again: the archive slot takes the NEWEST v0.3 state",
-   r["ok"] and r["backup"].endswith("Somewhat_Test_v0.3.lpproj") and sha(rel / "archive" / "Somewhat_Test_v0.3.lpproj") == sha_before_2nd,
-   r.get("error", "") or r.get("backup", ""))
-ck("... the older v0.3 copy is simply replaced (no _backups folder)", not (rel / "_backups").exists())
-ck("... and the result line says so", any("replaced" in x for x in r["steps"]))
-ck("... no .tmp left in archive\\", not any(f.name.endswith(".tmp") for f in (rel / "archive").iterdir()))
-p = lp_core.read_project(w)
-ck("version widget 'v0.4' is read", lp_push05.version_of(p) == "0.4")
-for v in ("0.1", "0.2", "1.0", "1.1", "1.2", "1.3"):
-    shutil.copy2(JAM, rel / "archive" / f"Somewhat_Test_v{v}.lpproj")
-(rel / "archive" / "Other_v0.1.lpproj").write_bytes(b"x")
-r = push(w, {"edits": {"5731": {"label": "v1.4"}}})
-ck("version taken from the widget (no dialog value): archived as v0.4", r["ok"] and r["backup"].endswith("_v0.4.lpproj"), r.get("backup", ""))
-left = sorted(f.name for f in (rel / "archive").iterdir())
-ck("keeps the 5 newest + 1.0 forever; other files untouched", left == sorted(
-    ["Other_v0.1.lpproj"] + [f"Somewhat_Test_v{v}.lpproj" for v in ("1.0", "1.1", "1.2", "1.3", "0.4")]), str(left))
+r = push(w, {"edits": {"5731": {"label": "no version needed"}}})
+ck("a file in RELEASE needs no version any more: archived with a dated name", r["ok"] and Path(r["backup"]).parent == rel / "archive"
+   and Path(r["backup"]).name.startswith("Somewhat_Test_") and sha(r["backup"]) == src_sha[JAM], r.get("error", "") or r.get("backup", ""))
+r = push(w, {"edits": {"5731": {"label": "v0.4"}}})
+ck("the version widget 'v0.4' is read", lp_push05.version_of(lp_core.read_project(w)) == "0.4")
+ck("every save adds its own archive file (the dates are in the names; no .tmp left)", len([f for f in (rel / "archive").iterdir() if f.name.endswith(".lpproj")]) == 2
+   and not any(f.name.endswith(".tmp") for f in (rel / "archive").iterdir()))
 w2 = tmp / "RELEASE" / "Somewhat_New.lpproj"
 shutil.copy2(w, w2)
 r = push(w2, {"edits": {"5731": {"label": "v0.1"}}}, new_file=True)
 ck("Save as into RELEASE: no archive copy of the new file", r["ok"] and r["backup"] == "" and
    not any(f.name.startswith("Somewhat_New") for f in (rel / "archive").iterdir()))
 
-# ---------------------------------------------------------------- 7. no copy for files outside RELEASE
-print("7. Files outside RELEASE: no safety copy, an old _backups folder is left as it is")
+# ---------------------------------------------------------------- 7. no _backups folder any more
+print("7. An old _backups folder is left as it is; the archive goes to archive\\")
 w = fresh(JAM, "Plain.lpproj", "plain")
 bd = w.parent / "_backups"
 bd.mkdir()
 (bd / "Plain.2026-11-01_120000.lpproj").write_bytes(b"old")
 r = push(w, {"edits": {"5731": {"label": "plain"}}})
-ck("push ok, no copy made (result says so)", r["ok"] and r["backup"] == "" and any("Archive: none" in x for x in r["steps"]))
-ck("no archive folder, the existing _backups copy untouched",
-   not (w.parent / "archive").exists() and [f.name for f in bd.iterdir()] == ["Plain.2026-11-01_120000.lpproj"])
+ck("push ok, the archive copy is made in archive\\ (result says so)", r["ok"] and r["backup"] != "" and any(x.startswith("Archive: ") for x in r["steps"]))
+ck("the existing _backups copy is untouched", [f.name for f in bd.iterdir()] == ["Plain.2026-11-01_120000.lpproj"])
 
 # ---------------------------------------------------------------- 8. create_project + plugin library follow the same rule
 print("8. create_project over an existing file, and the plugin library: same rule (no _backups)")
@@ -301,15 +286,8 @@ cp = tmp / "create"
 cp.mkdir()
 lp_push05.create_project(cp / "New.lpproj", spec)
 r = lp_push05.create_project(cp / "New.lpproj", spec)
-ck("create_project over a plain file: no copy, no _backups", not (cp / "_backups").exists() and not (cp / "archive").exists()
-   and any("Archive: none" in x for x in r.get("steps", [])))
-cr = tmp / "create" / "RELEASE"
-cr.mkdir()
-lp_push05.create_project(cr / "Tpl.lpproj", spec)
-before_c = sha(cr / "Tpl.lpproj")
-lp_push05.create_project(cr / "Tpl.lpproj", dict(spec, version="0.2"))
-ck("create_project over a RELEASE template: archived as _v0.2", (cr / "archive" / "Tpl_v0.2.lpproj").exists()
-   and sha(cr / "archive" / "Tpl_v0.2.lpproj") == before_c and not (cr / "_backups").exists())
+ck("create_project over an existing file: the old file is archived (dated name), no _backups", not (cp / "_backups").exists()
+   and len(list((cp / "archive").iterdir())) == 1 and any("Archive of the existing file" in x for x in r.get("steps", [])))
 lib = tmp / "lib.json"
 lib.write_text("{}", encoding="utf-8")
 plugin_lib._write_json(lib, {"a": 1})

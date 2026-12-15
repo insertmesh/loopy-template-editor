@@ -14,7 +14,7 @@ Every shape made here was seen in Samuel's own Loopy-written controller profiles
 """
 import re
 
-from lp_core import PushError, WIDGET_TYPES
+from lp_core import PushError, Gone, WIDGET_TYPES
 
 CLIP_MAKE = {"clip_play": ("Track Play/Stop", {"Type": 0}),
              "clip_record": ("Track Record/Stop", {}),
@@ -39,7 +39,7 @@ def _target(subject, objs, deleted):
         raise PushError(f"controller: the target {subject!r} is not one real target (#<id>)")
     oid = int(m.group(1))
     if oid not in objs or oid in deleted:
-        raise PushError(f"controller: the target #{oid} is not in this file (or is being deleted)")
+        raise Gone(f"controller: the target #{oid} is not in this file any more (or is deleted in this same save)")
     return oid, objs[oid][0]
 
 

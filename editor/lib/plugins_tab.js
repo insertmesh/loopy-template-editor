@@ -1,7 +1,7 @@
 /* ---- 15_plugin_browser: the Plugins tab (data: window.LP_PLUGINS from lib\plugin_lib.py page_data) ----
    Design: 03_mockup\editor_v08_2_plugins.html (approved 2026-12-07). Every change is a mixer draft in E.mx
    (the 06.2 store) made inside ONE commit() per user action = one undo step; a batch also records
-   E.mx.batches[i] = {label, uids} so the Changes list shows it as one grouped row. The one Push
+   E.mx.batches[i] = {label, uids} so the Changes list shows it as one grouped row. The one save
    (lib\lp_push05.py) writes it. Nothing here writes a file; Refresh library writes only the library files in app\plugins\. */
 (function(){
   let PL = window.LP_PLUGINS;
@@ -35,6 +35,38 @@
   }
   const sname = id => swatch(id) + h(mxName(id));
   function instancesOfKey(key){ return allFx().filter(f => keyOf(f) === key); }
+  /* ---------- what the open file uses, per library entry (any plugin, any place) ----------
+     Every plugin instance sits in allFx() (effects on any strip: inputs, colours, buses, instruments, master) or is an
+     instrument / MIDI-plugin strip in mxOrder(). A library entry is one saved state of one plugin, so the same plugin can have
+     several entries. Usage is therefore reported in three levels: this very entry (same state), the same plugin (type + AU
+     identifier) with other settings, and the same-named plugin as another AU type (aufx effect / aumu instrument / aumi MIDI). */
+  const pluginIds = () => allFx().concat(mxOrder().filter(id => ["PluginAudioSource", "PluginMIDISource"].includes((mo(id) || {}).t)));
+  function identOf(id){                       // {type, identifier} of one instance, following copies back to their source
+    const x = (E.mx || {}).add || {}; let o = x[id], n = 0;
+    while (o && !o.lib && o.copyOf && n++ < 20){ if (x[o.copyOf]) o = x[o.copyOf]; else return PL.used[o.copyOf] || null; }
+    if (o) return o.lib && LIB[o.lib] ? LIB[o.lib] : null;
+    return PL.used[id] || null;
+  }
+  const auType = ident => { const p = String(ident || "").replace(/^AudioUnit\./, "").split(":"); return p.length === 3 ? p[1] : ""; };
+  const auCore = ident => { const p = String(ident || "").replace(/^AudioUnit\./, "").split(":"); return p.length === 3 ? p[0] + ":" + p[2] : String(ident || ""); };
+  function refOf(f){ const o = mo(f) || {};
+    if (o.t === "PluginAudioSource") return `<span class="plref">${sname(f)}</span>`;
+    if (o.t === "PluginMIDISource") return `<span class="plref">🎼 ${h(mxName(f))}</span>`;
+    return `<span class="plref">${h(fxName(f) + letter(f))}: ${fxOwners(f).map(([s]) => sname(s)).join(" ")}</span>`; }
+  function usageOf(e){
+    const all = pluginIds().map(f => ({f, id: identOf(f), key: keyOf(f)})).filter(x => x.id);
+    const exact = all.filter(x => x.key === e.key);
+    const same = all.filter(x => x.key !== e.key && x.id.type === e.type && x.id.identifier === e.identifier);
+    const other = all.filter(x => !(x.id.type === e.type && x.id.identifier === e.identifier) && auCore(x.id.identifier) === auCore(e.identifier) && auCore(e.identifier).includes(":"));
+    return {exact: exact.map(x => x.f), same: same.map(x => x.f), other: other.map(x => x)}; }
+  const kindOf = t => TYN[t] || t;
+  function usageCell(e){ const u = usageOf(e);
+    if (u.exact.length) return u.exact.map(refOf).join(" ");
+    const lines = [];
+    if (u.same.length) lines.push(`<span class="mut">used with other settings:</span> ${u.same.map(refOf).join(" ")}`);
+    if (u.other.length){ const kinds = [...new Set(u.other.map(x => kindOf(x.id.type) + " (" + (auType(x.id.identifier) || "built-in") + ")"))];
+      lines.push(`<span class="mut">not used as ${h(kindOf(e.type))}${auType(e.identifier) ? " (" + h(auType(e.identifier)) + ")" : ""}; used as ${h(kinds.join(", "))}:</span> ${u.other.map(x => refOf(x.f)).join(" ")}`); }
+    return lines.length ? lines.join("<br>") : `<span class="mut">not used</span>`; }
   function letter(fid){ return fxLetter(fid); }
   function chainOf(id, slot){ const o = mo(id); return o && Array.isArray(o[slot]) ? o[slot] : null; }
   const isOrig = fid => !!MO[fid];
@@ -59,7 +91,7 @@
   function doAddFx(){
     const A = V.add, s = A.strip, key = V.sel && V.sel.key;
     if (!s || !chainOf(s, A.slot)) return say("Pick a strip and a slot first.");
-    if (isNewStrip(s)) return say("Effects on a new instrument can be added after the save (the strip needs its real id first).");
+    if (isNewStrip(s)) return say("Effects on a new instrument need the instrument's real id: save the project first, then add the effect.");
     let fid, txt;
     if (A.mode === "share"){
       if (!A.src) return say("Pick the instance to share.");
@@ -76,7 +108,7 @@
   function doRemove(strip, slot, fid){
     const left = fxOwners(fid).length - 1;
     commit(() => removeAt(strip, slot, fid));
-    toast("Removed " + fxName(fid) + " from " + mxName(strip), left > 0 ? "Still on " + left + " other strip(s) (shared instance)." : (isOrig(fid) ? "No strip uses it any more: its row is deleted at Push." : "Ctrl+Z = undo"));
+    toast("Removed " + fxName(fid) + " from " + mxName(strip), left > 0 ? "Still on " + left + " other strip(s) (shared instance)." : (isOrig(fid) ? "No strip uses it any more: its row is deleted when you save." : "Ctrl+Z = undo"));
   }
   function doMove(strip, slot, fid, d){ const L = chainOf(strip, slot).slice(), i = L.indexOf(fid), j = i + d; if (j < 0 || j >= L.length) return;
     commit(() => { L.splice(i, 1); L.splice(j, 0, fid); putList(strip, slot, L); }); }
@@ -199,7 +231,7 @@
   const root = document.createElement("div"); root.id = "plroot";
   root.innerHTML = `<div class="plbar"><b>🔌 Plugins</b><span class="plseg"><button data-v="chains">Chains</button><button data-v="lib">Library</button></span>
     <span class="plhint">Click = select · Ctrl/Shift+click = multi-select · right-click = Select all …</span><span style="flex:1"></span>
-    <button id="plcap" title="Add the plugins of a real Loopy export to the library (only the library files in app\\plugins\\ are written)">⟳ Refresh library…</button>
+    <button id="plcap" title="Add the plugins of a real Loopy export to the library. This happens at once (the library is not part of the project); only the library files in app\\plugins\\ are written.">⟳ Refresh library…</button>
     <button id="plundo" title="Ctrl+Z">↶ Undo</button><button id="plclose">Close (Esc)</button></div>
     <div class="plbody"><div id="plmain"></div><div id="plside"></div></div><div id="plctx"></div>`;
   document.body.appendChild(root);
@@ -234,18 +266,32 @@
     const q = V.q.toLowerCase();
     return PL.entries.filter(e => (V.type === "all" || e.type === V.type) && (!q || (e.name + " " + makerOf(e) + " " + e.identifier).toLowerCase().includes(q)));
   }
+  // A plugin counts as "not in the library" only when the library has no entry for its real identity (type + AU identifier).
+  // `known` (set by plugin_lib.match) is true for the same plugin with other settings; the instance id (#1234) never matters.
+  // Several instances of one unknown plugin are listed once with their count. (Tested by tests/test_quick_fixes.py.)
+  function plMissing(used, inFile){
+    const g = new Map();
+    Object.entries(used || {}).forEach(([id, u]) => {
+      if (u.key || u.known || (inFile && !inFile(id))) return;
+      const k = (u.type || "") + "|" + (u.identifier || u.title || id), e = g.get(k);
+      if (e) e.count++; else g.set(k, {type: u.type, identifier: u.identifier, title: u.title, count: 1});
+    });
+    return [...g.values()];
+  }
   function renderLib(){
-    const unknown = Object.entries(PL.used).filter(([id, u]) => !u.key && MO[id]);
+    const unknown = plMissing(PL.used, id => !!MO[id]);   // one entry per plugin (type + identifier), not per instance
     const fileInst = Object.keys(MO).filter(id => MO[id].t === "PluginAudioSource");
-    const rows = libRows().map(e => { const inst = instancesOfKey(e.key), sel = V.sel && V.sel.key === e.key;
-      return `<tr class="${sel ? "sel" : ""}" data-key="${h(e.key)}"><td>${TYI[e.type] || ""}</td><td><b>${h(e.name)}</b>${e.preset ? ` <small>${h(e.preset)}</small>` : ""}${e.captured ? ` <small class="cap">captured</small>` : ""}</td>
+    const rows = libRows().map(e => { const sel = V.sel && V.sel.key === e.key;
+      return `<tr class="${sel ? "sel" : ""}" data-key="${h(e.key)}"><td>${TYI[e.type] || ""}</td><td><b>${h(e.name)}</b>${auType(e.identifier) ? ` <small class="mut" title="${h(e.identifier)}">${h(auType(e.identifier))}</small>` : ""}${e.preset ? ` <small>${h(e.preset)}</small>` : ""}${e.captured ? ` <small class="cap">captured</small>` : ""}</td>
         <td>${makerOf(e) ? h(makerOf(e)) : `<span class="mut">${h(e.code || "")} ?</span>`}</td><td><small>${h(e.form || "")}${e.stateOk ? "" : " ⚠ state file missing"}</small></td>
-        <td>${inst.length ? inst.map(f => `<span class="plref">${h(fxName(f) + letter(f))}: ${fxOwners(f).map(([s]) => sname(s)).join(" ")}</span>`).join(" ") : `<span class="mut">not used</span>`}</td></tr>`; }).join("");
+        <td>${usageCell(e)}</td></tr>`; }).join("");
     return `<div class="pltools"><span class="plseg">${["all", "fx", "inst", "midi"].map(t => `<button data-ty="${t}" class="${V.type === t ? "on" : ""}">${t === "all" ? "All" : TYI[t] + " " + TYN[t] + "s"}</button>`).join("")}</span>
       <input id="plq" placeholder="Search name / maker" value="${h(V.q)}"></div>
-      ${unknown.length ? `<div class="plwarn">${unknown.length} plugin(s) in this file are not in the library (${unknown.map(([id, u]) => h(u.title || u.identifier) + " #" + id).join(", ")}). <button data-cap="open">Capture from this file</button></div>` : ""}
+      <div class="note" id="pllibnote">The library belongs to the editor, not to this project. Refreshing it, naming a maker and removing an entry happen <b>at once</b> and are not part of Changes or the save. Nothing in the open project changes.</div>
+      ${V.removed ? `<div class="plmsg">Removed <b>${h(V.removed.name)}</b> from the library. <button data-do="unremove">Undo</button></div>` : ""}
+      ${unknown.length ? `<div class="plwarn">${unknown.length} plugin(s) in this file are not in the library (${unknown.map(u => h(u.title || u.identifier) + (u.type && u.type !== "fx" ? " as " + h(kindOf(u.type)) : "") + (u.count > 1 ? " \u00D7" + u.count : "")).join(", ")}). <button data-cap="open">Capture from this file</button></div>` : ""}
       <table class="pllib"><tr><th></th><th>Plugin</th><th>Maker</th><th>State</th><th>Used in this file (refs index)</th></tr>${rows}</table>
-      ${(V.type === "all" || V.type === "inst") && fileInst.length ? `<h4>🎹 Instruments in this file (copyable)</h4><table class="pllib">${fileInst.map(id => `<tr class="${V.sel && V.sel.copyOf == id ? "sel" : ""}" data-inst="${h(id)}"><td>🎹</td><td><b>${h(MO[id].name)}</b> <small>#${id}</small></td><td colspan="3">${swatch(id)} ${(PL.used[id] || {}).key ? "in the library" : `<span class="mut">not in the library yet: a copy of #${id} is still possible</span>`}</td></tr>`).join("")}</table>` : ""}`;
+      ${(V.type === "all" || V.type === "inst") && fileInst.length ? `<h4>🎹 Instruments in this file (copyable)</h4><table class="pllib">${fileInst.map(id => `<tr class="${V.sel && V.sel.copyOf == id ? "sel" : ""}" data-inst="${h(id)}"><td>🎹</td><td><b>${h(MO[id].name)}</b> <small>#${id}</small></td><td colspan="3">${swatch(id)} ${(PL.used[id] || {}).key ? "in the library" : (PL.used[id] || {}).known ? "plugin is in the library (this instance has its own settings)" : `<span class="mut">not in the library yet: a copy of #${id} is still possible</span>`}</td></tr>`).join("")}</table>` : ""}`;
   }
   const stripOpts = (cur, filt) => `<option value="">— pick —</option>` + audioStrips().filter(s => !isNewStrip(s) && (!filt || filt(s))).map(s => `<option value="${h(s)}"${cur == s ? " selected" : ""}>${h(mxName(s))} (${h(TNAME[mo(s).t] || mo(s).t)})</option>`).join("");
   const colourOpts = cur => `<option value="">— none —</option>` + mxOrder().filter(id => (mo(id) || {}).t === "Group" && MO[id]).map(id => `<option value="${h(id)}"${cur == id ? " selected" : ""}>${h(mxName(id))} ${h(mo(id).color || "")}</option>`).join("");
@@ -263,19 +309,39 @@
     return `<h3>Plugins</h3><p class="note"><b>Chains</b>: every audio strip with its pre- and post-fader effects. ⛓N = one shared instance on N strips (on/off and settings apply everywhere; only the slot is per strip).<br><b>Library</b>: every plugin the editor can add, and where the open file uses it.</p>`;
   }
   function sideChip(){ const {fid: f, strip: s, slot: k} = V.sel, ow = fxOwners(f), st = mo(f) || {}, key = keyOf(f);
-    return `<h3>${h(fxName(f) + letter(f))}</h3><p class="note">${isOrig(f) ? "#" + f : "new (gets its id at Push)"} · ${key ? "library: " + h((LIB[key] || {}).name || key) : "not in the library"} · ${st.on === false ? "off" : "on"}</p>
+    return `<h3>${h(fxName(f) + letter(f))}</h3><p class="note">${isOrig(f) ? "#" + f : "new (gets its id when you save)"} · ${key ? "library: " + h((LIB[key] || {}).name || key) : (PL.used[f] || {}).known ? "plugin is in the library (own settings)" : "not in the library"} · ${st.on === false ? "off" : "on"}</p>
       ${ow.length > 1 ? `<div class="plshared">⛓ Shared instance on ${ow.length} strips: ${ow.map(([x, w]) => sname(x) + " " + SL(w)).join(", ")}.<br>On/off and every parameter are the same everywhere. Only the slot (pre/post and position) is per strip.</div>` : ""}
       <div class="plbtns"><button data-op="left">◀ Earlier</button><button data-op="right">Later ▶</button><button data-op="flip">→ ${SL(k === "pre" ? "post" : "pre")}</button>
       ${ow.length > 1 ? `<button data-op="unshare">Make independent here</button>` : ""}<button data-op="remove" class="danger">Remove from ${h(mxName(s))}</button></div>`; }
+  // pending changes that still need this library entry (a new effect / instrument / MIDI plugin made from it): the removal is refused
+  function libNeeded(key){
+    const hit = X => Object.values((X && X.mx && X.mx.add) || {}).some(o => o && o.lib === key);
+    return hit(E) || hit(E.ap || null);
+  }
+  const rmBtn = e => `<div class="plbtns"><button data-do="rmlib" class="danger" title="Takes the entry and its own state file out of the library. Undo puts both back. No project is changed.">Remove from library</button></div>`;
+  async function removeLib(key){
+    if (libNeeded(key)) return say("Not removed: a change you made (not saved yet) still uses " + ((LIB[key] || {}).name || key) + ". Remove that change first.");
+    const r = await api("/api/plugins/remove", {key});
+    if (!r.ok) return say(r.error || "failed");
+    if (r.plugins){ PL = r.plugins; window.LP_PLUGINS = PL; LIB = byKey(); }
+    V.removed = {token: r.token, name: r.name}; V.sel = null; render();
+  }
+  async function unremoveLib(){
+    if (!V.removed) return;
+    const r = await api("/api/plugins/restore", {token: V.removed.token});
+    if (!r.ok) return say(r.error || "failed");
+    if (r.plugins){ PL = r.plugins; window.LP_PLUGINS = PL; LIB = byKey(); }
+    toast("Put back in the library", r.name); V.removed = null; render();
+  }
   function sideEntry(){
     if (V.sel.copyOf) return `<h3>🎹 ${h(MO[V.sel.copyOf].name)} <small>#${h(V.sel.copyOf)}</small></h3><p class="note">Adds a new instrument strip: a copy of this instance with its own instance id and its own plugin state.</p>
       <label>Plays into colour <select id="plcol">${colourOpts(V.inst.colour)}</select></label><div class="plbtns"><button data-do="inst">Add instrument</button></div>`;
     const e = LIB[V.sel.key]; if (!e) return "";
     const mk = makerOf(e) ? `<p class="note">Maker: ${h(makerOf(e))}</p>` : `<div class="pltool"><input id="plmk" placeholder="Maker for code ${h(e.code || "")}"><button data-do="maker">Save maker</button></div>`;
-    if (e.type === "inst") return `<h3>🎹 ${h(e.name)}</h3>${mk}<label>Plays into colour <select id="plcol">${colourOpts(V.inst.colour)}</select></label><div class="plbtns"><button data-do="instlib">Add instrument</button></div>`;
+    if (e.type === "inst") return `<h3>🎹 ${h(e.name)}</h3>${mk}<label>Plays into colour <select id="plcol">${colourOpts(V.inst.colour)}</select></label><div class="plbtns"><button data-do="instlib">Add instrument</button></div>${rmBtn(e)}`;
     if (e.type === "midi") return `<h3>🎼 ${h(e.name)}</h3>${mk}<label>Drives <select id="plmk2"><option value="plugin"${V.midi.kind === "plugin" ? " selected" : ""}>an instrument</option><option value="group"${V.midi.kind === "group" ? " selected" : ""}>a colour</option></select></label>
       <select id="plmt">${V.midi.kind === "group" ? colourOpts(V.midi.target) : `<option value="">— pick —</option>` + mxOrder().filter(id => (mo(id) || {}).t === "PluginAudioSource").map(id => `<option value="${h(id)}"${V.midi.target == id ? " selected" : ""}>${h(mxName(id))}${isNewStrip(id) ? " (new)" : ""}</option>`).join("")}</select>
-      <div class="plbtns"><button data-do="midi">Add MIDI plugin</button></div>`;
+      <div class="plbtns"><button data-do="midi">Add MIDI plugin</button></div>${rmBtn(e)}`;
     const A = V.add, inst = instancesOfKey(e.key);
     return `<h3>🎛 ${h(e.name)}</h3>${mk}${e.preset ? `<p class="note">Saved state: ${h(e.preset)}</p>` : ""}
       <div class="plmodes">${[["new", "New instance (default)"], ["copy", "Copy of an instance"], ["share", "Share an instance"]].map(([m, t]) => `<label><input type="radio" name="plm" value="${m}"${A.mode === m ? " checked" : ""}${m !== "new" && !inst.length ? " disabled" : ""}> ${t}</label>`).join("")}</div>
@@ -283,7 +349,7 @@
       ${A.mode === "share" ? `<div class="plshared">Shared: on/off and every parameter apply on all its strips; only the slot is per strip.</div>` : ""}
       <label>Strip <select id="plstrip">${stripOpts(A.strip)}</select></label>
       <span class="plseg">${["pre", "post"].map(k => `<button data-slot="${k}" class="${A.slot === k ? "on" : ""}"${A.strip && !chainOf(A.strip, k) ? " disabled" : ""}>${SL(k)}</button>`).join("")}</span>
-      ${posPicker()}<div class="plbtns"><button data-do="fx" class="primary">Add</button></div>`;
+      ${posPicker()}<div class="plbtns"><button data-do="fx" class="primary">Add</button></div>${rmBtn(e)}`;
   }
   function sideBatchFx(){ const L = msFx();
     return `<h3>${L.length} effect slot(s) selected</h3><div class="pllist">${L.map(([f, s, k]) => `<div>${h(fxName(f) + letter(f))} · ${sname(s)} · ${SL(k)}</div>`).join("")}</div>
@@ -324,7 +390,8 @@
     on("plbsrc", "onchange", e => { V.batch.src = e.target.value || null; });
     q("[data-do]", el => el.onclick = () => { const d = el.dataset.do;
       if (d === "fx") doAddFx(); else if (d === "inst") doAddInst({copyOf: V.sel.copyOf}); else if (d === "instlib") doAddInst({lib: V.sel.key});
-      else if (d === "midi") doAddMidi({lib: V.sel.key}); else if (d === "maker") setMaker((LIB[V.sel.key] || {}).code); });
+      else if (d === "midi") doAddMidi({lib: V.sel.key}); else if (d === "maker") setMaker((LIB[V.sel.key] || {}).code);
+      else if (d === "rmlib") removeLib(V.sel.key); else if (d === "unremove") unremoveLib(); });
     q("[data-op]", el => el.onclick = () => { const {fid: f, strip: s, slot: k} = V.sel, d = el.dataset.op;
       if (d === "left") doMove(s, k, f, -1); else if (d === "right") doMove(s, k, f, 1); else if (d === "flip"){ doFlip(s, k, f); V.sel = null; render(); }
       else if (d === "unshare"){ doUnshare(s, k, f); V.sel = null; render(); } else if (d === "remove"){ doRemove(s, k, f); V.sel = null; render(); } });
@@ -347,5 +414,5 @@
   btn.textContent = "🔌 Plugins…"; btn.title = "Add, copy, share, move or remove plugins (effects, AUv3 instruments, MIDI plugins)";
   btn.onclick = () => { root.classList.add("on"); render(); };
   anchor.parentNode.insertBefore(btn, anchor);
-  window.PLUGINS_TAB = {open: () => btn.onclick(), V, render, keyOf};
+  window.PLUGINS_TAB = {open: () => btn.onclick(), V, render, keyOf, libNeeded, removeLib, unremoveLib};
 })();

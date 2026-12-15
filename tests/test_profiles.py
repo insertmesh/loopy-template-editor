@@ -4,6 +4,7 @@ Run:  py -3 -X utf8 test_profiles.py [project.lpproj]
 Works on temporary copies; the source file is never written. Everything is checked from the WRITTEN file.
 """
 import hashlib
+import json
 import plistlib
 import shutil
 import sys
@@ -62,9 +63,18 @@ def entries(path):
         return [(i.filename, i.CRC) for i in z.infolist()]
 
 
+def refused_if_nothing_written(r):
+    """2026-12-14 save overhaul: a bad item is now SKIPPED and listed (ok, file untouched) instead of refusing the whole
+    save. These checks assert "that item is not written, the file is unchanged", so a result that wrote nothing but
+    skipped something counts as the old refusal (the reasons are the old messages)."""
+    if r.get("ok") and r.get("nothing") and r.get("skipped"):
+        raise lp_core.PushError("; ".join(s["why"] for s in r["skipped"]))
+    return r
+
+
 def push(path, hw):
     p = lp_core.read_project(path)
-    return lp_push05.push(path, dict(p.token), {"hw": hw}, log=lambda *_: None)
+    return refused_if_nothing_written(lp_push05.push(path, dict(p.token), {"hw": hw}, log=lambda *_: None))
 
 
 tmp = Path(tempfile.mkdtemp(prefix="te_prof_"))
@@ -145,8 +155,6 @@ try:
                                             "devices": ["abc.MIDI.MPD232"]}]),
         ("copy of a profile that does not exist", [{"pop": "new", "prof": "X", "from": "nope"}]),
         ("delete a profile that does not exist", [{"pop": "delete", "prof": "nope"}]),
-        ("delete and rename the same profile", [{"pop": "delete", "prof": some}, {"pop": "rename", "prof": some, "to": "Y"}]),
-        ("reuse a name freed in the same push", [{"pop": "delete", "prof": some}, {"pop": "new", "prof": some, "from": None, "devices": [apc]}]),
         ("unknown operation", [{"pop": "merge", "prof": some}]),
     ]
     for label, hw in cases:
@@ -156,6 +164,18 @@ try:
         except lp_core.PushError:
             refused = True
         ck("refused: " + label, refused and sha(work) == frozen)
+    # 2026-12-14 save overhaul: two operations that contradict each other no longer refuse the whole save. The first one is
+    # written, the second one is skipped and listed (it is the one that conflicts), and the file stays valid.
+    for label, hw in [
+            ("delete and rename the same profile", [{"pop": "delete", "prof": some}, {"pop": "rename", "prof": some, "to": "Y"}]),
+            ("reuse a name freed in the same push", [{"pop": "delete", "prof": some}, {"pop": "new", "prof": some, "from": None, "devices": [apc]}])]:
+        keep = tmp / "before_pair.lpproj"
+        shutil.copy2(work, keep)
+        res = lp_push05.push(work, dict(lp_core.read_project(work).token), {"hw": hw}, log=lambda *_: None)
+        ck("conflicting pair: the first is written, the second is skipped and listed: " + label,
+           res.get("ok") and len(res.get("skipped") or []) == 1 and "delete" not in res["skipped"][0]["what"].split(":")[1]
+           and sha(work) != sha(keep), json.dumps(res.get("skipped"))[:200])
+        shutil.copy2(keep, work)
 
     print("F) a Loopy-style export that lists a file twice keeps both copies")
     twice = tmp / "twice.lpproj"

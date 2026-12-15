@@ -4,6 +4,7 @@ Run:  py -3 -X utf8 test_remap.py [project.lpproj]
 Works on a temporary copy; the source file is never written. Everything is checked from the WRITTEN file.
 """
 import hashlib
+import json
 import plistlib
 import shutil
 import sys
@@ -49,9 +50,18 @@ source_sha = sha(SOURCE)
 shutil.copy2(SOURCE, work)
 
 
+def refused_if_nothing_written(r):
+    """2026-12-14 save overhaul: a bad item is now SKIPPED and listed (ok, file untouched) instead of refusing the whole
+    save. These checks assert "that item is not written, the file is unchanged", so a result that wrote nothing but
+    skipped something counts as the old refusal (the reasons are the old messages)."""
+    if r.get("ok") and r.get("nothing") and r.get("skipped"):
+        raise lp_core.PushError("; ".join(s["why"] for s in r["skipped"]))
+    return r
+
+
 def push(hw):
     p = lp_core.read_project(work)
-    return lp_push05.push(work, dict(p.token), {"hw": hw}, log=lambda *_: None)
+    return refused_if_nothing_written(lp_push05.push(work, dict(p.token), {"hw": hw}, log=lambda *_: None))
 
 
 try:
@@ -120,7 +130,6 @@ try:
         ("button binding moved to a slider keeps no 'Release'", [dict(base, trig=trig_btn, actions=[{"keep": 0, "subj": "#%d" % sliders[0]}])]),
         ("invented trigger form", [dict(base, trig="x:90017f", actions=[{"make": "clip_play", "subj": "#%d" % clips[0]}])]),
         ("action number that does not exist", [dict(base, trig=free, actions=[{"keep": 9}])]),
-        ("same control listed twice", [dict(base, trig=free, actions=[]), dict(base, trig=free, actions=[])]),
         ("unknown profile", [dict(base, prof="nope", trig=free, actions=[])]),
         ("old MIDI-tab '+ Add binding'", [{"new": True, "prof": prof, "dev": dev, "trig": "90017f",
                                            "actions": [{"gest": "Press", "subj": "#%d" % buttons[0]}]}]),
@@ -132,7 +141,15 @@ try:
             refused = not res.get("ok")
         except lp_core.PushError:
             refused = True
-        ck("refused: " + label, refused and sha(work) == frozen)
+        ck("refused: " + label, refused and sha(work) == frozen, json.dumps(res) if not refused else "")
+    # 2026-12-14 save overhaul: the same control changed twice in one save no longer refuses the whole save: the first
+    # change is written, the second is skipped and listed (it is the one that conflicts)
+    keep = tmp / "before_twice.lpproj"
+    shutil.copy2(work, keep)
+    res = push([dict(base, trig=free, actions=[]), dict(base, trig=free, actions=[])])
+    ck("same control listed twice: the first is written, the second is skipped and listed",
+       res.get("ok") and len(res.get("skipped") or []) == 1 and "listed twice" in res["skipped"][0]["why"] and sha(work) != sha(keep),
+       json.dumps(res.get("skipped"))[:200])
 finally:
     ck("source file unchanged", sha(SOURCE) == source_sha)
     shutil.rmtree(tmp, ignore_errors=True)

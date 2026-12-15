@@ -5,7 +5,9 @@ Files (folder = TE_PLUGIN_DIR, default app\\plugins):
   PLUGIN_LIBRARY_CAPTURED.json  entries captured by the editor from a real file ("Capture from this file" /
                                 "Refresh from a Loopy export"); rows copied verbatim, never invented
   plugin_states\\<key>.moduleState   the exact bytes of an external plugin state, copied at capture time
-  library_meta.json             hand data: {"makers": {code: name}, "names": {key: friendly name}}
+  library_meta.json             hand data: {"makers": {code: name}, "names": {key: friendly name}, "removed": [keys of fixed entries hidden by
+                                "Remove from library"]}
+  _removed\\<token>\\            what "Remove from library" took out (the entry record + its state file), kept so the removal can be undone
 
 An entry: {key, name, type fx|inst|midi, identifier, code, maker, form inline|external|builtin, preset,
            row (verbatim object row), row_type, resource (bare file name or None), state_sha256, source}.
@@ -193,6 +195,8 @@ def load():
     sources = {s.get("label"): s.get("path") for s in fixed.get("sources", [])}
     out = [_norm_fixed(e, "fx", sources, meta) for e in fixed.get("plugins", [])]
     out += [_norm_fixed(e, "midi", sources, meta) for e in fixed.get("midi_plugins", [])]
+    gone = set(meta.get("removed") or [])   # fixed entries the user removed from the library (the fixed file itself is never edited)
+    out = [e for e in out if e["key"] not in gone]
     cap = _read_json(d / "PLUGIN_LIBRARY_CAPTURED.json", {"entries": []})
     for e in cap.get("entries", []):
         x = dict(e)
@@ -302,7 +306,7 @@ def capture(path, label=None):
     d = lib_dir()
     capf = d / "PLUGIN_LIBRARY_CAPTURED.json"
     cap = _read_json(capf, {"format": "loopy-fx-library-captured/1", "entries": [], "sources": []})
-    keys = {e["key"] for e in lib["entries"]}
+    keys = {e["key"] for e in lib["entries"]} | set(lib["meta"].get("removed") or [])
     added, skipped, same = [], [], 0
     label = label or Path(path).stem
     for oid in sorted(info):
@@ -315,7 +319,7 @@ def capture(path, label=None):
         if key:
             same += 1
             continue
-        if any(e.get("identifier") == x["identifier"] and e.get("state_sha256") == x["sha"] for e in cap["entries"]):
+        if any(e.get("type") == x["type"] and e.get("identifier") == x["identifier"] and e.get("state_sha256") == x["sha"] for e in cap["entries"]):   # the same plugin can sit in a project as instrument AND as MIDI plugin: two entries
             same += 1
             continue
         base = slug(x["identifier"] or x["title"])
@@ -361,3 +365,77 @@ def set_meta(kind, key, value):
         meta[kind].pop(str(key), None)
     _write_json(f, meta)
     return meta
+
+
+# ------------------------------------------------------------------ remove from the library (with undo)
+# The library belongs to the editor, not to a project: removing an entry never touches any .lpproj. The entry record and its own state
+# file move to _removed\\<token>\\ (a captured entry) or its key goes on meta["removed"] (a fixed entry); restore_entry() puts it back.
+TOKEN_RE = re.compile(r"^[0-9]{8}T[0-9]{6}_[a-z0-9_]{1,80}$")
+
+
+def remove_entry(key):
+    d = lib_dir()
+    lib = load()
+    try:
+        e = entry(lib, key)
+    except KeyError:
+        raise ValueError("That plugin is not in the library (any more).")
+    token = datetime.now().strftime("%Y%m%dT%H%M%S") + "_" + slug(key)[:80]
+    trash = d / "_removed" / token
+    trash.mkdir(parents=True, exist_ok=False)
+    name = e.get("name") or key
+    if e.get("captured"):
+        capf = d / "PLUGIN_LIBRARY_CAPTURED.json"
+        cap = _read_json(capf, {"entries": []})
+        raw = [x for x in cap.get("entries", []) if x.get("key") == key]
+        if not raw:
+            shutil.rmtree(trash, ignore_errors=True)
+            raise ValueError("That plugin is not in the library (any more).")
+        _write_json(trash / "entry.json", {"from": "captured", "key": key, "name": name, "entry": raw[0]})
+        sf = d / "plugin_states" / (key + ".moduleState")
+        if sf.exists():
+            shutil.copy2(sf, trash / "state.moduleState")
+        cap["entries"] = [x for x in cap["entries"] if x.get("key") != key]
+        _write_json(capf, cap)
+        if sf.exists():
+            sf.unlink()
+        kind = "captured"
+    else:
+        mf = d / "library_meta.json"
+        meta = _read_json(mf, {"makers": {}, "names": {}})
+        meta.setdefault("removed", [])
+        if key not in meta["removed"]:
+            meta["removed"].append(key)
+        _write_json(trash / "entry.json", {"from": "fixed", "key": key, "name": name})
+        _write_json(mf, meta)
+        kind = "fixed"
+    return {"token": token, "key": key, "name": name, "kind": kind}
+
+
+def restore_entry(token):
+    d = lib_dir()
+    if not TOKEN_RE.match(str(token or "")):
+        raise ValueError("Unknown removal.")
+    trash = d / "_removed" / token
+    rec = _read_json(trash / "entry.json", None)
+    if not rec:
+        raise ValueError("That removal can't be undone any more (its saved copy is gone).")
+    key = rec["key"]
+    if rec["from"] == "captured":
+        capf = d / "PLUGIN_LIBRARY_CAPTURED.json"
+        cap = _read_json(capf, {"entries": []})
+        if any(x.get("key") == key for x in cap.get("entries", [])) or any(e["key"] == key for e in load()["entries"]):
+            raise ValueError("A plugin with the same key is in the library again, so this one was not put back.")
+        sf, saved = d / "plugin_states" / (key + ".moduleState"), trash / "state.moduleState"
+        if saved.exists():
+            (d / "plugin_states").mkdir(exist_ok=True)
+            shutil.copy2(saved, sf)
+        cap.setdefault("entries", []).append(rec["entry"])
+        _write_json(capf, cap)
+    else:
+        mf = d / "library_meta.json"
+        meta = _read_json(mf, {"makers": {}, "names": {}})
+        meta["removed"] = [k for k in meta.get("removed", []) if k != key]
+        _write_json(mf, meta)
+    shutil.rmtree(trash, ignore_errors=True)
+    return {"key": key, "name": rec.get("name") or key}

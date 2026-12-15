@@ -46,10 +46,12 @@ from pathlib import Path
 import lp_core
 import lpproj_zip
 import lp_plist
-from lp_core import PushError, ref, refs, WIDGET_TYPES
+from lp_core import PushError, HardStop, Gone, NothingToWrite, ref, refs, WIDGET_TYPES
 import hw_set  # 21_controller_remap R3
 import profile_ops  # 21_controller_remap R4
 import save_points  # 23_save_points
+import save_flow  # 2026-12-14 save flow: archive, versions, history
+import save_resilient  # 2026-12-14 save overhaul: one bad item is skipped, the rest is written
 
 KIND2TYPE = {v: k for k, v in WIDGET_TYPES.items()}
 CORE_KEYS = ("Identifier", "Parameters", "Subject", "Timing")
@@ -82,13 +84,13 @@ def _strip_refs(raw, key, drop):
     if n == 0:
         return None
     if n != 1:
-        raise PushError(f"{key} found {n} times in one object")
+        raise HardStop(f"{key} found {n} times in one object")
     i = raw.index(tag)
     j = raw.index(b"]", i)
     body = raw[i + len(tag):j].decode("utf-8")
     items = RE_REF.findall(body)
     if ",".join(items) != body:
-        raise PushError(f"{key} list has an unexpected layout")
+        raise HardStop(f"{key} list has an unexpected layout")
     keep = [x for x in items if int(re.search(r"(\d+)\}$", x).group(1)) not in drop]
     if keep == items:
         return None
@@ -102,12 +104,12 @@ def _append_refs(raw, key, nids):
     tag = ('"%s":[' % key).encode()
     n = raw.count(tag)
     if n != 1:
-        raise PushError(f"{key} found {n} times in one object (expected 1)")
+        raise HardStop(f"{key} found {n} times in one object (expected 1)")
     i = raw.index(tag)
     j = raw.index(b"]", i)
     body = raw[i + len(tag):j].decode("utf-8")
     if ",".join(RE_REF.findall(body)) != body:
-        raise PushError(f"{key} list has an unexpected layout")
+        raise HardStop(f"{key} list has an unexpected layout")
     add = ",".join(_wref("Effect", x) for x in nids)
     out = raw[:i + len(tag)] + ((body + "," + add) if body else add).encode() + raw[j:]
     json.loads(out)
@@ -138,7 +140,7 @@ def _value_end(raw, i):
                 if depth == 0:
                     return j + 1
             j += 1
-        raise PushError("unterminated value")
+        raise HardStop("unterminated value")
     if c == b'"':
         j, esc = i + 1, False
         while j < len(raw):
@@ -150,7 +152,7 @@ def _value_end(raw, i):
             elif ch == b'"':
                 return j + 1
             j += 1
-        raise PushError("unterminated string")
+        raise HardStop("unterminated string")
     j = i
     while j < len(raw) and raw[j:j + 1] not in (b",", b"}", b"]"):
         j += 1
@@ -163,11 +165,11 @@ def _set_field(raw, key, text):
     n = raw.count(tag)
     if n == 0:
         if not raw.rstrip().endswith(b"}"):
-            raise PushError(f"cannot add the field {key}")
+            raise HardStop(f"cannot add the field {key}")
         i = raw.rstrip().rfind(b"}")
         out = raw[:i] + b"," + tag + text.encode() + raw[i:]
     elif n > 1:
-        raise PushError(f"{key} found {n} times in one object")
+        raise HardStop(f"{key} found {n} times in one object")
     else:
         i = raw.index(tag) + len(tag)
         out = raw[:i] + text.encode() + raw[_value_end(raw, i):]
@@ -182,7 +184,7 @@ def _del_field(raw, key):
     if n == 0:
         return raw
     if n > 1:
-        raise PushError(f"{key} found {n} times in one object")
+        raise HardStop(f"{key} found {n} times in one object")
     i = raw.index(tag)
     end = _value_end(raw, i + len(tag))
     if raw[i - 1:i] == b",":
@@ -203,12 +205,12 @@ def _set_ref_list(raw, key, ids, typ="Effect"):
     if n == 0:
         return _set_field(raw, key, "[" + new + "]")
     if n != 1:
-        raise PushError(f"{key} found {n} times in one object")
+        raise HardStop(f"{key} found {n} times in one object")
     i = raw.index(tag)
     j = raw.index(b"]", i)
     body = raw[i + len(tag):j].decode("utf-8")
     if ",".join(RE_REF.findall(body)) != body:
-        raise PushError(f"{key} list has an unexpected layout")
+        raise HardStop(f"{key} list has an unexpected layout")
     out = raw[:i + len(tag)] + new.encode() + raw[j:]
     json.loads(out)
     return out
@@ -231,7 +233,7 @@ def _map_ref_list(items, mapping, types, strict):
         m = REF_ID.search(x)
         if not m:
             if strict:
-                raise PushError(f"colour delete: cannot read a reference {x!r}")
+                raise HardStop(f"colour delete: cannot read a reference {x!r}")
             out.append(x)
             continue
         t, v = m.group(1), int(m.group(2))
@@ -255,10 +257,10 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
     n = raw.count(tag)
     if n == 0:
         if strict:
-            raise PushError(f"colour delete: {key} is missing in this object")
+            raise HardStop(f"colour delete: {key} is missing in this object")
         return None
     if n != 1:
-        raise PushError(f"colour delete: {key} found {n} times in one object")
+        raise HardStop(f"colour delete: {key} found {n} times in one object")
     i = raw.index(tag) + len(tag)
     c = raw[i:i + 1]
     if c == b"[":
@@ -267,7 +269,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
         items = REF_OBJ.findall(body)
         if ",".join(items) != body:
             if strict:
-                raise PushError(f"colour delete: {key} list has an unexpected layout")
+                raise HardStop(f"colour delete: {key} list has an unexpected layout")
             return None
         new, changed = _map_ref_list(items, mapping, types, strict)
         if not changed:
@@ -283,7 +285,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
             items = REF_OBJ.findall(inner)
             if ",".join(items) != inner:
                 if strict:
-                    raise PushError(f"colour delete: {key} Set has an unexpected layout")
+                    raise HardStop(f"colour delete: {key} Set has an unexpected layout")
                 return None
             new, changed = _map_ref_list(items, mapping, types, strict)
             if not changed:
@@ -293,7 +295,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
             items = REF_OBJ.findall(body)
             if len(items) != 1 or ",".join(items) != body:
                 if strict:
-                    raise PushError(f"colour delete: {key} is not a reference")
+                    raise HardStop(f"colour delete: {key} is not a reference")
                 return None
             new, changed = _map_ref_list(items, mapping, types, strict)
             if not changed:
@@ -301,7 +303,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
             out = raw[:i] + new[0].encode("utf-8") + raw[end:] if new else _del_field(raw, key)
     else:
         if strict:
-            raise PushError(f"colour delete: {key} is not a reference list or a reference")
+            raise HardStop(f"colour delete: {key} is not a reference list or a reference")
         return None
     json.loads(out)
     return out if out != raw else None
@@ -330,7 +332,7 @@ def _clip_rows(tid, O):
 # mixer model reads) + the T04 sample (which keys each type actually has). Loopy omits false/zero values,
 # so a missing key is ADDED rather than refused. Everything else is refused, so nothing is dropped silently.
 MX_PATCH_TYPES = {
-    "Group":               {"gain", "balance", "muted", "solo", "name", "pre", "post"},
+    "Group":               {"gain", "balance", "muted", "solo", "name", "pre", "post", "color"},   # 2026-12-15: colour of a colour group
     "AudioBus":            {"gain", "balance", "muted", "solo", "name", "pre", "post"},
     "MasterOutputChannel": {"gain", "balance", "muted", "solo", "pre", "post"},
     "HardwareAudioSource": {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor",
@@ -346,7 +348,7 @@ MX_PATCH_TYPES = {
 MX_FILE_KEY = {"gain": "gain", "balance": "balance", "muted": "muted", "solo": "solo", "on": "enabled",
                "amount": "amount", "pos": "position", "bus": "bus",
                "pre": "preFaderEffects", "post": "postFaderEffects", "hidden": "hidden",
-               "monitor": "monitor", "inputConf": "inputConfigurations", "mutedAuto": "mutedAutomatically"}   # 2026-11-22 stage 06 routing: input monitoring on/off
+               "monitor": "monitor", "inputConf": "inputConfigurations", "mutedAuto": "mutedAutomatically", "color": "color"}   # 2026-11-22 stage 06 routing: input monitoring on/off
 MX_RANGE = {"gain": (0.0, 16.0), "balance": (-1.0, 1.0), "amount": (0.0, 1.0)}
 
 
@@ -381,6 +383,14 @@ def _patch_text(typ, d, mk, value, O):
         if not isinstance(value, str) or not value.strip() or len(value) > 100:
             raise PushError("mixer: a name must be a non-empty string (max 100 characters)")
         return lp_core.json_str(value.strip())
+    if mk == "color":
+        cur = d.get("color")
+        alpha = "1"
+        if isinstance(cur, dict) and isinstance(cur.get("_value"), list) and len(cur["_value"]) == 4:
+            alpha = lp_core.col_num(cur["_value"][3])
+        if not isinstance(value, str):
+            raise PushError(f"mixer: bad colour {value!r}")
+        return _color_json(value, alpha)
     if mk == "inputConf":
         if not isinstance(value, dict) or not value or not all(
                 isinstance(k, str) and isinstance(v, str) and k for k, v in value.items()):
@@ -428,15 +438,15 @@ def _fresh_state(data, what="plugin state"):
         return data, None, None
     old = ids.pop()
     if ids or data.count(old) != 1:
-        raise PushError(f"{what}: its plugin state holds more than one instance id; a copy would not be "
+        raise HardStop(f"{what}: its plugin state holds more than one instance id; a copy would not be "
                         "independent. Nothing written.")
     new = ("%d-%s" % (int(datetime.now().timestamp()) - 978307200, str(uuid.uuid4()).upper())).encode()
     if len(new) != len(old):
-        raise PushError(f"{what}: a fresh instance id would change the state's length. Nothing written.")
+        raise HardStop(f"{what}: a fresh instance id would change the state's length. Nothing written.")
     out = data.replace(old, new)
     if data.startswith(b"bplist"):
         if RE_INSTANCE.sub(b"#", plistlib.dumps(plistlib.loads(out), fmt=plistlib.FMT_XML)) !=                 RE_INSTANCE.sub(b"#", plistlib.dumps(plistlib.loads(data), fmt=plistlib.FMT_XML)):
-            raise PushError(f"{what}: the state did not read back after the instance id swap. Nothing written.")
+            raise HardStop(f"{what}: the state did not read back after the instance id swap. Nothing written.")
     return out, old.decode(), new.decode()
 
 
@@ -474,7 +484,7 @@ def _swap_plugin(raw, src_raw, drop_resource=False):
     stored plugin state, so dropping it silently would orphan it."""
     tag = b'"dictionaryRepresentation":'
     if src_raw.count(tag) != 1:
-        raise PushError("mixer: the source instance has no single dictionaryRepresentation")
+        raise HardStop("mixer: the source instance has no single dictionaryRepresentation")
     i = src_raw.index(tag) + len(tag)
     out = _set_field(raw, "dictionaryRepresentation", src_raw[i:_value_end(src_raw, i)].decode("utf-8"))
     if drop_resource:
@@ -577,7 +587,7 @@ def _missing_required(typ, js):
     Refuses a type with no inventory rather than letting it through unread (fail closed)."""
     groups = REQUIRED_KEYS.get(typ)
     if groups is None:
-        raise PushError(f"no key inventory for the type {typ!r} (docs/file-format/new-objects.md §2). Nothing written.")
+        raise HardStop(f"no key inventory for the type {typ!r} (docs/file-format/new-objects.md §2). Nothing written.")
     return sorted(" or ".join("'%s'" % k for k in (g if isinstance(g, (tuple, list)) else (g,)))
                   for g in groups
                   if not any(k in js for k in (g if isinstance(g, (tuple, list)) else (g,))))
@@ -666,7 +676,7 @@ def _list_edit(raw, key, op, ref_text, index=None):
     if n == 0 and op == "set":
         return _set_field(raw, key, ref_text)
     if n != 1:
-        raise PushError(f"{key} found {n} times in one object (expected 1)")
+        raise HardStop(f"{key} found {n} times in one object (expected 1)")
     i = raw.index(tag) + len(tag)
     c = raw[i:i + 1]
     if c == b"[":
@@ -674,7 +684,7 @@ def _list_edit(raw, key, op, ref_text, index=None):
         body = raw[i + 1:j].decode("utf-8")
         items = RE_REF.findall(body)
         if ",".join(items) != body:
-            raise PushError(f"{key} list has an unexpected layout")
+            raise HardStop(f"{key} list has an unexpected layout")
         out = raw[:i + 1] + ",".join(_apply_op(items, op, ref_text, index, key)).encode() + raw[j:]
     elif c == b"{":
         j = _value_end(raw, i)
@@ -685,14 +695,14 @@ def _list_edit(raw, key, op, ref_text, index=None):
             inner = raw[i + len(set_head):k].decode("utf-8")
             items = RE_REF.findall(inner)
             if ",".join(items) != inner:
-                raise PushError(f"{key} Set has an unexpected layout")
+                raise HardStop(f"{key} Set has an unexpected layout")
             out = raw[:i + len(set_head)] + ",".join(_apply_op(items, op, ref_text, index, key)).encode() + raw[k:]
         elif op == "set":
             out = raw[:i] + ref_text.encode() + raw[j:]
         else:
-            raise PushError(f"{key} is a single reference; only op 'set' works on it")
+            raise HardStop(f"{key} is a single reference; only op 'set' works on it")
     else:
-        raise PushError(f"{key} is neither a list nor a reference")
+        raise HardStop(f"{key} is neither a list nor a reference")
     json.loads(out)
     return out
 
@@ -833,6 +843,10 @@ def type_map(profiles):
 def restore(v, refv, path, act, tm):
     """Give a JSON value from the page back its plist type (JSON can't tell 1 from 1.0)."""
     if v is None:
+        # JSON cannot carry -Infinity / +Infinity (JSON.stringify turns them into null): a value that is infinite in the saved
+        # action this one came from is taken back from there (2026-12-14: duplicating / pasting an action with Constant -Infinity)
+        if isinstance(refv, float) and math.isinf(refv):
+            return refv
         raise PushError(f"empty value in action {act!r} ({path})")
     if isinstance(v, bool) or isinstance(v, str):
         return v
@@ -933,7 +947,7 @@ def _row_bytes(row):
     """A library row (a verbatim object dict) -> compact JSON bytes; explicit nulls are refused (crash invariant)."""
     raw = json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if b":null" in raw:
-        raise PushError("a library row holds an explicit null, which Loopy does not write. Nothing written.")
+        raise HardStop("a library row holds an explicit null, which Loopy does not write. Nothing written.")
     json.loads(raw)
     return raw
 
@@ -942,7 +956,7 @@ def _attach_state(p, pl, raw, data, what):
     """Give a new row its OWN copy of an external plugin state: a fresh file name, the exact bytes, and its
     Resources.plist line (writer items 2, 3, 10). Returns the row with resourcePath set."""
     if data is None:
-        raise PushError(f"{what}: its .moduleState bytes cannot be found (library source file missing?). Nothing written.")
+        raise HardStop(f"{what}: its .moduleState bytes cannot be found (library source file missing?). Nothing written.")
     name = _new_res_name(p, pl)
     pl.res_new.append(("Resources/" + name, data))
     return _set_field(raw, "resourcePath", lp_core.json_str(name)), name
@@ -985,7 +999,7 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
             src_txt = f"library {e['name']!r} ({e['key']})"
             state = plugin_lib.state_bytes(e) if e.get("resource") else None
             if e.get("resource") and state is None:
-                raise PushError(f"mixer: {e['name']!r}: its .moduleState file cannot be found in the library "
+                raise HardStop(f"mixer: {e['name']!r}: its .moduleState file cannot be found in the library "
                                 "(plugin_states) or its source export. Nothing written.")
         elif t == "Effect" and a.get("blobFrom") is not None:
             try:
@@ -1000,10 +1014,10 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
             if "dictionaryRepresentation" not in O[src][1]:
                 rp = O[src][1].get("resourcePath")
                 if not rp:
-                    raise PushError(f"mixer: effect #{src} stores no plugin state, so it cannot be copied. Nothing written.")
+                    raise HardStop(f"mixer: effect #{src} stores no plugin state, so it cannot be copied. Nothing written.")
                 state = _zip_bytes(p, "Resources/" + rp)
                 if state is None:
-                    raise PushError(f"mixer: effect #{src}'s state file {rp!r} is not in this .lpproj. Nothing written.")
+                    raise HardStop(f"mixer: effect #{src}'s state file {rp!r} is not in this .lpproj. Nothing written.")
         elif t != "Effect" and a.get("copyOf") is not None:
             # an instrument / MIDI plugin strip copied from this file (the plugin is not in the library yet)
             try:
@@ -1019,7 +1033,7 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
             if rp:
                 state = _zip_bytes(p, "Resources/" + rp)
                 if state is None:
-                    raise PushError(f"mixer: #{src}'s state file {rp!r} is not in this .lpproj. Nothing written.")
+                    raise HardStop(f"mixer: #{src}'s state file {rp!r} is not in this .lpproj. Nothing written.")
             if t == "PluginMIDISource":
                 raw = _set_field(raw, "destinations", "[]")   # its own destination row is made below
         else:
@@ -1059,7 +1073,7 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
         if t == "PluginAudioSource":
             oc = js.get("outputConfigurations")
             if not isinstance(oc, dict) or not oc:
-                raise PushError(f"mixer: {what}: its outputConfigurations is empty - Loopy crashes on that. Nothing written.")
+                raise HardStop(f"mixer: {what}: its outputConfigurations is empty - Loopy crashes on that. Nothing written.")
             raw = _set_field(raw, "targets", _group_ref_set(a.get("targets") or [], O, what))
             raw = _set_field(raw, "sends", "[]")
             if "monitorThroughTargets" in js:
@@ -1100,9 +1114,9 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
                 try:
                     tgi = int(tg)
                 except ValueError:
-                    raise PushError(f"mixer: {what}: bad destination {tg!r}")
+                    raise HardStop(f"mixer: {what}: bad destination {tg!r}")
                 if tgi not in O or O[tgi][0] != "PluginAudioSource":
-                    raise PushError(f"mixer: {what}: #{tg} is not an AUv3 instrument in this file")
+                    raise HardStop(f"mixer: {what}: #{tg} is not an AUv3 instrument in this file")
                 tid = O[tgi][1].get("audioUnitIdentifier")
             drow = {"targetIdentifier": tid}
             if isinstance(dest.get("channel"), int) and 0 <= dest["channel"] <= 16:
@@ -1112,13 +1126,13 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
             try:
                 gid = int(dest.get("target"))
             except (TypeError, ValueError):
-                raise PushError(f"mixer: {what}: bad colour id")
+                raise HardStop(f"mixer: {what}: bad colour id")
             if gid not in O or O[gid][0] != "Group":
-                raise PushError(f"mixer: {what}: #{dest.get('target')} is not a colour in this file")
+                raise HardStop(f"mixer: {what}: #{dest.get('target')} is not a colour in this file")
             drow = {"group": {"_type": "Group", "_value": gid}}
             dtyp = "GroupMIDIDestination"
         else:
-            raise PushError(f"mixer: {what} needs a destination: an instrument or a colour. Nothing written.")
+            raise HardStop(f"mixer: {what} needs a destination: an instrument or a colour. Nothing written.")
         seq += 1
         pl.sql_new[seq] = (dtyp, _row_bytes(drow))
         pl.sql_new[nid] = ("PluginMIDISource", _set_field(pl.sql_new[nid][1], "destinations", "[" + _wref(dtyp, seq) + "]"))
@@ -1144,6 +1158,8 @@ def _mx_check_owners(p, pl, O):
     """Writer item 6 + the dead-row rule: a new effect must sit in at least one strip list, and an existing
     effect that a patch takes out of its LAST list must be deleted in the same push (sent in del), so no
     unreachable Effect row is left in Project.effects."""
+    # S29: a PushError, not a HardStop (2026-12-14): the save skips the item and writes the rest. Safe: the two halves of a move
+    # between strips are one unit in save_resilient, and the file is validated as a whole afterwards.
     lists = _final_lists(p, pl, O)
     held = set()
     for L in lists.values():
@@ -1194,18 +1210,18 @@ def _mx_resources(p, pl):
     if not pl.res_new:
         return
     if "Resources.plist" not in p.names:
-        raise PushError("this .lpproj has no Resources.plist, so a plugin state file cannot be declared. Nothing written.")
+        raise HardStop("this .lpproj has no Resources.plist, so a plugin state file cannot be declared. Nothing written.")
     text = _zip_bytes(p, "Resources.plist")
     old = plistlib.loads(text)
     if not isinstance(old, list):
-        raise PushError("Resources.plist is not a list. Nothing written.")
+        raise HardStop("Resources.plist is not a list. Nothing written.")
     i = text.rfind(b"</array>")
     if i < 0:
-        raise PushError("Resources.plist has an unexpected layout. Nothing written.")
+        raise HardStop("Resources.plist has an unexpected layout. Nothing written.")
     add = b"".join(b"\t<string>" + n[len("Resources/"):].encode("ascii") + b"</string>\n" for n, _ in pl.res_new)
     new = text[:i] + add + text[i:]
     if plistlib.loads(new) != old + [n[len("Resources/"):] for n, _ in pl.res_new]:
-        raise PushError("Resources.plist edit did not read back. Nothing written.")
+        raise HardStop("Resources.plist edit did not read back. Nothing written.")
     pl.res_plist = new
     for n, _ in pl.res_new:
         pl.mx_lines.append(f"{n}: new plugin state file + its Resources.plist line")
@@ -1236,7 +1252,7 @@ def _sp_plan(p, pl, sp):
         except ValueError as ex:
             raise PushError(f"save points: {ex}. Nothing written.")
     if sp.get("remove") != len(ids):
-        raise PushError(f"save points: the file now has {len(ids)} save point(s) to remove, the confirmation named "
+        raise HardStop(f"save points: the file now has {len(ids)} save point(s) to remove, the confirmation named "
                         f"{sp.get('remove')}. Reload and try again. Nothing written.")
     if not ids:
         return
@@ -1246,12 +1262,48 @@ def _sp_plan(p, pl, sp):
     pl.layout = [(n, src) for n, src in base if n not in gone]
 
 
+def _colour_doomed(O, payload, mx_in=None):
+    """Rows (clips, their playback wrappers, layers) a colour delete in "delete" mode removes in this save: an edit or an
+    action list for one of them is dropped, a delete wins (computed up front, the colour section runs much later)."""
+    raw = payload.get("deletedGroups")
+    if raw is None and isinstance(mx_in, dict):
+        raw = mx_in.get("deletedGroups")
+    out = set()
+    for e in raw if isinstance(raw, (list, tuple)) else []:
+        if isinstance(e, dict) and e.get("mode") == "delete":
+            try:
+                gid = int(e.get("id"))
+            except (TypeError, ValueError):
+                continue
+            if gid in O and O[gid][0] == "Group":
+                for tid in refs(O[gid][1].get("tracks")):
+                    if tid in O and O[tid][0] == "Track":
+                        out |= _clip_rows(tid, O)
+    return out
+
+
 def make_plan(p, payload):
     O = p.objs
     pl = Plan()
     pl.sql_changed, pl.sql_new, pl.sql_deleted = {}, {}, set()
     pl.lines = []
     pl.group_lines = []   # 2026-11-21: deletedGroups (empty colour tracks) report lines
+    pl.skipped = []       # 2026-12-14 save overhaul: [{"what", "why", "kind": "gone"}] things dropped because they are already gone
+    pl.warnings = []      # written anyway, but the user should know (overlaps, option fallbacks)
+
+    def gone(what, why):
+        pl.skipped.append({"what": what, "why": why, "kind": "gone"})
+
+    def name_of(oid):
+        """Plain-English name of an object in the file, for the result lists."""
+        if oid in O:
+            t, d = O[oid]
+            kind = {"ButtonWidget": "button", "SliderWidget": "slider / dial", "SteppedDialWidget": "stepped dial",
+                    "ButtonGridWidget": "button grid", "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer",
+                    "TextWidget": "text", "Track": "clip", "Scene": "page", "Group": "colour", "Effect": "effect"}.get(t, t)
+            nm = d.get("title") or d.get("name") or ""
+            return f'{kind} "{nm}" (#{oid})' if nm else f"{kind} #{oid}"
+        return f"#{oid}"
     seq = int(p.meta.get("sequence", 0))
     project = next((d for t, d in O.values() if t == "Project"), {})
     scenes = refs(project.get("scenes")) or [i for i, (t, _) in O.items() if t == "Scene"]
@@ -1269,6 +1321,7 @@ def make_plan(p, payload):
     # go too, and payload["orphanClips"] = true also removes clips that sit on no page at all. A clip that another page
     # still lists, or an object outside the allowed lists that still points at a deleted clip, REFUSES the whole push.
     scene_gone, clip_gone, clip_lines = [], set(), []
+    scenes_orig = list(scenes)   # page index (as the page sends it) -> page id, BEFORE deleted pages drop out
     ds = payload.get("deletedScenes") or []
     with_clips, orphan_clips = bool(payload.get("withClips")), bool(payload.get("orphanClips"))
     dc_req = payload.get("deletedClips") or []   # 2026-12-09: single clips deleted in the editor
@@ -1287,6 +1340,9 @@ def make_plan(p, payload):
                 raise PushError(f"deletedScenes: {k!r} is not a page id")
             if sid in scene_gone:
                 raise PushError(f"deletedScenes: page #{sid} is listed twice")
+            if sid not in O:
+                gone(f"delete page #{sid}", "the page is not in the file any more (deleted by an earlier save)")
+                continue
             if O.get(sid, ("",))[0] != "Scene":
                 raise PushError(f"deletedScenes: #{sid} is not a page in this file. Nothing written.")
             sd = O[sid][1]
@@ -1302,7 +1358,7 @@ def make_plan(p, payload):
             scene_gone.append(sid)
         proj_all = refs(project.get("scenes"))
         if proj_all and not [x for x in proj_all if x not in scene_gone]:
-            raise PushError("deletedScenes: a project needs at least one page. Nothing written.")
+            raise HardStop("deletedScenes: a project needs at least one page. Nothing written.")
         scenes = [x for x in scenes if x not in scene_gone]   # their widgets are removed below, not edited
         # --- clips of the deleted pages (+ clips on no page) -------------------------------------------------
         gone_tracks = set()
@@ -1312,10 +1368,10 @@ def make_plan(p, payload):
             except (TypeError, ValueError):
                 raise PushError(f"deletedClips: {k!r} is not a clip id. Nothing written.")
             if t not in O:
-                clip_lines.append(f"#{t} clip is already deleted in this file; skipped")
+                gone(f"delete clip #{t}", "the clip is not in the file any more (deleted by an earlier save)")
                 continue
             if O[t][0] != "Track":
-                raise PushError(f"deletedClips: #{t} is not a clip. Nothing written.")
+                raise HardStop(f"deletedClips: #{t} is not a clip. Nothing written.")
             gone_tracks.add(t)
         dc_set = set(gone_tracks)
         for sid in scene_gone:
@@ -1327,13 +1383,13 @@ def make_plan(p, payload):
                 listed_elsewhere |= set(refs(O[sid][1].get("tracks")))
         shared = (gone_tracks & listed_elsewhere) - dc_set
         if shared:
-            raise PushError("deletedScenes: clip(s) " + ", ".join("#%d" % x for x in sorted(shared)[:8]) +
+            raise HardStop("deletedScenes: clip(s) " + ", ".join("#%d" % x for x in sorted(shared)[:8]) +
                             " are also listed by a page that stays. Nothing written.")
         if orphan_clips:
             gone_tracks |= {i for i, (t, _) in O.items() if t == "Track"} - listed_elsewhere - gone_tracks
         for t in sorted(gone_tracks):
             if O.get(t, ("",))[0] != "Track":
-                raise PushError(f"deletedScenes: #{t} is not a clip. Nothing written.")
+                raise HardStop(f"deletedScenes: #{t} is not a clip. Nothing written.")
             clip_gone |= _clip_rows(t, O)
         n_clip_rows = len(clip_gone)
         ok_lists = {("Group", "tracks"), ("Group", "previouslyPlayingTracks"), ("Scene", "previouslyPlayingTracks"),
@@ -1345,17 +1401,20 @@ def make_plan(p, payload):
             for key, val in od.items():
                 hit = [x for x in _refs_of(val) if x in clip_gone]
                 if hit and (ot, key) not in ok_lists:
-                    raise PushError(f"deletedScenes: #{oid} {ot} .{key} still points at deleted clip #{hit[0]}. Nothing written.")
+                    raise HardStop(f"deletedScenes: #{oid} {ot} .{key} still points at deleted clip #{hit[0]}. Nothing written.")
         clip_lines.append(f"{len(gone_tracks)} clip(s) deleted ({len(clip_gone)} rows incl. playback wrappers / layers)")
         scenes = [x for x in scenes if x not in scene_gone]   # their widgets are removed below, not edited
 
     # --- deletes (+ attached text labels)
     deleted = set()
     for k in payload.get("deleted") or []:
-        oid = int(k)
+        try:
+            oid = int(k)
+        except (TypeError, ValueError):
+            raise PushError(f"delete: {k!r} is not an object id")
         if oid not in O:
             # already gone (e.g. deleted by an earlier save of the same editor session): nothing to do
-            pl.lines.append(f"#{oid} is already deleted in this file; skipped")
+            gone(f"delete widget #{oid}", "it is not in the file any more (deleted by an earlier save)")
             continue
         if O[oid][0] not in WIDGET_TYPES:
             raise PushError(f"#{k} is not a widget in this file (clips can't be deleted in this step)")
@@ -1368,9 +1427,21 @@ def make_plan(p, payload):
 
     # --- layout edits of existing objects
     edits = {}
+    doomed_colour_rows = _colour_doomed(O, payload, mx_in=payload.get("mixer"))
     for k, e in (payload.get("edits") or {}).items():
-        if int(k) in deleted:
+        try:
+            ek = int(k)
+        except (TypeError, ValueError):
+            raise PushError(f"edit: {k!r} is not an object id")
+        if ek in deleted or ek in clip_gone or ek in scene_gone or ek in doomed_colour_rows:
+            gone(f"change of {name_of(ek)}", "it is deleted in this same save (a delete wins)")
             continue
+        if ek not in O:
+            gone(f"change of #{ek}", "it is not in the file any more (deleted by an earlier save)")
+            continue
+        unk = sorted(str(kk) for kk in (e if isinstance(e, dict) else {}) if kk not in ("frame", "label", "color", "options", "flags", "feedback"))
+        if unk:
+            pl.warnings.append(f"Change of {name_of(ek)}: {', '.join(unk)} is not something the editor writes; it was ignored.")
         edits.update(lp_core.check_edits(p, {k: e}))
     for oid, e in edits.items():
         if "frame" in e:
@@ -1405,10 +1476,10 @@ def make_plan(p, payload):
             target = ("uid", page_uid.strip())
         elif isinstance(pg, str) and pg.strip():
             target = ("uid", pg.strip())
-        elif isinstance(pg, int) and not isinstance(pg, bool) and 0 <= pg < len(scenes):
+        elif isinstance(pg, int) and not isinstance(pg, bool) and 0 <= pg < len(scenes_orig):
             target = ("idx", pg)
         else:
-            raise PushError(f"new widget {a.get('uid')}: bad page {pg!r} (an index 0..{len(scenes) - 1}, "
+            raise PushError(f"new widget {a.get('uid')}: bad page {pg!r} (an index 0..{len(scenes_orig) - 1}, "
                             "or pageUid = the uid of a page created in this push)")
         seq += 1
         nid = seq
@@ -1426,6 +1497,9 @@ def make_plan(p, payload):
         else:
             raw = new_widget_json(dict(a, frame=fr))
             how = "new"
+            if src is not None:    # 2026-12-15: a copy whose source is gone (or of another kind) is made as a plain new widget: say so
+                pl.warnings.append(f"New {kind} \"{a.get('label') or ''}\": the widget it should copy (#{src}) is not in the file or is another kind, "
+                                   "so it was made as a plain new widget (no copied options or settings).")
         pl.sql_new[nid] = (typ, raw)
         uid2id[str(a.get("uid"))] = nid
         new_frames[nid] = list(fr)
@@ -1453,7 +1527,7 @@ def make_plan(p, payload):
         # 07.4: a new row must be semantically complete before anything is written (docs/file-format/new-objects.md §2)
         missing = _missing_required(typ, js)
         if missing:
-            raise PushError(f"create: the new {typ!r} row is missing {', '.join(missing)} "
+            raise HardStop(f"create: the new {typ!r} row is missing {', '.join(missing)} "
                             f"(see docs/file-format/new-objects.md §2). Nothing written.")
         seq += 1
         nid = seq
@@ -1516,7 +1590,9 @@ def make_plan(p, payload):
             else:
                 raise PushError(f"refs: {v!r} is neither an object id in this file nor the uid of a new object")
         if oid not in O and oid not in pl.sql_new:
-            raise PushError(f"refs: #{oid} does not exist in this file")
+            raise Gone(f"refs: #{oid} is not in this file any more (deleted by an earlier save?)")
+        if oid in deleted or oid in clip_gone or oid in scene_gone or oid in doomed_colour_rows:
+            raise Gone(f"refs: #{oid} is deleted in this same save (a delete wins)")
         return oid
 
     for r in (payload.get("refs") or []):
@@ -1551,7 +1627,9 @@ def make_plan(p, payload):
     # --- 07.3: resolve each new widget's page (an index, or the uid of a Scene created above) -------------
     for typ, nid, target in widget_targets:
         if target[0] == "idx":
-            sid = scenes[target[1]]
+            sid = scenes_orig[target[1]]
+            if sid in scene_gone:
+                raise Gone(f"new widget #{nid}: its page \"{O[sid][1].get('title') or ''}\" is deleted in this same save")
         else:
             u = target[1]
             if u not in pl.obj_ids:
@@ -1569,12 +1647,12 @@ def make_plan(p, payload):
         raw = pl.sql_new[sid][1] if new_scene else pl.sql_changed.get(sid, p.raw[sid])
         i = raw.find(b'"widgets":[')
         if i < 0 or raw.count(b'"widgets":[') != 1:
-            raise PushError(f"page #{sid}: widget list not found")
+            raise HardStop(f"page #{sid}: widget list not found")
         j = raw.index(b"]", i)
         body = raw[i + len(b'"widgets":['):j].decode("utf-8")
         items = [x for x in re.findall(r'\{"_type":"\w+","_value":\d+\}', body)]
         if ",".join(items) != body:
-            raise PushError(f"page #{sid}: widget list has an unexpected layout")
+            raise HardStop(f"page #{sid}: widget list has an unexpected layout")
         items = [x for x in items if int(re.search(r"(\d+)\}$", x).group(1)) not in deleted]
         items += [_wref(t, n) for t, n in scene_add.get(sid, [])]
         edited = raw[:i] + b'"widgets":[' + ",".join(items).encode() + raw[j:]
@@ -1624,31 +1702,6 @@ def make_plan(p, payload):
             pl.lines.append(f"#{sid} Scene \"{O[sid][1].get('title') or ''}\" (page) deleted with its {len(refs(O[sid][1].get('widgets')))} widget(s)"
                             + ("" if sid in refs(project.get("scenes")) else " - it was hidden (not in the project's page list)"))
 
-    # --- overlap safety net (D2): moved / resized / new widgets and clips must not overlap anything
-    final = {}
-    all_scenes = list(scenes) + [s for s in pl.sql_new if pl.sql_new[s][0] == "Scene"]   # 07.3: new pages too
-    for sid in all_scenes:
-        sd = O[sid][1] if sid in O else json.loads(pl.sql_new[sid][1])
-        for w in refs(sd.get("widgets")) + refs(sd.get("tracks")):
-            if w in deleted or w in clip_gone or w not in O or O[w][0] == "TextWidget":
-                continue
-            fr = edits.get(w, {}).get("frame") or lp_core.ref_rect(O[w][1])
-            final[w] = (sid, fr)
-        for t, n in scene_add.get(sid, []):
-            if t != "TextWidget":
-                final[n] = (sid, new_frames[n])
-    moved = {o for o, e in edits.items() if "frame" in e} | set(new_frames)
-    for m in moved:
-        if m not in final:
-            continue
-        sid, f = final[m]
-        for o, (s2, g) in final.items():
-            if o != m and s2 == sid and _overlap(f, g) and not (o in moved and o < m) \
-                    and not (m in O and o in O and _overlap(lp_core.ref_rect(O[m][1]), lp_core.ref_rect(O[o][1]))):  # overlap already in the file: shown, not blocking (D2)
-                name = lambda x: (O[x][1].get("title") if x in O else "") or f"#{x}"
-                raise PushError(f"Overlap: #{m} ({name(m)}) would overlap #{o} ({name(o)}) on the same page. "
-                                "Loopy doesn't move neighbours aside and overlapped widgets can't be played. Nothing written.")
-
     # --- actions (Internal profile) + clean-up of deleted ids in every profile
     pl.profiles = {}
     names = [lp_core.PROFILE] + sorted(n for n in p.names if n.startswith("Control Profiles/") and n.endswith(".controllerprofile"))
@@ -1667,7 +1720,8 @@ def make_plan(p, payload):
     pl.ghost_lines = []
     ghosts = payload.get("ghosts") or "remove"     # D5: actions aimed at a deleted widget: "remove" or "keep" (Loopy-style ghost)
     if ghosts not in ("remove", "keep"):
-        raise PushError(f"bad ghosts option {ghosts!r}")
+        pl.warnings.append(f"Unknown ghosts option {ghosts!r}: actions aimed at deleted widgets were removed (the default).")
+        ghosts = "remove"
     pl.ghosts = ghosts
     leftover = {b.get("Trigger", "").partition(":")[0] for b in orig}
 
@@ -1684,14 +1738,17 @@ def make_plan(p, payload):
             raise PushError(f"actions for an unknown widget {key!r}")
         if str(oid) in leftover:
             return oid            # already has bindings in the file (incl. leftovers of deleted ids, colours…): edit/remove allowed
-        if oid not in O or (O[oid][0] not in WIDGET_TYPES and O[oid][0] != "Track"):
+        if oid not in O:
+            raise Gone(f"actions for #{key}: it is not in the file any more (deleted by an earlier save)")
+        if O[oid][0] not in WIDGET_TYPES and O[oid][0] != "Track":
             raise PushError(f"actions for #{key}, which is not a widget or clip in this file")
         return oid
 
     changes = {}  # widget id -> entries
     for key, entries in (payload.get("actions") or {}).items():
         oid = wid_of(key)
-        if oid in deleted:
+        if oid in deleted or oid in clip_gone or oid in doomed_colour_rows or oid in scene_gone:
+            gone(f"actions of {name_of(oid)}", "it is deleted in this same save (a delete wins)")
             continue
         changes[oid] = entries or []
     uid_map = dict(pl.uid2id, **pl.obj_ids)   # G1: a uid inside an action Subject must become the real id
@@ -1722,12 +1779,14 @@ def make_plan(p, payload):
             raise PushError(f"page link: page {scene} is listed twice")
         if to is None:
             if scene not in have_link:
-                raise PushError(f"page link: page {scene} has no link to remove")
+                raise Gone(f"page link: page {scene} has no link any more (already removed)")
         else:
+            if int(scene) not in O or int(scene) in scene_gone:
+                raise Gone(f"page link: page #{scene} is not in this file any more (or is deleted in this same save)")
             if O.get(int(scene), ("",))[0] != "Scene":
                 raise PushError(f"page link: #{scene} is not a page in this file")
             if not isinstance(to, str) or to not in prof_names:
-                raise PushError(f"page link: there is no controller profile {to!r} in this file")
+                raise Gone(f"page link: controller profile {to!r} is not in this file any more (deleted or renamed in this save, or by an earlier one)")
         links[scene] = to
     for e in (payload.get("hw") or []):
         if isinstance(e, dict) and (e.get("pop") or e.get("link")):
@@ -1739,7 +1798,7 @@ def make_plan(p, payload):
             raise PushError("hw: an edit needs the profile name and the device file name")
         n = f"Control Profiles/{prof}.lpcontrolprofile/{dev}.controllerprofile"
         if n not in raws:
-            raise PushError(f"hw: there is no controller profile {prof!r} / {dev!r} in this file")
+            raise Gone(f"hw: controller profile {prof!r} / {dev!r} is not in this file any more (deleted or renamed in this save, or by an earlier one)")
         if e.get("set"):                                   # 21_controller_remap R3: the Controllers view
             trig, specs = e.get("trig"), e.get("actions")
             if not isinstance(trig, str) or not trig or not isinstance(specs, list):
@@ -1772,7 +1831,7 @@ def make_plan(p, payload):
         subj = _map_subj(subj, uid_map)
         for tok in [x.strip() for x in subj.split(",")]:
             if tok.startswith("#") and not re.match(r"^#\d+(?::|$)", tok):
-                raise PushError(f"hw: the new target {tok!r} is not a real target (#<id>[:param]). Nothing written.")
+                raise HardStop(f"hw: the new target {tok!r} is not a real target (#<id>[:param]). Nothing written.")
         hw_by_file.setdefault(n, []).append((i, j, subj, None))
 
     for n in names:
@@ -1821,7 +1880,7 @@ def make_plan(p, payload):
             touched = {i for i, _, _, _ in hw_by_file.get(n, [])} | {i for dn, i, _ in hw_del if dn == n}
             dev_file = n.split("/")[-1]
             known = {b.get("Trigger") for m in names if m.split("/")[-1] == dev_file for b in parsed[m].get("Bindings", [])}
-            done, lines = hw_set.apply(n, hw_sets[n], old, newb, keep, drop, appended, known, O, deleted, touched)
+            done, lines = hw_set.apply(n, hw_sets[n], old, newb, keep, drop, appended, known, O, deleted | set(clip_gone) | doomed_colour_rows, touched)
             pl.hw_sets.extend((n, trig, actions) for trig, actions in done)
             act_lines.extend(lines)
         if n == lp_core.PROFILE:
@@ -1840,13 +1899,13 @@ def make_plan(p, payload):
                                 a[k] = _map_vals(a[k], uid_map)
                                 left = _uid_tokens(a[k])
                                 if left:
-                                    raise PushError(f"#{oid}: an action parameter still names the new object "
+                                    raise HardStop(f"#{oid}: an action parameter still names the new object "
                                                     f"{left[0]!r}, which is not in this push. Nothing written.")
                         acts.append(build_action(a, e.get("b"), orig, tm))
                     for a in acts:      # G1 guard: a target must be a real id (#123, #123:param)
                         for tok in [x.strip() for x in str(a.get("Subject") or "").split(",")]:
                             if tok.startswith("#") and not re.match(r"^#\d+(?::|$)", tok):
-                                raise PushError(f"#{oid}: the action target {tok!r} is not a real target - a new "
+                                raise HardStop(f"#{oid}: the action target {tok!r} is not a real target - a new "
                                                 "object's uid has to be mapped to its id first. Nothing written.")
                     b_idx = e.get("b")
                     slot = b_idx if isinstance(b_idx, int) and b_idx in own and b_idx not in used else None
@@ -2002,6 +2061,12 @@ def make_plan(p, payload):
             want = [int(x) for x in ro]
         except (TypeError, ValueError):
             raise PushError("mixer: a strip order must contain object ids")
+        _pj = next((x for t, x in O.values() if t == "Project"), None)
+        _cur = {r["_value"] for r in ((_pj or {}).get("mixerChannelsOrder") or []) if isinstance(r, dict)}
+        _gone = [x for x in want if x not in _cur]
+        if _gone and _pj is not None:   # strips that are gone / deleted since the page loaded drop out of the order
+            want = [x for x in want if x in _cur]
+            gone("strip order", "strip(s) " + ", ".join("#%d" % x for x in _gone) + " are not in the file any more: left out of the order")
         if len(set(want)) != len(want):
             raise PushError("mixer: a strip order lists an id twice. Nothing written.")
         d = next((x for t, x in O.values() if t == "Project"), None)
@@ -2018,7 +2083,8 @@ def make_plan(p, payload):
         except (TypeError, ValueError):
             raise PushError(f"mixer: bad deleted object id {k!r}")
         if oid not in O:
-            raise PushError(f"mixer: #{k} is not an object in this file")
+            gone(f"delete mixer effect #{oid}", "it is not in the file any more (deleted by an earlier save)")
+            continue
         if O[oid][0] != "Effect":
             raise PushError(f"mixer: #{k} is a {O[oid][0]}; only effects can be deleted so far. Nothing written.")
         if oid in deleted:
@@ -2048,7 +2114,7 @@ def make_plan(p, payload):
         if key not in ("preFaderEffects", "postFaderEffects"):
             raise PushError(f"mixer: ref key {key!r} is not an effect slot list")
         if strip not in O:
-            raise PushError(f"mixer: ref to strip #{strip}, which is not an object in this file")
+            raise Gone(f"mixer: strip #{strip} is not in this file any more (deleted by an earlier save)")
         if not isinstance(O[strip][1].get(key), list):
             raise PushError(f"mixer: #{strip} ({O[strip][0]}) has no {key} list")
         if str(r[2]) not in pl.mx_added:
@@ -2067,9 +2133,11 @@ def make_plan(p, payload):
         except (TypeError, ValueError):
             raise PushError(f"mixer: bad patched object id {k!r}")
         if oid not in O:
-            raise PushError(f"mixer: #{k} is not an object in this file")
+            gone(f"mixer change of #{oid}", "it is not in the file any more (deleted by an earlier save)")
+            continue
         if oid in pl.mx_deleted:
-            raise PushError(f"mixer: #{k} is both patched and deleted. Nothing written.")
+            gone(f"mixer change of {name_of(oid)}", "it is deleted in this same save (a delete wins)")
+            continue
         typ, d = O[oid]
         if not isinstance(patch, dict) or not patch:
             raise PushError(f"mixer: #{k} has an empty patch")
@@ -2119,6 +2187,10 @@ def make_plan(p, payload):
                 if not isinstance(value, (list, tuple)):
                     raise PushError(f"mixer: #{k} {mk}: an effect slot list must be a list of ids")
                 value = [pl.mx_added[str(x)] if str(x) in pl.mx_added else x for x in value]
+                dropped = [x for x in value if isinstance(x, int) and (x in pl.mx_deleted or (x not in O and x not in pl.sql_new))]
+                if dropped:   # a deleted / vanished effect simply is not in the slot list any more (delete wins)
+                    value = [x for x in value if x not in dropped]
+                    gone(f"slot list of {name_of(oid)}", "effect(s) " + ", ".join("#%d" % x for x in dropped) + " are gone or deleted in this same save: left out of the list")
                 if len(set(_id_list(value))) != len(value):
                     raise PushError(f"mixer: #{k} {mk} lists one effect twice. Nothing written.")
             todo[mk] = value
@@ -2257,7 +2329,8 @@ def make_plan(p, payload):
                 raise PushError(f"deletedGroups: bad Group id {entry!r}")
             mode, to = "empty", None
         if gid not in O:
-            raise PushError(f"deletedGroups: #{gid} is not an object in this file. Nothing written.")
+            gone(f"delete colour #{gid}", "it is not in the file any more (deleted by an earlier save)")
+            continue
         if O[gid][0] != "Group":
             raise PushError(f"deletedGroups: #{gid} is a {O[gid][0]}, not a Group. Nothing written.")
         if gid in deleted:
@@ -2309,7 +2382,7 @@ def make_plan(p, payload):
                             if re.search(r"(?:Group )?#%d(?![0-9])" % gid, subj):
                                 deps.append(f"{n.split('/')[-1]} binding {bi} ({trig}) action {ai} "
                                             f"{act.get('Identifier', '')} Subject {subj!r}")
-                if deps:
+                if deps:   # S61: skipped, not a stop (2026-12-14): the colour stays and is listed; nothing else depends on the skipped delete
                     raise PushError(f"Cannot delete colour Group #{gid} {g.get('name') or ''!r}: still "
                                     "referenced by " + ", ".join(deps[:12])
                                     + (f" (+{len(deps) - 12} more)" if len(deps) > 12 else "")
@@ -2394,7 +2467,7 @@ def make_plan(p, payload):
         kept = {profile_ops.split_name(n)[0] for n in names if n not in unused and profile_ops.split_name(n)}
         for n in sorted(unused):
             prof = profile_ops.split_name(n)[0]
-            if prof not in kept:
+            if prof not in kept:   # S63: skipped, not a stop (2026-12-14): the empty profile is left out (with its page links)
                 raise PushError(f"profile {prof!r} is empty: assign at least one control to it before saving. "
                                 "Nothing written.")
         pl.layout = [(name, source) for name, source in pl.layout if name not in unused]
@@ -2404,6 +2477,48 @@ def make_plan(p, payload):
             json.loads(row)
             pl.sql_changed[proj_id] = row
 
+    # --- overlaps (2026-12-14 save overhaul): moved / resized / new widgets and clips that overlap another one are WRITTEN and
+    # listed as warnings (Loopy opens an overlapped layout fine; the user tidies it on the iPad). They never stop a save.
+    # What is deleted in this save (widgets, clips, rows of a deleted colour, pages) never counts: a new widget may sit
+    # exactly where a deleted one was. (Before this, a clip deleted in the same save still blocked a move.)
+    final = {}
+    gone_all = set(deleted) | set(clip_gone) | set(pl.sql_deleted) | set(pl.mx_deleted)
+    all_scenes = [x for x in scenes if x not in scene_gone and x in O] + [x for x in pl.sql_new if pl.sql_new[x][0] == "Scene"]
+    page_title = {}
+    for sid in all_scenes:
+        sd = O[sid][1] if sid in O else json.loads(pl.sql_new[sid][1])
+        page_title[sid] = sd.get("title") or f"page #{sid}"
+        for w in refs(sd.get("widgets")) + refs(sd.get("tracks")):
+            if w in gone_all or w not in O or O[w][0] == "TextWidget":
+                continue
+            fr = edits.get(w, {}).get("frame") or lp_core.ref_rect(O[w][1])
+            final[w] = (sid, fr)
+        for t, n in scene_add.get(sid, []):
+            if t != "TextWidget":
+                final[n] = (sid, new_frames[n])
+    moved = {o for o, e in edits.items() if "frame" in e} | set(new_frames)
+
+    def ov_name(x):
+        if x in O:
+            return O[x][1].get("title") or f"#{x}"
+        return (json.loads(pl.sql_new[x][1]).get("title") if x in pl.sql_new else "") or "new widget"
+    pairs = set()
+    for m in sorted(moved):
+        if m not in final:
+            continue
+        sid, f = final[m]
+        for o, (s2, g) in final.items():
+            if o == m or s2 != sid or not _overlap(f, g) or (o in moved and o < m):
+                continue
+            if m in O and o in O and _overlap(lp_core.ref_rect(O[m][1]), lp_core.ref_rect(O[o][1])):
+                continue          # they already overlapped in the file: not caused by this save
+            if (min(m, o), max(m, o)) in pairs:
+                continue
+            pairs.add((min(m, o), max(m, o)))
+            pl.warnings.append(f"Overlap on {page_title[sid]!r}: \"{ov_name(m)}\" and \"{ov_name(o)}\" overlap. Written anyway "
+                               "(Loopy opens it fine); move one of them apart when you can.")
+    pl.overlaps = len(pairs)
+
     pl.seq_new = seq   # adds raise meta.sequence; deletes and patches do not touch it
     if pl.res_new:   # 15_plugin_browser: new Resources/ entries go right after the last existing one
         base = pl.layout if pl.layout is not None else [(n, n) for n in p.names]
@@ -2411,7 +2526,9 @@ def make_plan(p, payload):
         pl.layout = base[:last + 1] + [(n, None) for n, _ in pl.res_new] + base[last + 1:]
     _sp_plan(p, pl, payload.get("savepoints"))
     if not (pl.sql_changed or pl.sql_new or pl.sql_deleted or pl.mx_deleted or pl.mx_added or pl.mx_patched or pl.profiles or pl.pops.any or pl.res_new or pl.sp_list):
-        raise PushError("Nothing to write: the changes equal what is already in the file.")
+        ex = NothingToWrite("Nothing to write: the changes equal what is already in the file.")
+        ex.pl = pl   # the notes collected so far (things that were already gone) still belong in the result
+        raise ex
     return pl
 
 
@@ -2419,9 +2536,11 @@ def make_plan(p, payload):
 def preview(path, payload):
     """What a push would do: change lines + the actions aimed at widgets being deleted (D5). Never writes."""
     p = lp_core.read_project(path)
-    pl = make_plan(p, dict(payload, ghosts="keep"))
+    pl, skipped = save_resilient.plan(p, dict(payload, ghosts="keep"))
+    if pl is None:
+        return {"ok": True, "lines": [], "ghost_lines": [], "skipped": skipped, "warnings": [], "nothing": True}
     return {"ok": True, "lines": [x for x in pl.lines if x] + pl.act_lines + pl.mx_lines + pl.group_lines,
-            "ghost_lines": pl.ghost_lines}
+            "ghost_lines": pl.ghost_lines, "skipped": skipped, "warnings": list(pl.warnings)}
 
 
 # ------------------------------------------------------------------ push
@@ -2431,15 +2550,66 @@ def _link_action(prof):
             "Time Quantum Flags": 2, "Timing": "Sequential"}
 
 
-def push(path, token, payload, log=print, new_file=False):
-    """new_file: the file was just made by Save as (a copy of the open project), so a template in RELEASE\
-    gets no archive copy of it (the source keeps that state)."""
+def _write_temp(src, tmp_out, work, pl, steps):
+    """Build the finished project (every changed row, profile, resource file) into tmp_out from the plan. Nothing but tmp_out and
+    the scratch folder `work` is touched; `steps` gets the plain-English lines of what was written."""
+    repl = {}
+    if pl.sql_changed or pl.sql_new or pl.sql_deleted or pl.mx_deleted or pl.mx_added or pl.mx_patched:
+        with zipfile.ZipFile(src) as z:
+            (work / "Project.sqlite").write_bytes(z.read("Project.sqlite"))
+        con = sqlite3.connect(work / "Project.sqlite")
+        for oid, raw in pl.sql_changed.items():
+            con.execute("update objects set contents=? where id=?", (raw, oid))
+        for oid, (typ, raw) in pl.sql_new.items():
+            con.execute("insert into objects (id, type, contents) values (?,?,?)", (oid, typ, raw))
+        for oid in sorted(pl.sql_deleted) + sorted(pl.mx_deleted):
+            con.execute("delete from objects where id=?", (oid,))
+        if pl.seq_new != pl.seq_old:
+            con.execute("update meta set value=? where name='sequence'", (pl.seq_new,))
+        con.commit()
+        con.close()
+        repl["Project.sqlite"] = (work / "Project.sqlite").read_bytes()
+        steps.append(f"Write Project.sqlite: {len(pl.sql_changed)} object(s) changed, {len(pl.sql_new)} created, "
+                     f"{len(pl.sql_deleted) + len(pl.mx_deleted)} deleted"
+                     + (f"; meta.sequence {pl.seq_old} → {pl.seq_new}" if pl.seq_new != pl.seq_old else ""))
+        if pl.mx_deleted or pl.mx_added or pl.mx_patched or pl.mx_order is not None or pl.mx_strips:
+            steps.append("Write mixer: " + "; ".join(pl.mx_lines)
+                         + (f"; meta.sequence {pl.seq_old} → {pl.seq_new}" if pl.seq_new != pl.seq_old else ""))
+    for n, (data, _, _) in pl.profiles.items():
+        repl[n] = data
+    if pl.res_new:   # 15_plugin_browser: each new plugin instance with external state gets its own file
+        for n, data in pl.res_new:
+            repl[n] = data
+        repl["Resources.plist"] = pl.res_plist
+        steps.append(f"Write plugin state: {len(pl.res_new)} new Resources/*.moduleState file(s) + Resources.plist")
+    if pl.profiles:
+        steps.append(f"Write bindings: {len(pl.profiles)} profile file(s) rewritten ({len(pl.act_lines)} binding change(s))")
+        if pl.hw_sets:
+            steps.append(f"Write controller remap: {len(pl.hw_sets)} control binding(s) set "
+                         "(every other binding kept byte for byte)")
+        if pl.hw_edits:
+            steps.append(f"Write hardware bindings: {len(pl.hw_edits)} APC / nano controller binding(s) rewritten "
+                         "(every other binding kept byte for byte)")
+    if pl.pops.any:
+        steps.append("Controller profiles: " + "; ".join(pl.pops.lines))
+    if pl.sp_list is not None:
+        repl[save_points.LIST] = pl.sp_list
+        steps.append("; ".join(pl.sp_lines))
+    lpproj_zip.repack(src, tmp_out, repl, layout=pl.layout)
+
+
+
+
+def push(path, token, payload, log=print, new_file=False, dest=None):
+    """Write the staged changes. The project at `path` can be a normal .lpproj zip, a Files-app zip or a package folder
+    (2026-12-14: all three are saved in place; see save_flow.commit_over).
+    new_file: the file was just made by Save as (a copy of the open project): no archive copy of it (the source keeps that state).
+    dest: Save new version - the result is written to this NEW path (a normal .lpproj zip, never overwriting anything) and
+    `path` is not touched here; the caller moves the old file into archive\\ afterwards.
+    Otherwise the unedited file is copied to archive\\ (any folder) before it is replaced; see save_flow."""
     path = Path(path)
     steps = []
     p = lp_core.read_project(path)
-    if p.kind != "zip":
-        raise PushError(f"{path.name} was saved by Loopy on the iPad ({'package folder' if p.kind == 'folder' else 'Files-app zip'}); "
-                        "the editor never writes it. Use Save as new project… to write a normal .lpproj. Nothing written.")
     if p.build != lp_core.SUPPORTED_BUILD:
         raise PushError(f"Build check failed: the file says Loopy Pro build {p.build}; only build {lp_core.SUPPORTED_BUILD} (2.0.5) is supported. Nothing written.")
     steps.append(f"Build check: Loopy Pro build {p.build} - supported")
@@ -2448,68 +2618,82 @@ def push(path, token, payload, log=print, new_file=False):
         raise PushError("Stale check failed: the .lpproj changed since this editor loaded it (saved date, size or content differ). "
                         "Reload the editor first so no iPad/other edits get lost. Nothing written.")
     steps.append(f"Stale check: file unchanged since the editor loaded it (saved {p.date_s})")
+    src = p.zip            # the normal zip every reader and the writer work from (the file itself for a normal .lpproj)
+    if dest is not None:
+        dest = Path(dest)
+        if dest.exists():
+            raise PushError(f"{dest.name} already exists; nothing is ever overwritten. Nothing written.")
 
-    pl = make_plan(p, payload)
+    # 2026-12-14: one bad item is skipped and listed, everything else is written. A HardStop (file could be damaged) or a
+    # failure outside any one item still stops the whole save with "Nothing written".
+    pl, skipped = save_resilient.plan(p, payload)
+    if pl is None:
+        steps.append("Nothing to write: the changes equal what is already in the file (the project file was not touched)")
+        rep = {"ok": True, "nothing": True, "steps": steps, "backup": "", "archive": "", "kind": p.kind, "new_ids": {}, "new_mixer_ids": {},
+               "new_object_ids": {}, "lines": [], "skipped": skipped, "warnings": []}
+        if dest is not None:       # Save new version without pending edits: the new file is a normal-zip copy of the project
+            tmp_copy = dest.with_name(f".te_copy_{datetime.now():%Y%m%d%H%M%S%f}.lpproj")
+            try:
+                shutil.copy2(src, tmp_copy)
+                q = lp_core.read_project(tmp_copy)
+                if q.kind != "zip" or set(q.objs) != set(p.objs) or q.build != p.build:
+                    raise PushError("The new file does not read back like the source. Nothing written.")
+                try:
+                    save_flow.rename_noreplace(tmp_copy, dest)
+                except OSError as ex:
+                    raise PushError(f"{dest.name} could not be created ({ex}). Nothing written.")
+            finally:
+                save_flow.remove_path(tmp_copy)
+            rep["steps"].append(f"New file {dest.name}: a copy of the project (there were no pending edits)")
+            rep["dest"] = str(dest)
+        return rep
     if getattr(pl, "deleted_groups", None):
         steps.append("Delete colours: " + "; ".join(pl.group_lines))
 
+    if skipped:
+        steps.append(f"Skipped {sum(1 for x in skipped if x['kind'] != 'gone')} item(s) that could not be written and ignored "
+                     f"{sum(1 for x in skipped if x['kind'] == 'gone')} that are already gone (listed in the result); everything else is written")
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    if new_file:
-        backup, notes = None, []
-        steps.append("Archive: none needed (new file made by Save as; the source is unchanged)")
-    else:
-        backup, notes = make_backup(path, p, payload.get("version"), stamp)
-        steps.append((f"Archive: {backup}" if backup else "Archive: none (not a versioned template in RELEASE\)")
-                     + (f" ({'; '.join(notes)})" if notes else ""))
+    target = dest if dest is not None else path
 
     work = Path(tempfile.mkdtemp(prefix="te_push_"))
-    tmp_out = path.parent / f".te_push_{stamp}.lpproj"
+    tmp_out = target.parent / f".te_push_{stamp}.lpproj"
+    archived, arch_notes, new_kind = None, [], "zip"
     try:
-        repl = {}
-        if pl.sql_changed or pl.sql_new or pl.sql_deleted or pl.mx_deleted or pl.mx_added or pl.mx_patched:
-            with zipfile.ZipFile(path) as z:
-                (work / "Project.sqlite").write_bytes(z.read("Project.sqlite"))
-            con = sqlite3.connect(work / "Project.sqlite")
-            for oid, raw in pl.sql_changed.items():
-                con.execute("update objects set contents=? where id=?", (raw, oid))
-            for oid, (typ, raw) in pl.sql_new.items():
-                con.execute("insert into objects (id, type, contents) values (?,?,?)", (oid, typ, raw))
-            for oid in sorted(pl.sql_deleted) + sorted(pl.mx_deleted):
-                con.execute("delete from objects where id=?", (oid,))
-            if pl.seq_new != pl.seq_old:
-                con.execute("update meta set value=? where name='sequence'", (pl.seq_new,))
-            con.commit()
-            con.close()
-            repl["Project.sqlite"] = (work / "Project.sqlite").read_bytes()
-            steps.append(f"Write Project.sqlite: {len(pl.sql_changed)} object(s) changed, {len(pl.sql_new)} created, "
-                         f"{len(pl.sql_deleted) + len(pl.mx_deleted)} deleted"
-                         + (f"; meta.sequence {pl.seq_old} → {pl.seq_new}" if pl.seq_new != pl.seq_old else ""))
-            if pl.mx_deleted or pl.mx_added or pl.mx_patched or pl.mx_order is not None or pl.mx_strips:
-                steps.append("Write mixer: " + "; ".join(pl.mx_lines)
-                             + (f"; meta.sequence {pl.seq_old} → {pl.seq_new}" if pl.seq_new != pl.seq_old else ""))
-        for n, (data, _, _) in pl.profiles.items():
-            repl[n] = data
-        if pl.res_new:   # 15_plugin_browser: each new plugin instance with external state gets its own file
-            for n, data in pl.res_new:
-                repl[n] = data
-            repl["Resources.plist"] = pl.res_plist
-            steps.append(f"Write plugin state: {len(pl.res_new)} new Resources/*.moduleState file(s) + Resources.plist")
-        if pl.profiles:
-            steps.append(f"Write bindings: {len(pl.profiles)} profile file(s) rewritten ({len(pl.act_lines)} binding change(s))")
-            if pl.hw_sets:
-                steps.append(f"Write controller remap: {len(pl.hw_sets)} control binding(s) set "
-                             "(every other binding kept byte for byte)")
-            if pl.hw_edits:
-                steps.append(f"Write hardware bindings: {len(pl.hw_edits)} APC / nano controller binding(s) rewritten "
-                             "(every other binding kept byte for byte)")
-        if pl.pops.any:
-            steps.append("Controller profiles: " + "; ".join(pl.pops.lines))
-        if pl.sp_list is not None:
-            repl[save_points.LIST] = pl.sp_list
-            steps.append("; ".join(pl.sp_lines))
-        lpproj_zip.repack(path, tmp_out, repl, layout=pl.layout)
+        _write_temp(src, tmp_out, work, pl, steps)
 
-        problems = validate(path, tmp_out, p, pl)
+        problems = validate(src, tmp_out, p, pl)
+        if problems:
+            # 2026-12-15: the finished file failed its check. That is no reason to lose the whole save when only ONE item causes it:
+            # plan again with the check inside every attempt, so the item that makes the file fail is skipped and listed (the rest
+            # is checked as a whole again below). If no surviving set passes, the save stops as before.
+            first = "; ".join(problems[:12])
+
+            def check(pl2):
+                w2 = Path(tempfile.mkdtemp(prefix="te_chk_"))
+                out2 = tmp_out.with_name(tmp_out.name + ".chk")
+                try:
+                    _write_temp(src, out2, w2, pl2, [])
+                    pr = validate(src, out2, p, pl2)
+                finally:
+                    shutil.rmtree(w2, ignore_errors=True)
+                    try:
+                        out2.unlink()
+                    except OSError:
+                        pass
+                if pr:
+                    raise PushError("the finished file did not pass its check: " + "; ".join(pr[:3]))
+            try:
+                pl2, skipped2 = save_resilient.plan(p, payload, check=check)
+            except PushError:
+                pl2 = None
+            if pl2 is None or not skipped2 or len(skipped2) <= len(skipped):
+                raise PushError("Validation failed, nothing replaced: " + first)
+            pl, skipped = pl2, skipped2
+            steps = [x for x in steps if not x.startswith(("Write ", "Controller profiles", "Delete colours"))]
+            steps.append(f"One item made the finished file fail its check and was left out ({first[:120]}); the rest was checked again as a whole")
+            _write_temp(src, tmp_out, work, pl, steps)
+            problems = validate(src, tmp_out, p, pl)
         if problems:
             raise PushError("Validation failed, nothing replaced: " + "; ".join(problems[:12]))
         steps.append("Validate: zip intact, only the intended entries rewritten, SQLite integrity ok, only the intended objects differ, "
@@ -2518,9 +2702,36 @@ def push(path, token, payload, log=print, new_file=False):
                      + (", no references to deleted effects left" if pl.mx_deleted else "")
                      + (", patched fields read back exactly" if pl.mx_patched else "")
                      + (", strip order read back exactly" if pl.mx_order is not None else "")
-                     + ", no new overlaps")
-        os.replace(tmp_out, path)
-        steps.append(f"Replaced {path.name}")
+                     + ", overlaps listed as warnings")
+        if dest is not None:
+            try:
+                save_flow.rename_noreplace(tmp_out, dest)
+            except FileExistsError:
+                raise PushError(f"{dest.name} appeared in the meantime; nothing is ever overwritten. Nothing written.")
+            except OSError as ex:
+                raise PushError(f"{dest.name} could not be created ({ex}). Nothing written.")
+            steps.append(f"Created {dest.name} (the source file is not changed here)")
+        else:
+            # the one archive copy: of the UNEDITED file, verified by hash, made only now that there is something valid to write
+            if new_file:
+                steps.append("Archive: none needed (new file made by Save as; the source is unchanged)")
+            else:
+                archived = save_flow.archive_copy(path, p.token, stamp)
+            try:
+                new_kind, kind_note = save_flow.commit_over(path, p.kind, tmp_out, stamp)
+            except BaseException:
+                if archived is not None:
+                    save_flow.remove_path(archived)     # nothing was replaced: the copy would only be clutter
+                raise
+            if kind_note:
+                arch_notes.append(kind_note)
+            if archived is not None:
+                _, pn = save_flow.prune_archive(path, protect=archived)
+                arch_notes += pn
+                steps.append(f"Archive: {archived}" + (f" ({'; '.join(arch_notes)})" if arch_notes else ""))
+            steps.append(f"Replaced {path.name}" + ("" if p.kind == "zip" else
+                         {"fileszip": " (a Files-app zip: written back in the same packaging, or as a normal .lpproj when it is named .lpproj)",
+                          "folder": " (package folder replaced as a whole)"}[p.kind]))
     finally:
         if tmp_out.exists():
             try:
@@ -2530,20 +2741,18 @@ def push(path, token, payload, log=print, new_file=False):
         shutil.rmtree(work, ignore_errors=True)
     if pl.ghost_lines:
         steps.append(f"Actions aimed at deleted widgets: {len(pl.ghost_lines)} " + ("removed" if pl.ghosts == "remove" else "kept as ghosts (like Loopy)"))
-    return {"ok": True, "steps": steps, "backup": str(backup) if backup else "", "new_ids": pl.uid2id,
-            "new_mixer_ids": {**pl.mx_added, **pl.mx_strips}, "new_object_ids": pl.obj_ids,
-            "lines": [x for x in pl.lines if x] + pl.act_lines + pl.mx_lines + pl.obj_lines + pl.group_lines + pl.sp_lines}
+    rep = {"ok": True, "steps": steps, "backup": str(archived) if archived else "", "archive": str(archived) if archived else "",
+           "archiveNotes": arch_notes, "kind": new_kind if dest is None else "zip", "new_ids": pl.uid2id,
+           "new_mixer_ids": {**pl.mx_added, **pl.mx_strips}, "new_object_ids": pl.obj_ids,
+           "lines": [x for x in pl.lines if x] + pl.act_lines + pl.mx_lines + pl.obj_lines + pl.group_lines + pl.sp_lines,
+           "skipped": skipped, "warnings": list(pl.warnings)}
+    if dest is not None:
+        rep["dest"] = str(dest)
+    return rep
 
 
-# ------------------------------------------------------------------ backup (23_save_points)
-ARCHIVE_KEEP = 5
-VERSION_RE = re.compile(r"^\s*v?(\d+)\.(\d+)\s*$", re.I)
-VERSION_IN_TEXT = re.compile(r"(?<![\w.])(?:v|version\s*)(\d+)\.(\d+)(?![\w.])", re.I)
-
-
-def uses_archive(path):
-    """Templates (files in a RELEASE folder) are archived as archive\\<name>_v<version>.lpproj (Samuel, 2026-12-08)."""
-    return Path(path).parent.name.upper() == "RELEASE"
+# ------------------------------------------------------------------ version text of a project (Save new version)
+VERSION_IN_TEXT = save_flow.VERSION_IN_TEXT
 
 
 def version_of(p):
@@ -2552,59 +2761,14 @@ def version_of(p):
     found = set()
     for typ, d in p.objs.values():
         if typ == "TextWidget" and isinstance(d.get("title"), str) and len(d["title"].strip()) <= 32:  # a label, not a note
-            for m in VERSION_IN_TEXT.finditer(d["title"]):
+            for m in re.finditer(r"(?<![\w.])(?:v|version\s*)(\d+)\.(\d+)(?![\w.])", d["title"], re.I):
                 found.add(f"{int(m.group(1))}.{int(m.group(2))}")
     return found.pop() if len(found) == 1 else None
 
 
-def _sha(path):
-    return lp_core.file_token(path)["sha256"]
-
-
-def make_backup(path, p, version, stamp):
-    """The only safety copy before a file is replaced (Samuel, 2026-12-08: "no backups, that folder is replaced
-    by the archive folder"; no _backups\ any more).
-    - RELEASE files: archive\<name>_v<version>.lpproj, ONE copy per version holding the newest state saved
-      under it (the number moves only when that version is finished; saves in between keep it). A save under a
-      version already archived replaces that copy. Keeps the 5 newest versions plus every x.0 (x >= 1) forever.
-      The version comes from the file's version widget, else the payload's "version".
-    - every other file: no copy (Samuel's choice). A failed check still writes nothing: the Push writes a temp
-      file, validates it and only then replaces the project.
-    Returns (archive path or None, [notes for the result line])."""
-    notes = []
-    if not uses_archive(path):
-        return None, notes
-    ver = version_of(p) or (str(version).strip().lstrip("vV") if version else None)
-    if not ver or not VERSION_RE.match(ver):
-        raise PushError("This is a template in RELEASE\: its version is needed for the archive copy, but no version "
-                        "widget (like 'v0.3') was found. Give the version in the save dialog. Nothing written.")
-    major, minor = (int(x) for x in ver.split("."))
-    folder = path.parent / "archive"
-    folder.mkdir(exist_ok=True)
-    dst = folder / f"{path.stem}_v{major}.{minor}{path.suffix}"
-    if not (dst.exists() and _sha(dst) == p.token["sha256"]):
-        replaced = dst.exists()
-        tmp = dst.with_name(dst.name + ".tmp")
-        shutil.copy2(path, tmp)
-        if _sha(tmp) != p.token["sha256"]:
-            tmp.unlink(missing_ok=True)
-            raise PushError("Archive copy does not match the file; stopped before writing.")
-        os.replace(tmp, dst)
-        if replaced:
-            notes.append(f"{dst.name} replaced: it now holds the newest v{major}.{minor} state")
-    # prune: the 5 newest versions + every x.0 (x >= 1) forever
-    pat = re.compile(re.escape(path.stem) + r"_v(\d+)\.(\d+)" + re.escape(path.suffix))
-    found = {}
-    for f in folder.iterdir():
-        m = pat.fullmatch(f.name)
-        if m:
-            found[(int(m.group(1)), int(m.group(2)))] = f
-    for mm in sorted(found, reverse=True)[ARCHIVE_KEEP:]:
-        if mm[1] == 0 and mm[0] >= 1:
-            continue
-        found[mm].unlink()
-        notes.append(f"archive pruned: {found[mm].name}")
-    return dst, notes
+def uses_archive(path):
+    """Every project is archived before a save (2026-12-14); the old 'RELEASE folder only' rule is gone. Kept for the page data."""
+    return True
 
 
 # ------------------------------------------------------------------ validate
@@ -2730,6 +2894,8 @@ def validate(src, new, p, pl):
                 problems.append(f"#{oid} frame read back wrong")
             if "label" in e and (d.get("title") or "") != e["label"]:
                 problems.append(f"#{oid} title read back wrong")
+            if "feedback" in e and (d.get("feedbackMode") == 1) != e["feedback"]:
+                problems.append(f"#{oid} feedback switch read back wrong")
         # every scene widget ref exists, every widget sits in exactly one scene, deleted ids are gone
         seen = {}
         for oid, (t, d) in objs.items():
@@ -2953,6 +3119,11 @@ def validate(src, new, p, pl):
                     ok = isinstance(got, dict) and got.get("_value") == int(value)
                 elif mk == "name":
                     ok = (got or "") == str(value).strip()
+                elif mk == "color":
+                    h = str(value)[1:7]
+                    want = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+                    gv = got.get("_value") if isinstance(got, dict) else None
+                    ok = isinstance(gv, list) and len(gv) == 4 and all(abs(a - b) < 1e-6 for a, b in zip(gv[:3], want))
                 else:
                     ok = got == value
                 if not ok:
@@ -3076,11 +3247,11 @@ def create_project(path, spec, log=print):
         con.close()
         steps.append(f"Write Project.sqlite: {len(want)} object(s), meta.sequence {seq}")
 
-        if path.exists():   # same rule as the Push (Samuel 2026-12-08): RELEASE template → archive\, else no copy
+        arch_made = None
+        if path.exists():   # same rule as the Push (2026-12-14): the unedited file is copied to archive\ first, any folder
             stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-            bak, notes = make_backup(path, lp_core.read_project(path), spec.get("version"), stamp)
-            steps.append((f"Archive of the existing file: {bak}" if bak else
-                          "Archive: none (not a versioned template in RELEASE\\)") + (f" ({'; '.join(notes)})" if notes else ""))
+            arch_made = save_flow.archive_copy(path, lp_core.file_token(path), stamp)
+            steps.append(f"Archive of the existing file: {arch_made}")
 
         entries = [("Project.sqlite", db.read_bytes()),
                    (lp_core.PROFILE, profile.encode("utf-8")),
@@ -3135,7 +3306,14 @@ def create_project(path, spec, log=print):
             raise PushError("create_project: validation failed, nothing written: " + "; ".join(problems[:10]))
         steps.append("Validate: zip intact, SQLite integrity ok, every object reads back byte for byte, "
                      "meta.sequence correct, no reference points at a missing object, the profile parses")
-        os.replace(tmp_out, path)
+        try:
+            os.replace(tmp_out, path)
+        except OSError:
+            if arch_made is not None:
+                save_flow.remove_path(arch_made)
+            raise
+        if arch_made is not None:
+            save_flow.prune_archive(path, protect=arch_made)
         steps.append(f"Wrote {path.name}")
     finally:
         if tmp_out.exists():

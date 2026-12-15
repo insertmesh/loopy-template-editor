@@ -1955,5 +1955,123 @@ rep('if (e.deleted && b && b.kind=="track" && b.id!==undefined) deletedClips.pus
 rep('if (nGid) s.push(nGid+" colour-group move(s)");', '', count=2)
 rep('NDS+(P.deletedClips||[]).length', 'NDS+(P.deletedClips||[]).length+Object.values(E.edits).filter(e=>e.gid!==undefined&&!e.deleted).length')
 
+# ---- Controllers numbers (Samuel 2026-12-14): MIDI number edits from the Controllers view are pending changes (E.ctrlNums),
+# listed in Changes, kept by Save / Load session, undo and Discard all, sent as payload "numbers" with the normal save.
+rep('c.rev=="hw" ? hwRevert(c.uid) : c.rev=="mx" ?', 'c.rev=="num" ? teNumRevert(c.uid) : c.rev=="hw" ? hwRevert(c.uid) : c.rev=="mx" ?')
+rep('\n</script>\n</body', '\n' + (_lib / 'ctrl_numbers_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# 2026-12-14 audit: renaming an EXISTING page staged edits[sid] = {label}, but cleanEdits() threw it away at once (no widget
+# with that uid), so a page rename was never written and never listed. Keep an edit whose uid is an existing page's row id.
+rep('if (!b){ delete E.edits[uid]; continue; }',
+    'if (!b){ if (!(typeof D!="undefined" && D.pages.some(p=>!p.isNew && p.sid!=null && String(p.sid)===String(uid)))) delete E.edits[uid]; continue; }')
+
+# ---- 2026-12-14 save overhaul (page side): result dialog with "not written" list, auto-backup, non-blocking overlaps,
+# rebuilt-from-file after a save (lib/save_overhaul_page.js, appended last so it wraps everything above)
+rep('<button class="tb" id="chgbtn">Changes<span class="n" id="chgn">0</span></button>',
+    '<button class="tb" id="chgbtn">Changes<span class="n" id="chgn">0</span></button>'
+    '<button class="tb" id="teovl" title="Overlapping widgets on this page">⚠ 0 overlaps</button>'
+    '<button class="tb" id="tebkbtn" style="display:none;border-color:var(--warn);color:var(--warn)" title="Unsaved edits were kept automatically in this browser">Restore auto-backup</button>'
+    '<button class="tb" id="tesavebtn" style="display:none" title="The result of the last save: what was written and what was not">Last save</button>')
+rep('\n</script>\n</body', '\n' + (_lib / 'save_overhaul_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- 2026-12-14 action list: collapse / expand per action + Collapse all / Expand all (lib/action_collapse_page.js + .css).
+# View state only (TE_COL): never a draft change, never in Changes / undo.
+rep('<div class="ah"><b>${i+1}</b><select data-f="act">${actOptions(it,B.g,a)}</select>',
+    '<div class="ah"><button class="tb tbs acol" data-ac title="Collapse this action">▾</button><b>${i+1}</b>${teTimSym(a)}${teAsumHtml(a)}<select data-f="act">${actOptions(it,B.g,a)}</select>')
+rep('return `<div class="acard ${isGhost(a.subj)?"ghost":(unseen||!tested)?"untested":""}" data-i="${i}">',
+    'return `<div class="acard ${isGhost(a.subj)?"ghost":(unseen||!tested)?"untested":""}${teIsCol(it.uid,B.g,i)?" collapsed":""}" data-i="${i}">')
+rep('h += `<div class="k">${esc(gLabel(it,B.g))} → runs these actions</div>` + B.a.map(',
+    'h += `<div class="k">${esc(gLabel(it,B.g))} → runs these actions</div>` + teColBar(it.uid,B.g,B.a.length) + B.a.map(')
+rep('  if (!B) return;\n  P.querySelector("#adda")', '  if (!B) return;\n  teColWire(P, uid, B);\n  P.querySelector("#adda")')
+rep('if (op=="del") a.splice(i,1); openPick=null; }));', 'if (op=="del") a.splice(i,1); teColOp(uid,B.g,op,i); openPick=null; }));')
+# 2026-12-14 (group buttons): "Delete all actions" below the group is gone; Remove all in the group bar (action_collapse_page.js) replaces it.
+rep('<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button><button class="tb" id="delall">Delete all actions</button></div>`;',
+    '<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button></div>`;')
+rep('  P.querySelector("#delall").onclick = ()=>clearActions([uid]);\n', '')
+rep('</style>', (_lib / 'action_collapse.css').read_text(encoding='utf-8') + '</style>')
+# 2026-12-14: the option fields in words (send names, directions, ramps ...) replace the old locked fields
+rep('${midi}${manualOptions(a,r)}', '${midi}${teOptionsHtml(a,r)}')
+rep('    on("[data-k]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.k, ty=f.dataset.ty;',
+    '    on("[data-ow]","onchange", f=>upd(b=>{ teOptWrite(b.a[i], f.dataset.ow, f.dataset.ot, f); }));\n'
+    '    on("[data-k]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.k, ty=f.dataset.ty;')
+rep('\n</script>\n</body', '\n' + (_lib / 'action_options_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+rep('\n</script>\n</body', '\n' + (_lib / 'action_collapse_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- 2026-12-14 draft flow: ONE sequence on every page (edit -> Apply to draft -> Changes -> Save project / Save new version / Save as new project).
+# Top row: one central "Apply to draft (N)" button on every view; the three save buttons; no Save session / Load session; no "Apply all drafts" button.
+rep('<button class="tb" id="applyall" style="display:none;border-color:var(--act);color:var(--act)" title="Make every action draft active in the editor">Apply all drafts</button>',
+    '<button class="tb" id="teapply" disabled title="Move the edits you made since the last apply into the Changes list">Apply to draft (0)</button>')
+rep('<button class="tb primary" id="apply" title="Save the applied changes into this project file (templates in RELEASE are archived first; other files get no copy)">Save to project file…</button>',
+    '<button class="tb primary" id="apply" title="Overwrite this project file. An archive copy of the current file is made first.">Save project</button>'
+    '<button class="tb" id="tesavever" title="Save as the next version: the new file opens, the current file moves to the archive folder">Save new version</button>')
+rep('<button class="tb" id="btnsaveas" title="Create a new project file through a Windows save dialog, then write the pending changes into it with the same Push">Save as new project…</button>',
+    '<button class="tb" id="btnsaveas" title="Save as a new project file: a Windows dialog asks for the name and place">Save as new project</button>')
+rep('const AA=document.getElementById("applyall"); AA.style.display = draftCount() ? "" : "none"; AA.textContent = "Apply all drafts ("+draftCount()+")"; N.classList.toggle("hot", n>0||draftCount()>0);', 'N.classList.toggle("hot", n>0);')
+rep('N.textContent = n + (draftCount()?" · "+draftCount()+" draft":"");', 'N.textContent = n;')
+rep('document.getElementById("applyall").onclick = applyAllDrafts;\n', '')
+rep('function teDeleteColour(id){\n  const o = mo(id); if (!o || o.t!="Group" || isNewMx(id)) return;',
+    'function teDeleteColour(id){\n  const o = mo(id); if (!o || o.t!="Group") return;\n  if (isNewMx(id)){ toast("New colour", "It is not in the file yet, so it needs no delete: remove it with ✕ in the Changes list (or Ctrl+Z). Deleting a colour works after the file was saved."); return; }')
+def cut_between(start, end, repl):
+    """Replace the text from `start` up to (not including) `end`; both must exist exactly once, in that order."""
+    global out
+    assert out.count(start) == 1, f"cut start {start[:60]!r} found {out.count(start)}x"
+    a = out.index(start); b = out.index(end, a)
+    out = out[:a] + repl + out[b:]
+rep('  closeModal();\n  openApply();\n}', '  closeModal();\n}')
+cut_between('async function ghostPreview(B, P){', '/* overlap rule: frames intersect', '\n')
+# the old save dialogs (Push wording, RELEASE-only archive, "no copy is kept", version prompts) are gone; lib/draft_flow_page.js has the new ones
+cut_between('function openApply(){ const LE = layoutEdits()', 'function layoutEdits(){', 'function openApply(){ /* the save windows are in lib/draft_flow_page.js */ }\n')
+cut_between('async function doPush(LE){', '(function(){ const c = document.getElementById("tefile");', 'async function doPush(LE){ /* replaced in lib/save_overhaul_page.js */ }\nfunction closeModal(){ document.getElementById("modal").style.display="none"; }\n')
+cut_between('const _openApplyV05 = openApply;', '/* tab button, bottom-bar dot switches', '\n')
+cut_between('openApply = function(){\n  const P = buildPushPayload(), NL', '// D5 (Samuel 2026-11-18)', '\n')
+
+_a = out.index('function renderChanges(P){'); _b = out.index('const strip = s=>String(s).replace(/<[^>]+>/g,"");', _a)
+out = out[:_a] + 'function renderChanges(P){ /* drawn by lib/draft_flow_page.js */ }\n' + out[_b:]
+rep('\n</script>\n</body', '\n' + (_lib / 'draft_flow_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- wording sweep: the page says "save" (never "Push") and does not mention the old save buttons / flows
+import re as _re
+for _a, _b in [("at the next Push", "at the next save"), ("at Push", "when you save"), ("then Push", "then save"), ("Push to project", "Save project"),
+               ("Save to project file…", "Save project"), ("the normal Push", "the normal save"), ("the existing Push path", "the normal save"), ("the one Push", "the one save"),
+               ("this same Push", "this same save"), ("same Push", "same save"), ("until Push", "until you save"), ("Push still asks", "The save still asks"),
+               ("Push report", "save report"), ("a Push", "a save"), ("Load / Save to project file / Save as new project", "Load / Save project / Save as new project"), ("ID at Apply", "ID when you save"), ("ID at Save", "ID when you save"), ("ID at save", "ID when you save")]:
+    out = out.replace(_a, _b)
+out = _re.sub(r"(?<![A-Za-z_])Push(?![A-Za-z_(])", "Save", out)
+for _a, _b in [("edits are instant · Ctrl+Z", "edits show at once · Apply to draft (top row) puts them in Changes · Ctrl+Z"),
+               ('"At Apply this also removes "', '"When you save this also removes "'),
+               ("Apply to make it active (Changes tab → Apply all drafts), or Discard / Ctrl+Z to undo.", "Apply to draft (top row) puts it in the Changes list; Discard or Ctrl+Z undoes it."),
+               ("Apply the drafts to make them active (Changes tab → Apply all drafts).", "Apply to draft (top row) puts them in the Changes list."),
+               ('Apply them (Actions tab or \\"Apply all drafts\\"), then save.', 'Use Apply to draft (top row), then save.'),
+               ("come back as pending changes and go through the same Apply.", "come back as edits and go through the same Apply to draft."),
+               ("addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts);", "addItem(`Apply to draft (${teNotAppliedN()})`, ()=>teApplyAll());")]:
+    assert out.count(_a) >= 1, _a[:50]
+    out = out.replace(_a, _b)
+out = out.replace("Apply makes it active in the editor; it reaches the file only with <i>Save project</i>", "Apply puts it in the Changes list; it reaches the file when you save")
+out = out.replace("Save session / Load session and Discard all", "the auto-backup and Discard all").replace("undo/redo, Save session and Discard all", "undo/redo, the auto-backup and Discard all").replace("(undo, Save session cover them)", "(undo and the auto-backup cover them)")
+
+
+# ---- 2026-12-15 save audit (page side): every accepted edit reaches the payload, or it is listed as "not written" (teCoverage, draft_flow_page.js)
+# the button feedback switch (Problems tab -> Feedback / Toggle) is written as feedbackMode 1 (lp_core.edit_object)
+rep('if (e.color && b.kind!="track") o.color = e.color;', 'if (e.color && b.kind!="track") o.color = e.color; if ("feedback" in e && b.kind!="track") o.feedback = !!e.feedback;')
+# the On/off line is two lines: Feedback (written: feedbackMode) and the Toggle switch (only a Toggle gesture with actions is written, through the action lists)
+rep("""    if ("feedback" in e) parts.push("feedback "+(e.feedback?"on":"off")); if ("toggle" in e) parts.push("toggle "+(e.toggle?"on":"off"));
+    if (parts.length) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`On/off · ${KINDNAME[b.kind]||b.kind} "${b.label||""}" #${b.id}`, s:parts.join(" · ")+" <i>[U]</i>"}); }""",
+"""    if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback · ${KINDNAME[b.kind]||b.kind} "${b.label||""}" #${b.id}`, s:"feedback "+(e.feedback?"on":"off")});
+    if ("toggle" in e){ const has = (E.actions[uid] || baseActs(uid) || []).some(g=>g.g=="Toggle" && (g.a||[]).length);
+      if (!!e.toggle !== has) out.push({uid, page:b.page, cls:"fix", fix:"toggle", t:`Toggle switch · ${KINDNAME[b.kind]||b.kind} "${b.label||""}" #${b.id}`, s:"toggle "+(e.toggle?"on":"off")}); } }""")
+# the colour of an existing colour group is a writable mixer field now (lp_push05.MX_PATCH_TYPES, Group.color)
+rep('Group:["gain","balance","muted","solo","name","pre","post"],', 'Group:["gain","balance","muted","solo","name","pre","post","color"],')
+# a colour made with the palette's + button or the mixer is a NEW COLOUR like the one from "New colour...": a Group row the save writes
+cut_between('function mxAddColour(name, color, quiet){', 'function mxAddBus(name, quiet){', """function mxAddColour(name, color, quiet){   // 2026-12-15: the same thing as "New colour...": E.newColours (written as a Group row), not a mixer object the writer cannot create
+  const used = mxColours().map(c=>mo(c).name), n = mxColours().length+1;
+  name = name || (()=>{ let k=n; while (used.includes("Colour "+k)) k++; return "Colour "+k; })();
+  color = color || nextLoopyColour();
+  const id = "col"+(++_teColN);
+  commit(()=>{ E.newColours.push({uid:id, name:name, color:color}); });
+  if (!quiet){ mxSelect(id); toast("New colour "+name, "Edit its name and colour in the panel (Mixer tab). Ctrl+Z = undo."); }
+  return id;
+}
+""")
+
 (here / "editor_core.template.html").write_text(out, encoding="utf-8")
 print("ok", len(out))

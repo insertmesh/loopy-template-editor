@@ -1,7 +1,7 @@
 /* ---- 24_ui_fixes (2026-12-08): Delete page from the page right-click menu ----
    Uses the iPad-proven writer path (R9/R10): payload deletedScenes [page ids] + withClips (+ orphanClips if ticked).
-   A page is staged in E.deletedScenes = [{sid, name, clips, widgets, orphans?}] → Changes row (↶ = undo) → one Push.
-   The page stays in the page column (dimmed, red ✕) until the Push, so page numbers in the session don't move. */
+   A page is staged in E.deletedScenes = [{sid, name, clips, widgets, orphans?}] → Changes row (↶ = undo) → one save.
+   The page stays in the page column (dimmed, red ✕) until you save, so page numbers in the session don't move. */
 const ORPH = Number((window.TE||{}).orphanClips)||0;   // clips no page lists (server count) → optional orphanClips
 function teOrphansStaged(){ return (E.deletedScenes||[]).some(x=>x.orphans); }
 function teDelSids(){ return (E.deletedScenes||[]).map(x=>String(x.sid)); }
@@ -14,8 +14,8 @@ function tePageCounts(i){
 }
 function teDeletePage(i){
   const p = D.pages[i]; if (!p) return;
-  if (p.isNew || p.sid==null) return toast("New page", "It is not in the file yet. Ctrl+Z removes it; a new page can be deleted after it is saved.");
-  if (tePageDeleted(i)) return toast("Already staged", "\""+p.name+"\" is deleted at the next Push. ↶ in Changes = keep it.");
+  if (p.isNew || p.sid==null) return toast("New page", "It is not in the file yet, so it needs no delete: remove it from the Changes list (✕) or press Ctrl+Z. Deleting a page works after the file was saved.");
+  if (tePageDeleted(i)) return toast("Already staged", "\""+p.name+"\" is deleted at the next save. ↶ in Changes = keep it.");
   const left = D.pages.filter((q,j)=>!q.isNew && q.sid!=null && j!==i && !tePageDeleted(j)).length;
   const B = document.getElementById("mbox"); B.className = "box";
   const c = tePageCounts(i), close = `<button class="tb" id="dpcancel">Cancel</button>`;
@@ -45,7 +45,7 @@ function teDeletePage(i){
       E.deletedScenes.push(d); });
     closeModal();
     const nxt = D.pages.findIndex((q,j)=>!tePageDeleted(j)); if (cur===i && nxt>=0) show(nxt);
-    toast("Page staged for delete", "\""+p.name+"\" — "+c.widgets+" widget(s), "+c.clips+" clip(s); written at Push. Ctrl+Z = undo.");
+    toast("Page staged for delete", "\""+p.name+"\" — "+c.widgets+" widget(s), "+c.clips+" clip(s); written when you save. Ctrl+Z = undo.");
   };
 }
 // page menu entry
@@ -58,7 +58,7 @@ tePageMenu = function(i, e){
     items = items.slice();
     if (tePageDeleted(i)) items.push("-", ["↶ Keep this page (undo the delete)", ()=>commit(()=>{
       E.deletedScenes = (E.deletedScenes||[]).filter(x=>String(x.sid)!==String(p.sid)); })]);
-    else if (p.isNew || p.sid==null) items.push("-", ["🗑 Delete page — save the new page first (Ctrl+Z removes it now)", null, "h"]);
+    else if (p.isNew || p.sid==null) items.push("-", ["🗑 Delete page — only after the new page was saved (until then: ✕ in the Changes list)", null, "h"]);
     else items.push("-", ["🗑 Delete page…", ()=>teDeletePage(i)]);
     return _mx(ev, title, items);
   };
@@ -72,7 +72,7 @@ changes = function(){
   const out = _teDpChanges0();
   (E.deletedScenes||[]).forEach(d=>out.unshift({uid:"__ds"+d.sid, page:D.pages.findIndex(q=>String(q.sid)===String(d.sid)), cls:"del",
     t:"Delete page \""+d.name+"\" (#"+d.sid+")",
-    s:d.widgets+" widget(s)"+(d.clips?" + "+d.clips+" clip(s)":"")+" removed at Push, with the page's Project.scenes entry and page-switch bindings"+
+    s:d.widgets+" widget(s)"+(d.clips?" + "+d.clips+" clip(s)":"")+" removed when you save, with the page's Project.scenes entry and page-switch bindings"+
       (d.orphans?"; also the "+d.orphans+" clip(s) on no page":"")}));
   return out;
 };
@@ -97,7 +97,7 @@ render = function(){
   const st = document.getElementById("stage"); let bn = document.getElementById("pgdelbanner");
   if (tePageDeleted(cur)){
     if (!bn){ bn = document.createElement("div"); bn.id = "pgdelbanner"; st.appendChild(bn); }
-    bn.innerHTML = "🗑 This page is deleted at the next Push. Right-click its page button → Keep this page, or ↶ in Changes.";
+    bn.innerHTML = "🗑 This page is deleted at the next save. Right-click its page button → Keep this page, or ↶ in Changes.";
   } else if (bn) bn.remove();
   [...document.querySelectorAll("#pagebar button[data-pg]")].forEach(b=>b.classList.toggle("pgdel", tePageDeleted(+b.dataset.pg)));
 };

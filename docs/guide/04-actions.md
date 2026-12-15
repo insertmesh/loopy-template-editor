@@ -43,7 +43,7 @@ Typical gestures per widget:
 
 ![An action card](../images/actions/action-card.png)
 
-The card buttons: **↑ ↓** move the action (order matters), **⧉** duplicates it, **✕** removes it.
+The card buttons: **↑ ↓** move the action (order matters), **⧉** duplicates it, **✕** removes it. **▾** folds the card (see below).
 
 ### Targets
 The **Target** list shows only what fits the action, for example **Specific clip(s)**, **This clip**, **Specific colour**, **Effect**, **Bus**, **Widget**, **Page**, **Control profile(s)**. Pick the real object from the project in the next field:
@@ -55,8 +55,10 @@ The **Target** list shows only what fits the action, for example **Specific clip
 - A target marked **⚠** is one whose file format the editor doesn't know yet. It asks for an iPad test first.
 
 ### Options
-- Options with a normal field are written to the file.
-- Options with a **🔒** are shown but not written (their place in the file is unclear). If you really need one, edit it under **Raw values in the file** at the bottom of the card.
+- Options with a field are written to the file. Choices are shown in words, sends by their name (**Send → MON A**).
+- **Action** of a mute, solo, play, record or on/off action: toggle, the one, the other, or **follows the button**. A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
+- A field called **… (code)** or **… (number)** holds a number whose meaning is not known.
+- **Only on the iPad:** lists settings Loopy has but the editor can't read yet. What the file holds stays as it is. If you really need one, look under **Raw values in the file** at the bottom of the card.
 - Don't guess values you don't understand. Leave them as Loopy wrote them.
 
 ### Warning signs
@@ -65,15 +67,46 @@ The **Target** list shows only what fits the action, for example **Specific clip
 - **· untested here** after an action name in the list — same meaning.
 - **⚠ Part of this target was deleted from the project** — pick a new target.
 
-## Draft → Apply → Save
+## Collapse actions, and what a collapsed action says
 
-Action edits go through one extra step:
+The **▾** at the left of an action card folds it to one line (**▸** unfolds it). Under the gesture's title, **Collapse all** and **Expand all** do it for the whole group. This is only what you see: it is no change, it is not in the Changes list and **Ctrl+Z** does not touch it.
 
-1. Every change is first a **✎ Draft** for that widget (purple bar at the top).
-2. **Apply** makes it active in the editor. **Discard draft** drops it.
-3. **Save to project file…** writes it.
+A folded action tells you what it does without opening it: **what it does · target type target name(s) · the value that matters**, with the timing symbol in front (O = with last trigger, ↩ = after last trigger, → = next trigger). For example:
 
-Only applied actions are written. If drafts are left, the save window warns you and offers **Apply all drafts first**. The top bar also has **Apply all drafts (N)**.
+| Folded line | Means |
+|---|---|
+| `Mute · Bus MON A` | mute the bus MON A (also **Unmute**, **Toggle mute**, or **Mute on/off** = follows the button) |
+| `Set Send → Audience · Colour ■ Pads · = 1 · ramp 4 beats` | set the colour Pads' send to Audience to 1 (■ = the colour's swatch) |
+| `Adjust Send → MON A · Source Mic` | the control's own value sets that send |
+| `On/off · Effect ParametricEq on Pads` | the effect ParametricEq on the strip Pads, follows the button |
+| `Select Controller Profile · 01-Clips, 04-Drums` | the control profile(s) |
+| `Send MIDI Message · MIDI Keyboard · CC 20 = 64 · ch 16` | MIDI message, decoded |
+| `Play/Stop · Clips Pads (🎤), Keys (🎤) +3` | several targets: the first two, then **+N** |
+| `Record · ⚠ missing clip #3807` | the target was deleted from the project (shown in orange) |
+
+A long line is cut with **…**; hover it for the whole text. A plugin parameter that shows as "parameter 9" has no name in the Loopy file.
+
+## Buttons for a whole group
+
+Under **… → runs these actions**, next to Collapse all / Expand all:
+
+| Button | What it does |
+|---|---|
+| **Copy all** | copies every action of this group, with all settings (the same clipboard as the right-click copy; the grey 📋 chip shows it) |
+| **Paste all** | adds the copied actions at the end of this group, also on another widget, another gesture or another page. Off, with the reason in its tooltip, when nothing is copied or the copy holds several gestures and none is this one. The smart-paste window (remap) opens when it applies |
+| **Duplicate all** | adds a copy of every action below the group, in the same order |
+| **Remove all** | empties the group. The gesture stays (**Remove gesture** removes that too) |
+
+Each button is **one** **Ctrl+Z** step. Copies are independent of the originals, so changing one never changes the other. In an empty group only **Paste all** is available. The old **Delete all actions** button under the group is gone: **Remove all** does it per gesture, and the multi-widget view keeps **Delete all actions on these N**.
+
+## Draft → Apply to draft → Save
+
+Action edits first sit in a **✎ Draft** for that widget (purple bar at the top). From there they follow the same sequence as every other edit:
+
+1. **Apply** (in that bar) or **Apply to draft (N)** in the top row puts the draft into the **Changes** list. **Discard draft** drops it.
+2. **Save project**, **Save new version** or **Save as new project** writes it.
+
+Drafts that are still open when you save are applied by the save, and the save window lists them as "not applied yet".
 
 ## Copy and paste actions
 
@@ -100,7 +133,7 @@ Select several widgets (Shift+click or drag a box). The Actions tab then shows *
 
 ## Delete all actions
 
-**Delete all actions** (one widget) or **Delete all actions on these N** (several) empties them as a draft. Apply to make it final, or **Ctrl+Z** to undo.
+**Remove all** in a group empties that gesture; **Delete all actions on these N** (several widgets selected, or right-click → Delete all actions) empties every gesture of them. Both are drafts: apply to make them final, or **Ctrl+Z** to undo.
 
 ## Problems tab
 
@@ -118,8 +151,8 @@ The **Problems** tab lists widgets that probably need a look, with a coloured do
 | copy on other pages | the same control on another page (often fine in a template) |
 | wrong target / label error | only for projects with the author's own notes |
 
-Each problem has quick fixes (for example **Add action… →**, **Delete widget**, **Turn feedback on**, **Make it a Toggle**). **Mark OK** hides a problem you accept; **💬 Park as comment** keeps a note. Marks and comments are editor notes, never written into the project. The tick boxes at the top switch the dots on and off.
+Each problem has quick fixes (for example **Add action… →**, **Delete widget**, **Turn feedback on** (written to the file as the button's feedback switch), **Make it a Toggle** (moves the mute / solo actions to the Toggle gesture)). **Mark OK** hides a problem you accept; **💬 Park as comment** keeps a note. Marks and comments are editor notes, never written into the project. The tick boxes at the top switch the dots on and off.
 
-**🧹 Leftover trigger IDs** lists actions of widgets that no longer exist. Tick **Remove them at Push** to clean them up at the next save.
+**🧹 Leftover trigger IDs** lists actions of widgets that no longer exist. Tick **Remove them when you save** to clean them up at the next save.
 
 Next: [MIDI](05-midi.md)

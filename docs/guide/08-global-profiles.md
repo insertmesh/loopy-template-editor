@@ -13,7 +13,7 @@ Edit Loopy's **global** controller profiles (the ones that belong to the app, no
 | Lives | inside the `.lpproj` | in Loopy's controller-profiles folder |
 | Works in | this project | every project |
 | Edited in | [Controllers](07-controllers.md) | the **Global profiles** page (below) |
-| Saved by | Save to project file… | **Save edited copy** (a new profile folder) |
+| Saved by | Save project (or Save new version / Save as new project) | the same save, as a **new profile folder** next to the original |
 
 ## What a global profile file looks like
 
@@ -61,14 +61,15 @@ A control that already has a mapping can't be added twice: change it in its row 
 ### Why targets can shift
 A global profile can't name a widget by its ID. It says "the 3rd button on page 2" (counting from 0 in the file). So **adding or deleting a page or a widget earlier in the order changes what the profile points at.** After you change pages or widgets, open the global profile again and check it.
 
-## Save edited copy
+## Keep edited copy
 
 1. Type a **New profile name** (default `<name>_edited`).
-2. Click **Save edited copy**.
+2. Click **Keep edited copy**. The edits go into the editor's changes (they apply to all projects). Nothing is written yet.
+3. **Apply to draft** in the top row, then save. The save window lists the profile and says it applies to all projects.
 
-![New profile name and Save edited copy](../images/globals/save-copy.png)
+The global profiles page opens over the Controllers page (from **🌐 Global profiles…**); the top row stays visible. If you reload, the editor's automatic backup brings the pending edits back; open the profile again and they are shown.
 
-The original is **never changed**. The editor writes a **new folder** `<new name>.lpcontrolprofile` next to the original. The name must be new: nothing is overwritten.
+The original is **never changed**. At the save the editor writes a **new folder** `<new name>.lpcontrolprofile` next to the original. The name must be new: nothing is overwritten. You still load the new folder in Loopy yourself (see below).
 
 ## Install on the iPad
 

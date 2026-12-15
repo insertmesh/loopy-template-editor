@@ -38,6 +38,21 @@ class PushError(Exception):
     """A check failed; nothing was written."""
 
 
+class HardStop(PushError):
+    """A check whose failure means writing could damage the project file (STOP_ERRORS.md category A, or "Keep stop"):
+    the whole save stops, nothing is written. Every other PushError only costs the one item that raised it (the save
+    skips that item and writes the rest; see save_resilient.py)."""
+
+
+class Gone(PushError):
+    """The item names something that is already gone (deleted by an earlier save, or deleted in this same save: a delete
+    wins over every other change to the same thing). The save skips the item and lists it as a note, not as a failure."""
+
+
+class NothingToWrite(PushError):
+    """The save list holds nothing that changes the file (everything already matches). A plain message, not a failure."""
+
+
 # ------------------------------------------------------------------ reading
 def file_token(path):
     """Content hash, not the time stamp: Google Drive may touch time stamps without changing the file.
@@ -82,8 +97,10 @@ def source_kind(path):
             raise PushError(f"{path.name} is a folder but not a Loopy project (no Info.plist inside). Nothing opened.")
         return "folder"
     if not path.is_file() or path.stat().st_size == 0:
-        raise PushError(f"{path.name} is empty (0 bytes). A project Loopy saved into iCloud shows up like this on "
-                        "Windows: zip it in the iPad Files app first, then open the zip. Nothing opened.")
+        raise PushError(f"{path.name} is empty (0 bytes). Loopy saves a project into iCloud Drive as a package folder; Windows shows "
+                        "such a project as a 0-byte file and its content is not on this PC. On the iPad open the Files app, "
+                        "long-press the project, tap Compress, and open the .zip that appears (or copy the project to a "
+                        "place that holds its content). Nothing opened.")
     try:
         with zipfile.ZipFile(path) as z:
             names = [n for n in z.namelist() if not JUNK.search(n)]
@@ -505,6 +522,27 @@ def edit_object(raw, edit, typ):
         m = RE_SELIDX.search(out)
         if m and int(m.group(1)) >= len(opts):
             out = RE_SELIDX.sub(b'"selectedIndex":0', out, count=1)
+    if "feedback" in edit:
+        # 2026-12-15: the "feedback" switch of a button: Loopy writes feedbackMode 1 (seen on buttons and button grids in files Loopy saved;
+        # the key is absent when the switch is off). On = 1, off = key removed.
+        if typ not in ("ButtonWidget", "ButtonGridWidget"):
+            raise PushError(f"{typ} has no feedback switch")
+        rx = re.compile(rb'"feedbackMode":-?\d+')
+        n = len(rx.findall(out))
+        if not edit["feedback"]:      # off = the key is absent (every button Loopy saved with feedback off has none)
+            if n == 1:
+                out, k = re.subn(rb',"feedbackMode":-?\d+', b"", out, count=1)
+                if not k:
+                    out = re.sub(rb'"feedbackMode":-?\d+,', b"", out, count=1)
+            elif n > 1:
+                raise PushError("feedbackMode found more than once")
+        elif n == 1:
+            out = rx.sub(b'"feedbackMode":1', out, count=1)
+        elif n == 0:
+            i = out.rstrip().rfind(b"}")
+            out = out[:i] + b',"feedbackMode":1' + out[i:]
+        else:
+            raise PushError("feedbackMode found more than once")
     if "flags" in edit:
         # stepped-dial behaviour flags copied from a dial Samuel set up by hand (whitelist only)
         for k, v in edit["flags"].items():
@@ -543,13 +581,25 @@ def check_edits(p, edits):
             raise PushError(f"bad object id {k!r}")
         if oid not in p.objs or p.objs[oid][0] not in EDITABLE_TYPES:
             raise PushError(f"object #{k} is not an editable widget/clip in this file")
-        e = {a: b for a, b in e.items() if a in ("frame", "label", "color", "options", "flags")}
+        if not isinstance(e, dict):
+            raise PushError(f"the edit of #{k} is not in the expected shape")
+        e = {a: b for a, b in e.items() if a in ("frame", "label", "color", "options", "flags", "feedback")}
         if e.get("label") == "(no label)":   # the page's stand-in for an empty title
             e["label"] = ""
+        # 2026-12-15: a value of the wrong kind is refused HERE (this one edit is skipped and listed), not found by the final check
+        # of the finished file, which would stop the whole save
+        if "label" in e and not isinstance(e["label"], str):
+            raise PushError("a name must be text")
+        if "color" in e and not isinstance(e["color"], str):
+            raise PushError(f"bad colour {e['color']!r}")
+        if "flags" in e and not isinstance(e["flags"], dict):
+            raise PushError("dial settings must be a list of named settings")
+        if "feedback" in e and not isinstance(e["feedback"], bool):
+            raise PushError("feedback must be on or off")
         if e:
             clean[oid] = e
     if not clean:
-        raise PushError("No layout changes to write.")
+        raise PushError("the edit holds no change the editor can write (position, size, label, colour, option names)")
     return clean
 
 

@@ -32,25 +32,25 @@ Loopy saves a project on the iPad as a **package folder**.
 
 ## 3. Open it in the editor
 
-1. **Load…** the zip. It opens **read-only** (`📱 iPad-saved, read-only`).
-2. Click **Save as .lpproj…**. The editor writes a normal `.lpproj` next to it.
+1. **Load…** the zip. It opens like any other project.
+2. Click **Save as new project** and give it a name. The editor writes a normal `.lpproj`.
 3. This `.lpproj` is your **base**. Don't edit it any more; make new templates from it.
 
 ## 4. Make a new template from the base
 
 1. **Load…** the base.
-2. Click **Save as new project…** and give the new template its name. From now on you work on the new file; the base stays as it is.
+2. Click **Save as new project** and give the new template its name. From now on you work on the new file; the base stays as it is.
 3. Build the template: pages and widgets ([Pages and layout](03-pages-and-layout.md)), actions ([Actions](04-actions.md)), mixer and plugins ([Mixer](06-mixer.md), [Plugins](09-plugins.md)), controllers ([Controllers](07-controllers.md)).
-4. Save with **Save to project file…** as often as you like.
+4. **Apply to draft** and **Save project** as often as you like (each save keeps an archive copy of the file as it was).
 5. Check it on the iPad ([Getting the file onto the iPad](12-ipad.md)).
 
-**Variations:** to make a second version of a template (for example a smaller rig), load the finished template and use **Save as new project…** again.
+**Variations:** to make a second version of a template (for example a smaller rig), load the finished template and use **Save as new project** again.
 
-## 5. Finished templates: RELEASE folder and versions
+## 5. Finished templates: versions
 
-Put finished templates in a folder named **`RELEASE`** and give each one a short text widget with its version, for example `v1.0` or `Version 1.0`.
+Give each finished template a version in its file name (`Rig_v1.0.lpproj`) and, if you like, one short text widget with the version (`v1.0` or `Version 1.0`).
 
-Then every save first keeps a copy in `archive\<name>_v<version>.lpproj` (one per version, the 5 newest plus every x.0). Details: [Load and save](02-load-and-save.md#templates-in-a-release-folder-get-an-archive-copy).
+**Save new version** saves your changes as the next version (`Rig_v1.01.lpproj`), opens it, and moves the current file into the `archive\` folder. If the template has exactly one short version text, it is updated too. Every other save (**Save project**) keeps an archive copy of the file as it was. Details: [Load and save](02-load-and-save.md#save-new-version).
 
 ## Refresh the plugin library from a real export
 

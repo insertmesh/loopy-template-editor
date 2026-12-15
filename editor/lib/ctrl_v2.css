@@ -153,3 +153,12 @@ table.pairs td.n{color:#000;background:var(--acc);text-align:center;font-weight:
 #cmenu hr{border:0;border-top:1px solid var(--line);margin:3px 0}
 #cmenu .hint{padding:2px 8px 4px}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#0f3d38;border:1px solid var(--acc);padding:6px 12px;border-radius:6px;display:none;z-index:99;max-width:80vw}
+
+.profops{display:inline-flex;gap:4px}
+#profForm label{margin-right:10px}
+#profForm input[type=text],#profForm input:not([type]){background:#0a0a0e;color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:3px 6px}
+
+/* new MIDI number typed in the multi editor, shown on the picture before Apply */
+.s .newnum{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;pointer-events:none;white-space:nowrap;background:#ffd400;color:#000;font:800 14px/16px "Segoe UI";padding:0 5px;border-radius:9px;border:2px solid #000;box-shadow:0 0 0 2px #ffd400,0 1px 6px rgba(0,0,0,.7);text-shadow:none}
+.s .newnum.bad{background:#ff5a5a;color:#fff;box-shadow:0 0 0 2px #ff5a5a}
+.s.hasnew .tag,.s.hasnew .dot{display:none}

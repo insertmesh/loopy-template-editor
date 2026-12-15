@@ -14,9 +14,9 @@ A global profile is a **package**: a folder named `<name>.lpcontrolprofile` that
 - Triggers work as in project profiles. Shift is `#0001`; encoder banks are `#0002/4/6/8`.
 
 ## Editing in the editor
-Open **Controllers → 🌐 Global profiles…** (page `/globals`). It lists the global profiles (folders or `.zip`) next to the open project and in `TEMPLATES`, or you can give a path. You can change a target or widget action, remove a mapping, or add one (**Add a mapping** under the table: control form + note/CC number + channel, then page, widget type, number and widget action). New triggers are limited to the forms seen in Loopy's own files (`hw_set.RE_NEW_TRIGGER`). Actions such as Scene Activate, Undo and Group Mute are shown read-only.
+Open **Controllers → 🌐 Global profiles…** (page `/globals`, opened over the Controllers page; the editor's top row stays visible). It lists the global profiles (folders or `.zip`) next to the open project and in `TEMPLATES`, or you can give a path. You can change a target or widget action, remove a mapping, or add one (**Add a mapping** under the table: control form + note/CC number + channel, then page, widget type, number and widget action). New triggers are limited to the forms seen in Loopy's own files (`hw_set.RE_NEW_TRIGGER`). Actions such as Scene Activate, Undo and Group Mute are shown read-only.
 
-**Save edited copy** never touches the original. It writes a **new package folder** `<new name>.lpcontrolprofile` next to the original. The default name is `<name>_edited`. If that name already exists, nothing is written.
+**Keep edited copy** puts the edits into the editor's changes (they apply to all projects; nothing is written yet). **Apply to draft**, then a save (Save project, Save new version or Save as new project) writes them. It never touches the original: it writes a **new package folder** `<new name>.lpcontrolprofile` next to the original. The default name is `<name>_edited`. If that name already exists, nothing is written.
 
 ## Installing on the iPad (tested 2026-12-06)
 1. The editor's folder is in Google Drive (for example `TEMPLATES\My APC_edited.lpcontrolprofile`).

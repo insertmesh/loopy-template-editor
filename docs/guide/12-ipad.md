@@ -43,6 +43,6 @@ If you changed the project in Loopy and want to keep editing it on the PC:
 
 1. Loopy saves the project on the iPad as a **package folder**. In the Files app, long-press it → **Compress**. This makes a `.zip`.
 2. Copy the zip (or the folder) to a place your PC can see.
-3. In the editor, **Load…** the zip. It opens read-only; **Save as .lpproj…** turns it into a normal project file. Details: [Load and save](02-load-and-save.md#projects-saved-on-the-ipad-read-only).
+3. In the editor, **Load…** the zip. It opens like any other project and saves like one. Details: [Load and save](02-load-and-save.md#projects-saved-on-the-ipad).
 
 Next: [Troubleshooting and safety](13-troubleshooting.md)

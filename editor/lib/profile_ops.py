@@ -14,7 +14,7 @@ import json
 import re
 
 import lp_plist
-from lp_core import PushError, json_str
+from lp_core import PushError, HardStop, Gone, json_str
 
 PREFIX, FOLDER, EXT = "Control Profiles/", ".lpcontrolprofile/", ".controllerprofile"
 HEADER_KEYS = ("Device", "Device Name", "Type")
@@ -103,7 +103,7 @@ def apply(entries, names, raws, parsed, midi=None):
 
     def existing(name):
         if name not in original:
-            raise PushError(f"profile: there is no profile {name!r} in this file")
+            raise Gone(f"profile {name!r} is not in this file any more (deleted by an earlier save?)")
         return original[name]
 
     def drop(n):
@@ -227,7 +227,7 @@ def project_row(ops, raw):
     if wanted == current:
         return None
     if len(RE_ACTIVE.findall(raw)) != 1:
-        raise PushError("profile: Project.activeControlProfileNames not found exactly once. Nothing written.")
+        raise HardStop("profile: Project.activeControlProfileNames not found exactly once. Nothing written.")
     text = "[" + ",".join(json_str(x) for x in wanted) + "]"
     return RE_ACTIVE.sub(lambda m: m.group(1) + text.encode("utf-8"), raw, count=1)
 

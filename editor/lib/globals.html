@@ -15,10 +15,10 @@ code{background:#1f2028;padding:1px 4px;border-radius:3px}
 </style>
 <h1>Global controller profiles</h1>
 <p class="hint">App-level profiles (<code>*.lpcontrolprofile</code>; iCloud downloads arrive as <code>.zip</code>, both are read). They point at widgets by
-<b>position</b> (page, type, number), not by id. The originals are never changed: <b>Save edited copy</b> writes a <b>new</b>
-profile folder <code>&lt;name&gt;.lpcontrolprofile</code> next to the original. On the iPad, copy that folder (Files → Google Drive)
+<b>position</b> (page, type, number), not by id. The originals are never changed: <b>Keep edited copy</b> puts the edits into the editor's changes
+(they apply to all projects); when you save, a <b>new</b> profile folder <code>&lt;name&gt;.lpcontrolprofile</code> is written next to the original. On the iPad, copy that folder (Files → Google Drive)
 into Loopy Pro's controller-profiles folder; Loopy lists it under the folder's name. Steps: <code>app\docs\global-profiles.md</code>.</p>
-<div id="top"></div><div id="body"></div>
+<div id="embedbar"></div><div id="top"></div><div id="body"></div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -35,6 +35,16 @@ function trigText(t){
   return s;
 }
 let cur=null, edits={};
+/* Opened from the editor's Controllers page (an iframe of the editor page): edits are staged in the editor page (window.parent.CTRL_API),
+   so they join Apply to draft / Changes / save, survive a reload with the editor's auto-backup, and nothing is written here. */
+const PAPI=(()=>{ try { return window.parent!==window && window.parent.CTRL_API && window.parent.CTRL_API.stageGlobal ? window.parent.CTRL_API : null; } catch(e){ return null; } })();
+if (PAPI) $("embedbar").innerHTML='<p><button id="gclose">← Back to the Controllers page</button> <span class="hint">Edits go into the editor\'s changes. Apply to draft in the top row, then save.</span></p>';
+else $("embedbar").innerHTML='<p class="hint bad">This page was opened on its own. Open it from the editor (Controllers → Global profiles…) to put edits into your changes. Here you can only look.</p>';
+function openStaged(){   // edits already waiting in the editor for the profile that was just opened
+  const g=PAPI && PAPI.globals()[cur.path]; edits={};
+  if(g) (g.edits||[]).forEach(e=>{ edits[e.trig]=e; });
+  return g||null;
+}
 /* 25_fixes (10): Add mapping. Builds a trigger in one of the forms the writer accepts for a NEW binding
    (hw_set.RE_NEW_TRIGGER) and stages {trig, actions:[{make:"trigger", pos, wa}]} for global_profiles.apply_edits. */
 const ADDF=[["press","Pad / key press","9{c}{n}7f"],["shift","Pad / key press while Shift is held","9{c}{n}7f#0001"],
@@ -86,13 +96,15 @@ async function start(){
 document.addEventListener("click", async e=>{
   const t=e.target;
   if(t.id==="ownOpen"){ const v=$("ownPath").value.trim().replace(/^"|"$/g,""); const r=await post("/api/globals/read",{path:v}); if(!r.ok){alert(r.error);return;}
-    window._files=[v]; $("body").insertAdjacentHTML("beforeend",`<div id="g0"></div>`); cur={i:0,...r}; edits={}; draw(); return; }
-  if(t.dataset.open!=null){ const i=+t.dataset.open, r=await post("/api/globals/read",{path:window._files[i]}); if(!r.ok){alert(r.error);return;} cur={i,...r}; edits={}; draw(); }
+    window._files=[v]; $("body").insertAdjacentHTML("beforeend",`<div id="g0"></div>`); cur={i:0,...r}; edits={}; openStaged(); draw(); return; }
+  if(t.dataset.open!=null){ const i=+t.dataset.open, r=await post("/api/globals/read",{path:window._files[i]}); if(!r.ok){alert(r.error);return;} cur={i,...r}; edits={}; openStaged(); draw(); }
   if(t.id==="save"){
-    const list=Object.values(edits); if(!list.length){alert("Nothing changed.");return;}
-    const r=await post("/api/globals/save",{path:cur.path,edits:list,name:$("gname").value.trim()});
-    $("msg").innerHTML = r.ok? `<span class="ok">Saved a copy: <code>${esc(r.out)}</code></span><br>${r.lines.map(esc).join("<br>")}` : `<span class="bad">${esc(r.error)} (nothing written)</span>`;
+    if(!PAPI){alert("Open this page from the editor's Controllers page to keep edits.");return;}
+    const list=Object.values(edits), name=$("gname").value.trim();
+    PAPI.stageGlobal(cur.path,{name,edits:list,label:cur.name,sum:list.length+" edit(s) in "+cur.name});
+    $("msg").innerHTML = list.length? `<span class="ok">Kept: ${list.length} edit(s) are in the editor's changes. Apply to draft in the top row, then save. A new folder <code>${esc(name||cur.name+"_edited")}.lpcontrolprofile</code> is written next to the original; you load it in Loopy yourself.</span>` : `<span class="ok">No edits for this profile any more: nothing is waiting in the editor.</span>`;
   }
+  if(t.id==="gclose"){ PAPI.closeGlobals(); return; }
   if(t.id==="addBtn"){ const tr=addTrig(); edits[tr]={trig:tr,actions:[{make:"trigger",pos:[add.type,add.page,add.n],wa:add.wa}]}; if(add.num<127) add.num++; draw(); return; }
   if(t.dataset.unadd!=null){ delete edits[t.dataset.unadd]; draw(); return; }
   if(t.dataset.rm!=null){ const row=cur.rows[+t.dataset.rm]; const k=row.trig;
@@ -137,7 +149,7 @@ function draw(){
     const ttl=(((pp.types||{})[ty])||[])[n]||"";
     h+=`<tr class="changed"><td>${esc(trigText(e.trig))}<br><span class="hint">${esc(e.trig)} · new</span></td><td>Trigger Widget</td><td>${pg+1} ${esc(pp.title||"")} · ${TYPES[ty]} ${n+1}${ttl?" · "+esc(ttl):""}</td><td>${esc(a.wa)}</td>
       <td><button data-unadd="${esc(e.trig)}">Undo</button></td></tr>`; });
-  h+=`</table><div id="addbox">${addBox()}</div><p>New profile name <input id="gname" size="28" value="${esc(cur.target??(cur.name+"_edited"))}"> <button class="primary" id="save" ${Object.keys(edits).length?"":"disabled"}>Save edited copy</button> <span class="hint">${Object.keys(edits).length} change(s)</span></p><div id="msg"></div>`;
+  h+=`</table><div id="addbox">${addBox()}</div><p>New profile name <input id="gname" size="28" value="${esc(cur.target??(cur.name+"_edited"))}"> <button class="primary" id="save" ${PAPI&&(Object.keys(edits).length||(PAPI.globals()[cur.path]))?"":"disabled"}>Keep edited copy</button> <span class="hint">${Object.keys(edits).length} change(s)</span></p><div id="msg"></div>`;
   (document.getElementById(`g${cur.i}`)||$("gx")).innerHTML=h;
 }
 document.addEventListener("input", e=>{ if(e.target.id==="gname" && cur) cur.target=e.target.value; });

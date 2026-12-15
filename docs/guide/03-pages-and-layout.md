@@ -61,7 +61,7 @@ Right-click a widget for the same commands (**Copy widget(s)**, **Paste widget(s
 - **Controller mappings are not copied** (APC / nano buttons stay on the original widget).
 - Open any page of the same file and press **Ctrl+V**. The copies keep their layout and land at the nearest free spot. If the block fits nowhere on that page, nothing is pasted and the editor says so.
 - An action that points at another widget or clip **inside the copied selection** points at the copy after pasting. Targets outside the selection stay as they are.
-- Pasted actions are already applied: they go out with the next **Save to project file…**. Unapplied drafts of the source are not copied.
+- Pasted widgets are edits like any other: **Apply to draft** puts them in the Changes list, and they are written by the next save. Unapplied drafts of the source are not copied.
 - Clips are pasted empty (no audio). One **Ctrl+Z** undoes the whole paste.
 
 ![Right-click menu of a widget](../images/layout/widget-menu.png)
@@ -145,4 +145,4 @@ Every change waits in the **Changes** tab until you save. Each line has a **↶*
 
 ![Changes tab with a moved widget and a new page](../images/layout/changes-tab.png)
 
-When you are happy, click **Save to project file…** in the top bar. How saving works: [Load and save](02-load-and-save.md).
+When you are happy, click **Apply to draft** and then **Save project** in the top row. How saving works: [Load and save](02-load-and-save.md).
