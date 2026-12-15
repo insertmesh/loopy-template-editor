@@ -6,9 +6,11 @@
 :root{--bg:#F4F6F3;--card:#fff;--ink:#1D2927;--muted:#52625D;--accent:#3D6B5E;--line:#C9D3CE}
 @media(prefers-color-scheme:dark){:root{--bg:#131A18;--card:#1A2320;--ink:#E3EBE7;--muted:#A6B5AF;--accent:#8FC4B3;--line:#33423D;color-scheme:dark}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
-main{max-width:560px;margin:0 auto;padding:28px 16px;display:flex;flex-direction:column;gap:12px}
+main,form{display:flex;flex-direction:column;gap:12px}
+main{max-width:560px;margin:0 auto;padding:28px 16px}
 h1{font-size:24px;margin:0}
-p,small{color:var(--muted);font-size:13px;margin:0}
+p,#kinds{color:var(--muted);font-size:13px;margin:0}
+#kinds{padding-left:18px}
 label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
 input,select,textarea,button{font:inherit;box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 textarea{min-height:90px;resize:vertical}
@@ -22,11 +24,11 @@ button:disabled{opacity:.6}
 <p>One entry can hold several items, one per line.</p>
 <form id="f">
 <label>What kind of feedback?
-<select name="entry.433606533"><option value="">(not sure)</option><option>Bug</option><option>Wish</option><option>Idea</option><option>Text</option></select></label>
-<label>Which screen?<input name="entry.1910867567" placeholder="e.g. Controllers, Actions, Layout"></label>
-<label>What did you notice?<textarea name="entry.8854098" required></textarea></label>
-<label>What did you expect instead?<textarea name="entry.5906729"></textarea></label>
-<label>Device<select name="entry.605865408"><option>PC</option><option>iPad</option><option>PC / iPad</option></select></label>
+<select name="entry.433606533" aria-describedby="kinds"><option value="">(not sure)</option><option>Bug</option><option>Wish</option><option>Review</option><option>Decide</option><option>Other</option></select></label>
+<ul id="kinds"><li><b>Bug</b>: something is broken or wrong</li><li><b>Wish</b>: something new or better</li><li><b>Review</b>: needs discussion before it can be built</li><li><b>Decide</b>: more than one way to do it: Samuel decides, or we brainstorm</li><li><b>Other</b>: anything else</li></ul>
+<label>Area
+<select name="entry.1910867567"><option value="">(not sure)</option><option>Main page / widgets</option><option>Pages</option><option>Mixer</option><option>Actions</option><option>Colours</option><option>Plugins / Library</option><option>Controllers: mappings</option><option>Controllers: shapes</option><option>Global profiles</option><option>Save / Changes / Drafts</option><option>Problems</option><option>Find &amp; replace</option><option>Template (Loopy file)</option><option>iPad</option><option>Docs / Guide</option><option>Other</option></select></label>
+<label>What to report<textarea name="entry.8854098" required></textarea></label>
 <label>Your name (optional)<input name="entry.1756932794" autocomplete="off"></label>
 <button type="submit" id="go">Send</button>
 </form>
@@ -37,9 +39,12 @@ var ID="1FAIpQLScAPZqzBIISMf9joz5ztYe2spp5GWXR1DD_ctiO0o3Lhsvx8A";
 var f=document.getElementById("f"),m=document.getElementById("msg"),b=document.getElementById("go");
 f.addEventListener("submit",async function(e){
  e.preventDefault();b.disabled=true;m.textContent="Sending…";
+ var d=new FormData(f);
+ // Unanswered fields are left out, so Google treats them as skipped.
+ Array.from(d.keys()).forEach(function(k){if(!d.get(k))d.delete(k)});
  try{
   // Google does not let the page read the reply (no-cors): a finished request counts as sent.
-  await fetch("https://docs.google.com/forms/d/e/"+ID+"/formResponse",{method:"POST",mode:"no-cors",body:new FormData(f)});
+  await fetch("https://docs.google.com/forms/d/e/"+ID+"/formResponse",{method:"POST",mode:"no-cors",body:d});
   m.textContent="Sent. Thank you.";f.reset();
  }catch(err){m.textContent="Could not send. Check your connection and try again."}
  b.disabled=false});
