@@ -245,7 +245,7 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   R(`(()=>{ const dev = ${JSON.stringify(dev)}, v = LP_CTRL.views[dev], sh = JSON.parse(JSON.stringify(v.shapes)), k = Object.keys(sh)[0]; sh[k].x += 1;
     CTRL_API.stageShapes(dev, {shapes: sh, crop: v.crop, hidden: v.hidden||[]}, {shapes: v.shapes, crop: v.crop, hidden: v.hidden||[]}, dev);
     const c = LP_CTRL.pictures[dev].controls[0]; CTRL_API.stageNumbers(dev, [{id: c.id, label: c.id, type: c.kind, number: (c.num+1)%128, channel: c.ch, old: {type: c.kind, number: c.num, channel: c.ch}}], null, null);
-    CTRL_API.stageGlobal("C:/x/My.lpcontrolprofile", {name: "My_edited", edits: [{trig: "900001", remove: true}], label: "My", sum: "1 edit"}); E.savePts = {keep: 1, remove: 2, total: 3}; })()`);
+    CTRL_API.stageGlobal("C:/x/My.lpcontrolprofile", {token: {size: 1, sha256: "ab"}, edits: [{trig: "900001", remove: true}], label: "My", sum: "1 edit"}); E.savePts = {keep: 1, remove: 2, total: 3}; })()`);
   // the old flow: apply everything, then build the payload from E as it is (drafts moved into actions)
   const oldP = J(`(()=>{ const keep = E; const W = teWorking(); E = W; try { return buildPushPayload(); } finally { E = keep; } })()`);
   R("teApplyAll({quiet: true})");
@@ -254,14 +254,14 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   ck("F1 the payload built from the applied state equals the one the old flow built for the same edits (nothing lost, nothing added)", norm(newP) === norm(oldP), Object.keys(oldP).join() + " vs " + Object.keys(newP).join());
   ck("F2 it carries every kind: edits, actions, added, deleted clip, create (page), mixer, shapes, numbers, globals, savepoints",
      ["edits", "actions", "added", "create", "mixer", "shapes", "numbers", "globals", "savepoints", "deletedClips"].every(k => newP[k] && (Array.isArray(newP[k]) ? newP[k].length : Object.keys(newP[k]).length)), Object.keys(newP).join());
-  ck("F3 shapes / numbers / globals have the server's field shapes", newP.shapes[0].device === dev && newP.shapes[0].shapes && newP.numbers[0].device === dev && newP.numbers[0].controls.length === 1 && newP.globals[0].path === "C:/x/My.lpcontrolprofile" && newP.globals[0].name === "My_edited" && newP.savepoints.keep === 1 && newP.savepoints.remove === 2);
+  ck("F3 shapes / numbers / globals have the server's field shapes", newP.shapes[0].device === dev && newP.shapes[0].shapes && newP.numbers[0].device === dev && newP.numbers[0].controls.length === 1 && newP.globals[0].path === "C:/x/My.lpcontrolprofile" && newP.globals[0].token.sha256 === "ab" && !("name" in newP.globals[0]) && newP.savepoints.keep === 1 && newP.savepoints.remove === 2);
   ck("F4 the change log has a row for every entry incl. the controllers", logRows.length === R("changes().length") && logRows.some(r => r.page === "Controllers") && logRows.some(r => r.page === "Mixer") && logRows.every(r => r.page && r.item && r.change));
   const all = J("changes().filter(c=>c.all).map(c=>c.rev)").sort().join();
   ck("F5 shapes, numbers and global profiles are marked 'applies to all projects' (Changes and save window)", all === "glb,num,shp", all);
   await R("teSaveOpen('project')");
   const sd = R("document.getElementById('mbox').innerHTML");
-  ck("F6 the save window says so, warns that Loopy can't undo the save-point removal, and that global profiles are loaded in Loopy by hand",
-     /Applies to all projects \(3\)/.test(sd) && /Loopy can't undo this/.test(sd) && /load them in Loopy yourself|still load them in Loopy yourself/.test(sd), sd.replace(/<[^>]+>/g, " ").slice(0, 500));
+  ck("F6 the save window says so, warns that Loopy can't undo the save-point removal, and that a global profile changes itself with an archive copy first",
+     /Applies to all projects \(3\)/.test(sd) && /Loopy can't undo this/.test(sd) && /change themselves when you save; each old one is copied into an archive folder/.test(sd), sd.replace(/<[^>]+>/g, " ").slice(0, 500));
   ck("F7 save points: no request was made while staging", pg.fetchLog.every(f => !/ctrl_shapes|savepoints|globals\/save/.test(f.url)), JSON.stringify(pg.fetchLog.map(f => f.url)));
 
   /* ===== G. controllers / save points / library ===== */

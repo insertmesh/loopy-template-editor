@@ -6,17 +6,26 @@ Move and resize widgets, add new pages, clips and widgets. Everything you do her
 
 ---
 
-## Switch to Setup mode
+## Setup and iPad preview
 
-The editor opens in **Play** mode: you can look and click, but nothing moves. Click **✥ Setup** in the top bar to edit the layout.
+The editor opens in **Setup**: the page is open for editing. The switch in the top bar has two parts: **✥ Setup** and **▭ iPad preview**.
 
-![Play / Setup switch in the top bar](../images/layout/mode-switch.png)
+![Setup / iPad preview switch in the top bar](../images/layout/mode-switch.png)
+
+The older **Play** mode is gone. In Play, clicking a clip only pretended to record, play and stop, and the level meters moved by themselves; none of that was real, so it was removed.
+
+**iPad preview** is a read-only view of the current page as Loopy shows it on an iPad. The iPad screen (4:3) is drawn with its zones as plain grey areas: the top toolbar, the page icons on the right, and the plugin rows with the bottom toolbar. The page sits inside it with the normal widget drawing.
+
+- The preview works like Loopy's own screen: it takes the box around **all** widgets and clips of the page (text widgets and widgets with negative positions count too), ignores empty rows and columns outside that box, scales it evenly to fit the free area and centres it. A page with nothing on it shows an empty screen.
+- You can switch pages in the preview. You cannot edit, drag, snap or use the clip and widget strip there: switch back to **Setup** for that (right-click a widget → **Edit in Setup mode** does it for you). Edits that are not applied yet and edits that are applied are both shown.
+- It is only a view. It does not change the project and adds no layout rule.
+- The note under the screen says it: **Approximate: 4:3 iPad with the plugin rows visible**. The measurements come from 7 iPad screenshots and are accurate to about 1 %. How exactly your iPad shows a page can differ a little (for example when the plugin rows are hidden): compare with the page on the iPad (test iPad-01f).
 
 On a screen narrower than about 2500 px the top bar uses two rows. The save buttons are then at the start of the second row:
 
 ![The top bar on a 1920 px screen](../images/layout/top-bar.png)
 
-In Setup mode the screen has four parts:
+In Setup the screen has four parts:
 
 ![The editor in Setup mode with one widget selected](../images/layout/setup-selected.webp)
 

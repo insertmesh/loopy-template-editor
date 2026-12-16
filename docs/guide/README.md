@@ -15,7 +15,7 @@ The editor runs on your PC and changes a Loopy Pro project file (`.lpproj`). You
 | 7 | [Controllers](07-controllers.md) | Your MIDI controller next to the page: remap, Shift layer, knob banks, page profiles, add your own controller |
 | 8 | [Global profiles](08-global-profiles.md) | Edit Loopy's app-wide controller profiles and install them on the iPad |
 | 9 | [Plugins](09-plugins.md) | Plugin library, chains, copies or shared, several at once |
-| 10 | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) | Change many actions at once, retire a plugin, all hardware bindings |
+| 10 | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) | Change many actions at once, retire a plugin |
 | 11 | [Base templates](11-base-templates.md) | Export from Loopy, use a file as a base, make a new template from it |
 | 12 | [Getting the file onto the iPad](12-ipad.md) | Download first, then open in Loopy |
 | 13 | [Troubleshooting and safety](13-troubleshooting.md) | Archive copies, build 725 only, common errors |

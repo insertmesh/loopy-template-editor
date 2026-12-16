@@ -22,6 +22,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 LIB = HERE.parent / "editor" / "lib"
+# the page is GENERATED (editor\page\editor_core.template.html is made by lib\make_page.py): make it first, so a fresh copy of the repo works
+_gen = subprocess.run([sys.executable, "-I", str(HERE.parent / "editor" / "lib" / "make_page.py")], capture_output=True, text=True, encoding="utf-8")
+if _gen.returncode != 0:
+    print("make_page.py failed: " + (_gen.stderr or _gen.stdout)[-300:])
+    sys.exit(1)
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(HERE.parent / "editor"))
 import lp_core  # noqa: E402
@@ -106,12 +111,12 @@ try:
 
     print("3) Controllers page: profile controls")
     h2 = rd(LIB / "ctrl_v2.html")
-    ck("buttons New / Copy / Rename / Delete sit in the bar with the 'Viewing profile' selector",
-       re.search(r'Viewing profile <select id="profSel">.*?id="profOps".*?id="pNew".*?id="pCopy".*?id="pRen".*?id="pDel"', h2, re.S) is not None)
-    ck("the old list view button is still there", 'id="listBtn"' in h2 and "API.openList(curProf())" in rd(LIB / "ctrl_v2.js"))
+    ck("buttons New / Copy / Rename / Delete sit in the bar with the 'Edit profile' selector",
+       re.search(r'Edit profile <select id="profSel"[^>]*>.*?id="profOps".*?id="pNew".*?id="pCopy".*?id="pRen".*?id="pDel"', h2, re.S) is not None)
+    ck("the old list view button and page are gone (step 2)", 'id="listBtn"' not in h2 and "openList" not in rd(LIB / "ctrl_v2.js") and "openList" not in rd(LIB / "ctrl_view.js"))
     cv = rd(LIB / "ctrl_view.js")
-    ck("one implementation: the list view and the Controllers page both call doProfileOp / doProfileNew",
-       cv.count("doProfileOp(") >= 3 and cv.count("doProfileNew(") >= 3 and "createProfile(name, p.source, null)" in cv and cv.count("createProfile(name, p.source, null)") == 1)
+    ck("one implementation: the Controllers page calls doProfileOp / doProfileNew through CTRL_API.profileOps",
+       cv.count("doProfileOp(") >= 2 and cv.count("doProfileNew(") >= 2 and "createProfile(name, p.source, null)" in cv and cv.count("createProfile(name, p.source, null)") == 1, str((cv.count("doProfileOp("), cv.count("doProfileNew("))))
 
     print("page-side checks (node, stubbed DOM)")
     print("plugin library: the same plugin as instrument AND as MIDI plugin (same identifier, same state)")

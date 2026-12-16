@@ -177,8 +177,7 @@ try:
         jf = tmp / "page_main.js"
         jf.write_text(big, encoding="utf-8")
         ck("node --check of the generated page script", subprocess.run([node, "--check", str(jf)], capture_output=True).returncode == 0)
-        ck("the controllers page and the global profiles page are valid scripts", all(subprocess.run([node, "--check", str(f)], capture_output=True).returncode == 0
-           for f in [tmp / "g.js"] if f.write_text(re.findall(r"<script>(.*?)</script>", (LIB / "globals.html").read_text(encoding="utf-8"), flags=re.S)[-1], encoding="utf-8") or True))
+        ck("the old Global profiles page (globals.html) is gone; the Controllers page script is valid (checked above)", not (LIB / "globals.html").exists())
 finally:
     ck("source file unchanged", sha(SOURCE) == src_sha)
     shutil.rmtree(tmp, ignore_errors=True)

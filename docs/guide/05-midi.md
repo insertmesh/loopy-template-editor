@@ -54,8 +54,6 @@ Tick **Controller map** at the bottom of the editor. A strip opens with one box 
 ## Change many mappings at once
 
 - **Find & replace** with **include hardware bindings** ticked changes a target in actions **and** in controller mappings: [Find & replace](10-find-replace-and-bulk-tools.md#find--replace-a-target).
-- **Hardware bindings…** lists every mapping of the project: [Hardware bindings](10-find-replace-and-bulk-tools.md#hardware-bindings).
-
-![Hardware bindings: every mapping, by profile](../images/midi/hardware-bindings.webp)
+- **Export as CSV…** on the [Controllers](07-controllers.md#export-as-csv) page lists every mapping of the project and the global profiles in one spreadsheet file.
 
 Next: [Mixer](06-mixer.md)

@@ -35,6 +35,8 @@ button.danger:hover{border-color:var(--ghost)}
 body.m-edit #editRow{display:flex}
 .layer{color:var(--txt);background:#1b1b22;border:1px solid var(--line);border-radius:5px;padding:2px 8px}
 .layer b{color:var(--acc)}
+#layerInfo{flex:0 0 100%;min-height:24px;box-sizing:border-box}
+#layerInfo .layer{display:inline-block}
 /* page */
 #page{position:relative;background:var(--pagebg);border:1px solid var(--line);flex:none}
 .w{position:absolute;border:2px solid #444;border-radius:4px;overflow:visible;cursor:pointer;font-size:10px;line-height:1.1;padding:2px 3px;color:#fff;background:#141418}
@@ -88,6 +90,13 @@ body.nowarn .dot{display:none}
 .s.st-fn.fnon .fn{color:#000;text-shadow:none}
 .s .fn{font:800 10px "Segoe UI";letter-spacing:.04em;pointer-events:none;color:#fff;background:rgba(0,0,0,.55);padding:0 3px;border-radius:3px}
 .s.st-fn.fnon .fn{background:transparent}
+.s.fnb{outline:3px solid var(--acc);outline-offset:1px}
+.s.fnb.fnon{box-shadow:0 0 0 4px rgba(47,240,216,.35),0 0 14px var(--acc)}
+.s.fnb.fnon .fn{background:var(--acc);color:#000;text-shadow:none}
+.s .fn i{display:block;font:600 8px "Segoe UI";font-style:normal;opacity:.85}
+.s.st-nonum{background:repeating-linear-gradient(135deg,rgba(150,150,165,.4) 0 4px,transparent 4px 9px);border:3px dashed #8a8a98}
+.s.setbtn{outline:3px dashed #fff;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,255,255,.3);z-index:6}
+.s.setbtn::after{content:attr(data-n);position:absolute;left:-8px;top:-8px;min-width:18px;height:18px;border-radius:9px;background:#fff;color:#000;font:700 11px/18px "Segoe UI";text-align:center;padding:0 4px;pointer-events:none}
 .s.st-newshape{border:3px dashed #fff;background:rgba(255,255,255,.12)}
 .s .tag{pointer-events:none;white-space:nowrap;max-width:100%;overflow:hidden;font-weight:600}
 body.nolabels .s .tag{display:none}
@@ -127,6 +136,7 @@ input[type=range]{padding:0;width:90px;vertical-align:middle}
 .card.new{border-color:var(--mapb)}
 .card .acts{position:absolute;right:6px;top:5px;display:flex;gap:4px}
 .card .acts button{padding:0 6px;font-size:11px}
+.card .acts.below{position:static;margin-top:6px;flex-wrap:wrap;align-items:center}
 .card .bad{color:var(--goneb);font-weight:600}
 .chip{display:inline-block;padding:0 6px;border-radius:9px;font-size:10px;background:#26262e;margin-right:3px}
 .chip.new{background:#1f4a1b;color:#cfffc8}.chip.saved{background:#123a4a;color:#bfeaff}.chip.applied{background:#3a2f12;color:#ffe2a8}.chip.guess{background:#4a3a12;color:#ffe2a8}
@@ -162,3 +172,22 @@ table.pairs td.n{color:#000;background:var(--acc);text-align:center;font-weight:
 .s .newnum{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;pointer-events:none;white-space:nowrap;background:#ffd400;color:#000;font:800 14px/16px "Segoe UI";padding:0 5px;border-radius:9px;border:2px solid #000;box-shadow:0 0 0 2px #ffd400,0 1px 6px rgba(0,0,0,.7);text-shadow:none}
 .s .newnum.bad{background:#ff5a5a;color:#fff;box-shadow:0 0 0 2px #ff5a5a}
 .s.hasnew .tag,.s.hasnew .dot{display:none}
+
+/* build 3 step 1: View / Edit profiles */
+.dd{position:relative;display:inline-block}
+#viewPanel{display:none;position:absolute;left:0;top:100%;z-index:60;min-width:300px;max-width:460px;max-height:60vh;overflow:auto;padding:8px 10px;background:#15151d;border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.6)}
+#viewPanel.on{display:block}
+#viewPanel h5{margin:6px 0 3px;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+#viewPanel label{display:flex;align-items:center;gap:6px;padding:2px 0;font-size:12px;cursor:pointer}
+#viewPanel label.ed{color:var(--acc)}
+#viewPanel .vact{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.gcopy{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;margin-bottom:8px;border:1px solid var(--glob);border-radius:6px}
+.gcopy b{color:var(--glob)}
+.mcount{position:absolute;right:-7px;top:-7px;min-width:17px;height:17px;border-radius:9px;background:var(--glob);color:#000;font:700 11px/17px "Segoe UI";text-align:center;z-index:9;pointer-events:none;padding:0 4px}
+.w .mcount{right:2px;top:2px}
+.chip.bad{background:#5a1c1c;color:#ffc9c9}
+
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;align-items:center;justify-content:center}
+.dlg .box{background:#1a1a22;border:1px solid var(--line);border-radius:8px;padding:14px 18px;max-width:560px;max-height:80vh;overflow:auto;box-shadow:0 8px 30px #000}
+.dlg .row{display:flex;gap:8px;align-items:center;margin-top:8px}
+#csvList label{display:block;padding:2px 0}

@@ -45,11 +45,9 @@ Replaces **every instance** of one plugin with another plugin that is **already 
 
 The new plugin isn't in the project yet? Add it first with the [Plugins](09-plugins.md) view, save, then retire the old one.
 
-## Hardware bindings
+## Controller mappings
 
-**Hardware bindings…** lists every controller binding stored in the project: one block per controller profile, with **control**, **action** and **does this now** (the target in plain words).
-
-It is a read-only list. To change targets use **Find & replace a target…** (button at the bottom, or tick **include hardware bindings** above). To remap controls use the [Controllers](07-controllers.md) view.
+The old **Hardware bindings…** list is gone. To see every controller binding use **Export as CSV…** on the [Controllers](07-controllers.md#export-as-csv) page. To change targets use **Find & replace a target…** (or tick **include hardware bindings** above). To remap controls use the [Controllers](07-controllers.md) view.
 
 ## Other ways to change many things at once
 

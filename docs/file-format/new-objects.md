@@ -105,6 +105,8 @@ What the writer needs to create one, key by key:
 - whether `Project.storedUserDefaults` or `activeControlProfileNames` care;
 - whether a `Thumbnail.jpg` refresh or an `Info.plist` `Date` change is needed for creates. For edits it is not: the Push never touches either, and edited files open fine.
 
+> **Update 2026-12-15 (round 1):** the writer now also creates an `AudioBus` (+ `Project.audioBuses` + `Project.mixerChannelsOrder`), an `AudioBusSend` (+ the owner's `sends`) and a placeholder `HardwareAudioSource` (+ `Project.audioSources` + `Project.mixerChannelsOrder`), as a copy of a row Loopy wrote in the same project (see `docs/save-flow-api.md`, "Round 1 additions"). A bus needs no `AudioBusAudioSource`: in the two sample projects 1 of 17 listed buses has one. Not confirmed on the iPad yet. The section below is the older state.
+
 ## 6. What the Push can and cannot write
 
 The Push can create exactly two types: widgets (7 kinds) and `Effect` rows. It can also rename a colour (`{"mixer":{"p":{"<id>":{"name":"…"}}}}`).

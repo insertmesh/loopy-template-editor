@@ -195,7 +195,7 @@ function teSvFinish(r, fullPayload, pageSkipped){
   const mode = r.mode || "project", hist = r.history || {};
   const L = {at: Date.now(), mode: mode, file: r.file || TE.file, ok: true, nothing: !!r.nothing, message: r.message || "", skipped: r.skipped || [], warnings: r.warnings || [],
              lines: r.lines || [], steps: r.steps || [], archive: r.archive || r.backup || "", notes: r.notes || [], histNotes: hist.notes || [], pageSkipped: pageSkipped || [], shown: false,
-             globalsNote: (r.globals && r.globals.length) ? "Global profiles are saved as new folders next to the originals. Load them in Loopy yourself; the old ones stay as they are." : ""};
+             globalsNote: (r.globals && r.globals.length) ? "Global profiles are saved under their own name; the old version is in the folder archive beside it. Copy the changed profiles to the iPad yourself and load them in Loopy." : ""};
   const ex = [];   // what this save wrote outside the project file
   if (r.shapes && r.shapes.length) ex.push("controller shapes");
   if (r.numbers && r.numbers.controls) ex.push("MIDI numbers");
@@ -243,6 +243,7 @@ async function teSvPreviewBox(box, P){   // what the writer will skip / warn abo
   if (real.length) h += "<div class='warn' style='border-color:#ff7a7a;color:#ffd0d0'><b>✗ " + real.length + " item(s) will be skipped</b> — everything else is still written:" + teSvList(real.map(teSvWhat)) + "</div>";
   if (gone.length) h += "<div class='hint'><b>Ignored, already gone (" + gone.length + "):</b>" + teSvList(gone.map(teSvWhat)) + "</div>";
   if (warn.length) h += "<div class='warn'><b>⚠ " + warn.length + " warning(s)</b> — written anyway:" + teSvList(warn.map(esc)) + "</div>";
+  if ((r.notes || []).length) h += "<div class='hint'><b>Notes</b>" + teSvList(r.notes.map(esc)) + "</div>";
   const G = r.ghost_lines || [];   // actions on other widgets / hardware that point at a widget this save deletes: one choice for all
   if (G.length) h += "<div class='warn'><b>" + G.length + " action(s) on other widgets / hardware point at the widget(s) you delete:</b>" +
     "<div style='max-height:9em;overflow:auto;margin:4px 0;font-family:monospace;font-size:11px'>" + G.map(esc).join("<br>") + "</div>" +

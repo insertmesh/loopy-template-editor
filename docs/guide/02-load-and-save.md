@@ -25,7 +25,7 @@ Every page and view works the same way:
 **edit → Apply to draft → Changes list → Save project / Save new version / Save as new project**
 
 1. **Edit** anything: move or resize a widget, rename a page, change an action, a colour or a mixer setting, a controller shape or a MIDI number. You see the edit on screen at once.
-2. **Apply to draft (N)** in the top row moves everything you did since the last apply into the **Changes** list. N is the number of edits that are not applied yet. The button is in the top row on every page and view (layout, mixer, plugins, controllers, hardware bindings, find & replace). The small **Apply** buttons inside a panel (for example on an action draft) do the same for their own part.
+2. **Apply to draft (N)** in the top row moves everything you did since the last apply into the **Changes** list. N is the number of edits that are not applied yet. The button is in the top row on every page and view (layout, mixer, plugins, controllers, find & replace). The small **Apply** buttons inside a panel (for example on an action draft) do the same for their own part.
 3. The **Changes** tab (on the right) lists what is applied, grouped by page, with the time of the apply. Controller shapes, MIDI numbers and global profiles are marked **applies to all projects**: they are written to the editor's own controller files, not to your project.
 4. **Save** the project (see below). Edits that are not applied yet are applied automatically at a save, and the save window lists them separately, so nothing is saved unseen and nothing is left out.
 
@@ -46,13 +46,13 @@ New pages, colours, clips, widgets and plugins get their real id when you save. 
 
 1. Click **Save project** in the top row.
 2. The window asks **Do you want to overwrite the file "<name>"?** and says that an **archive copy** of the current file is made first (in the `archive\` folder next to it).
-3. It lists the applied changes, then the edits that are **not applied yet** (they are applied now), the things that apply to all projects, and anything the save will skip or warn about. A red box **cannot be written by this save** names changes that are in the Changes list but that the editor has no way to write yet (for example a new bus, the Toggle checkbox on its own, or "Remove leftover trigger IDs"). In the Changes list such a line also says **NOT written by Save**. The file keeps what it has for those; everything else is written.
+3. It lists the applied changes, then the edits that are **not applied yet** (they are applied now), the things that apply to all projects, and anything the save will skip or warn about. A red box **cannot be written by this save** names changes that are in the Changes list but that the editor has no way to write yet (for example the Toggle checkbox on its own). In the Changes list such a line also says **NOT written by Save**. The file keeps what it has for those; everything else is written.
 4. **Save project** writes. **Cancel** writes nothing.
 5. The editor reloads itself from the new file, so nothing that was already written can be sent a second time. A result window shows, in plain words:
    - what was written and the **archive copy** that was made,
    - **NOT written:** every item the editor had to leave out and why. One bad item never stops the others. A small grey list names things that were already gone,
    - the same **NOT written** list also names the changes the editor could not write at all, and controller numbers, shapes or global profiles that could not be written after the project was saved (the project itself is saved in that case),
-   - **Warnings** (for example overlapping widgets, or a copy of a widget that no longer exists, which is made as a plain new widget): marked red while you edit, written anyway),
+   - **Warnings** (amber; written anyway): for example overlapping widgets, a copy of a widget that no longer exists (made as a plain new widget), or a **hardware input placeholder** ("on the iPad, tap it and choose Replace to connect a real input"; not confirmed on the iPad yet). The same warnings are shown in the save window before you save,
    - **Notes** (archive clean-up, history file notes). **Last save** in the top row shows the result again.
 
 If nothing at all has changed, **Save project** only says "Nothing to write".

@@ -3,6 +3,7 @@ Run: py -3 -I -X utf8 test_clip_delete.py [project.lpproj]. Default source: test
 Checks: clips + their playback wrappers / layers gone, their pages no longer list them, 0 dangling refs, one
 TrackPlaybackSequenceTrack per remaining clip, a clip already gone is skipped (not a stop), and a widget may move
 onto the place of a clip deleted in the same save (the overlap check ignores deleted clips)."""
+import json
 import shutil
 import sys
 import tempfile
@@ -83,7 +84,9 @@ try:
     ck("already-deleted clip is skipped, save goes on", r.get("ok") is not False, r.get("error", ""))
     # a widget id passed as a clip is still refused
     r = push(w, base_payload(deletedClips=[str(wid)]))
-    ck("a widget passed as a clip is refused", r.get("ok") is False and "not a clip" in r.get("error", ""))
+    # round 1 (2026-12-15): this no longer stops the save: only that item is skipped and named, the object stays as it is
+    ck("a widget passed as a clip is skipped and named (no stop)", r.get("ok") is not False and any("not a clip" in x.get("why", "") for x in (r.get("skipped") or [])), json.dumps(r.get("skipped") or r.get("error"))[:200])
+    ck("... and the widget is still there", wid in lp_core.read_project(w).objs)
     # a NEW clip on the same page + a clip delete in ONE save (Samuel 2026-12-09: "did not land as intended")
     p2 = lp_core.read_project(w)
     O2 = p2.objs

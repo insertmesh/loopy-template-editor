@@ -29,7 +29,7 @@ Good to know:
 | Balance | left / right (**Shift** = fine) | centre |
 | Send dial | up / down (**Shift** = fine) | switches between 0 % and 100 % |
 
-For exact numbers, click the strip name: the **Mixer** tab on the right shows number fields for gain, balance, mute and solo.
+For exact numbers, click the strip name: the **Mixer** tab on the right shows number fields for gain, balance, mute and solo. For hardware and plugin inputs it also has **Monitor on**; this is saved with the project. (**Mute position = Input** is not saved yet.)
 
 ## Effects
 
@@ -41,6 +41,8 @@ For exact numbers, click the strip name: the **Mixer** tab on the right shows nu
 - **Right-click** for: turn on/off, **Show / Hide button in layout**, move up or down, move to pre-/post-fader, **Make independent copy**, **Remove from this strip**, and "Select all…" helpers.
 
 A link mark with a number (🔗N) means one effect is shared by N strips: on/off and every setting apply everywhere. Letters after a name (A, B…) tell instances apart.
+
+**Plugin letters.** Like Loopy, the editor gives each separate copy of the same plugin a letter: **A, B, C…**. This works for effects, AUv3 instruments and MIDI plugins. A plugin that exists only once has no letter. A shared use (one instance on several strips) is one copy, so it shows the same letter everywhere. The letters are the same in the mixer, the Chains view, the action target lists, the plugin parameter lists, Find & replace, the retire and swap windows, the controller mapping targets and the Changes list. In the pickers an effect also shows where it sits: the colour, bus, input or main output, pre- or post-fader, and **shared by N** when several strips use it. The letters are only for display: the file and the action targets keep the stored ids. The file itself stores no letter. The editor numbers the copies in the order of their ids in the file; Loopy may number them differently (not confirmed on the iPad).
 
 ### Add an effect
 Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
@@ -74,10 +76,17 @@ Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
 
 ![Add to the mixer](../images/mixer/add-menu.png)
 
-- **🎤 Hardware input** (named "Input N").
+- **🎤 Hardware input (placeholder)** (named "Input N"): see "Hardware input placeholder" below.
 - **🎹 AUv3 instrument** — to get a working copy of an instrument, use the [Plugins](09-plugins.md) view instead.
 - **🎛️ MIDI** devices and the on-screen keyboard.
-- **● New colour…** and **🚌 Bus** (named "Bus N").
+- **● New colour…** and **🚌 Bus** (named "Bus N"). A new bus is written when you save: its name, fader, mute and solo are the ones you set, and it appears at the end of the Buses section. Sends you add to it (from a colour, an input or another bus) are written in the same save. Effects on a brand-new bus are not written yet: save first, then add them.
+
+### Hardware input placeholder
+**＋ Add ▾ → 🎤 Hardware input (placeholder)** makes an audio input that is not tied to a real input channel yet. It is written like the inputs that are already in the project (it copies the shape and the input-channel setting of one of them), with the name, level, mute and colours you chose. You can use it as the target of widgets, actions and sends like any other input.
+
+On the iPad, tap the input and choose **Replace** to connect a real input. **Not confirmed on the iPad yet.**
+
+The save window shows an **amber warning** before and after the save: "Hardware input 'X' is a placeholder: on the iPad, tap it and choose Replace to connect a real input."
 
 ## Colours
 

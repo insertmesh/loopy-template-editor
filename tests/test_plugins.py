@@ -2,6 +2,7 @@ r"""15_plugin_browser test: the Plugins tab writer (MOCKUP.md § v08.1 items 1-8
 one Push (lib\lp_push05.py). Run: py -3 -I -X utf8 test_plugins.py [project.lpproj]
 Source default TEMPLATES\Base\Editor_Base.lpproj. Works on temp copies only; the source must stay byte-identical."""
 import hashlib
+import json
 import plistlib
 import re
 import shutil
@@ -137,7 +138,9 @@ if r.get("ok"):
 
 print("5. remove / reorder / pre<->post (item 7) and the dead-row rule")
 r = push({"mixer": {"p": {"1": {"pre": []}}}})
-ck("removing an effect from its last strip without del is refused", not r.get("ok") and "no strip" in r.get("error", ""), r.get("error", "")[:60])
+# since the 2026-12-14 save rework the save does not stop for this: that one item is skipped and named, nothing is written, the file stays valid
+ck("removing an effect from its last strip without del is skipped and reported (nothing written)", r.get("ok") and any("no strip" in x.get("why", "") for x in r.get("skipped", [])) and sha(r["file"]) == src_sha,
+   json.dumps(r.get("skipped") or r.get("error", ""))[:100])
 r = push({"mixer": {"p": {"1": {"pre": []}}, "del": {"76": True}}})
 ck("... with del: ok, row deleted", r.get("ok") and 76 not in r["p"].objs, r.get("error", ""))
 r = push({"mixer": {"p": {"58": {"pre": [59, 61, 62, 65], "post": [64, 66, 67, 68, 69, 70, 71, 74, 75]}}}})
@@ -208,10 +211,23 @@ cases = [
     ("one effect twice in a list", {"mixer": {"add": {"n": {"t": "Effect", "lib": "reverb"}}, "p": {"2": {"post": ["n", "n"]}}}}, "twice"),
     ("a new object type not supported", {"mixer": {"add": {"n": {"t": "AudioBus"}}}}, "not written yet"),
 ]
+# since the 2026-12-14 save rework a bad item is SKIPPED and named (the rest of the save is written); only a HardStop still stops the save.
+HARD_STOP = {"MIDI plugin without destination"}          # lp_push05 raises HardStop for it: the whole save still stops, nothing written
+PARTIAL = {"new strip + strip order in one push"}        # the new strip is written, only the strip order is skipped
 for label, pl, msg in cases:
     r = push(pl)
-    ck(label + " -> refused", not r.get("ok") and msg in r.get("error", ""), r.get("error", "")[:70])
-    ck(label + " -> file untouched", sha(r["file"]) == src_sha)
+    if label in HARD_STOP:
+        ck(label + " -> refused (hard stop)", not r.get("ok") and msg in r.get("error", ""), r.get("error", "")[:70])
+        ck(label + " -> file untouched", sha(r["file"]) == src_sha)
+    elif label in PARTIAL:
+        new_ids = (set(r["p"].objs) - set(base.objs)) if r.get("ok") and r.get("p") else set()
+        ck(label + " -> the order is skipped and named, the new strip is written", r.get("ok") and any(msg in x.get("why", "") for x in r.get("skipped", [])) and len(new_ids) >= 1,
+           json.dumps(r.get("skipped") or r.get("error", ""))[:70])
+        ck(label + " -> the strip order is unchanged and the file is valid", r.get("ok") and ids(proj(r["p"]), "mixerChannelsOrder")[:len(ids(proj(base), "mixerChannelsOrder"))] != [] and
+           [x for x in ids(proj(r["p"]), "mixerChannelsOrder") if x not in new_ids] == ids(proj(base), "mixerChannelsOrder") and not lp_push05._no_dangling(r["p"].objs))
+    else:
+        ck(label + " -> skipped and named, nothing written", r.get("ok") and any(msg in x.get("why", "") for x in r.get("skipped", [])), json.dumps(r.get("skipped") or r.get("error", ""))[:70])
+        ck(label + " -> file untouched", sha(r["file"]) == src_sha)
 
 print("10. crash invariants on a made-up library row")
 lib = plugin_lib.load()

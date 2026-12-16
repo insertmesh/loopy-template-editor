@@ -138,6 +138,8 @@ def split(p, payload):
         add("deletedClips", str(k), k, f"delete {_obj_name(p, k)}")
     if payload.get("orphanClips"):
         add("orphanClips", "orphanClips", True, "remove clips that sit on no page")
+    if payload.get("orphanTriggers"):
+        add("orphanTriggers", "orphanTriggers", True, "remove leftover trigger IDs from the on-screen control profile")
     mx = payload.get("mixer")
     dg = payload.get("deletedGroups")
     if dg is None and isinstance(mx, dict):
@@ -222,6 +224,8 @@ def build(options, items):
             out[k].append(v)
         elif k == "orphanClips":
             out["orphanClips"] = True
+        elif k == "orphanTriggers":
+            out["orphanTriggers"] = True
         elif k == "deletedGroups":
             out["deletedGroups"].append(v)
         elif k == "mx_del":

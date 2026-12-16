@@ -31,6 +31,12 @@ import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 import data_build  # noqa: E402
 
+# the page is GENERATED (editor\page\editor_core.template.html is made by lib\make_page.py and is not kept in a fresh copy of the repo): make it first
+_gen = subprocess.run([sys.executable, "-I", str(LIB / "make_page.py")], capture_output=True, text=True, encoding="utf-8")
+if _gen.returncode != 0 or not (HERE.parent / "editor" / "page" / "editor_core.template.html").exists():
+    print("make_page.py failed: " + (_gen.stderr or _gen.stdout)[-300:])
+    sys.exit(1)
+
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 SHOW = "--lines" in sys.argv
 SOURCE = Path(args[0]) if args else HERE / "samples" / "TE_Demo.lpproj"

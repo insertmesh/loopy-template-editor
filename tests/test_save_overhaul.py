@@ -27,6 +27,11 @@ import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# the page is GENERATED (editor\page\editor_core.template.html is made by lib\make_page.py): make it first, so a fresh copy of the repo works
+_gen = subprocess.run([sys.executable, "-I", str(HERE.parent / "editor" / "lib" / "make_page.py")], capture_output=True, text=True, encoding="utf-8")
+if _gen.returncode != 0:
+    print("make_page.py failed: " + (_gen.stderr or _gen.stdout)[-300:])
+    sys.exit(1)
 sys.path.insert(0, str(HERE.parent / "editor" / "lib"))
 sys.path.insert(0, str(HERE.parent / "editor"))
 import lp_core  # noqa: E402

@@ -82,8 +82,8 @@ op("global profile edit", (R, p) => R(`commit(()=>{ E.ctrlGlobals={ "/x/p.lpcont
 op("save points trim", (R, p) => R(`commit(()=>{ E.savePts={keep:0,remove:1,total:1}; })`));
 // kinds the editor cannot write: they must be NAMED by the safety net (teCoverage)
 op("[unwritable] Toggle checkbox alone", (R, p) => R(`setField(${q(p.btn)}, {toggle:true})`), true);
-op("[unwritable] remove leftover trigger IDs", (R, p) => R(`commit(()=>{ E.orphans=true; })`), true);
-op("[unwritable] new bus", (R, p) => R(`mxAddBus("AuditBus",true)`), true);
+op("remove leftover trigger IDs", (R, p) => R(`commit(()=>{ E.orphans=true; })`));
+op("new bus", (R, p) => R(`mxAddBus("AuditBus",true)`));
 op("[unwritable] colour of a clip (not possible in the page)", (R, p) => R(`commit(()=>setEdit(${q(p.clip)}, {color:"#123456"}))`), true);
 
 (async () => {

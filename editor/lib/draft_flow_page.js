@@ -26,7 +26,7 @@ changes = function(){
     out.push({uid: "__sh" + dev, page: 99, cls: "act", rev: "shp", t: "Controller shapes · " + esc(dev), s: esc(s.sum || (Object.keys(s.shapes || {}).length + " shape(s)")) + " · written to the controller's own file when you save"}); });
   Object.keys(E.ctrlGlobals || {}).forEach(path=>{ const g = E.ctrlGlobals[path];
     out.push({uid: "__gl" + path, page: 99, cls: "act", rev: "glb", t: "Global profile · " + esc(g.label || path), s: esc(g.sum || ((g.edits || []).length + " edit(s)")) +
-      " · saved as a NEW folder " + esc(g.name || "") + " next to the original; load it in Loopy yourself"}); });
+      " · changes this profile itself when you save; the old one is copied into archive first"}); });
   if (E.savePts) out.push({uid: "__sp", page: 99, cls: "del", rev: "sp", t: "Remove " + E.savePts.remove + " save point(s) from the file",
     s: "keeps the newest " + E.savePts.keep + " · <b>Loopy can't undo this</b>"});
   return out.sort((a, b)=>a.page - b.page);
@@ -168,8 +168,8 @@ function teRemoveData(X, c){
     if (uid.indexOf("__dg") === 0){ const id = uid.slice(4); E.deletedGroups = (E.deletedGroups || []).filter(x=>String((x && x.id) || x) !== id); }
     else if (uid.indexOf("__ds") === 0){ const s = uid.slice(4); E.deletedScenes = (E.deletedScenes || []).filter(x=>String(x.sid) !== s); }
     else if (c.rev == "num"){ const s = uid.slice(4), i = s.indexOf("\u0000"), dev = s.slice(0, i), id = s.slice(i + 1), d = (E.ctrlNums || {})[dev];
-      if (d){ if (id === "#offsets"){ delete d.offs; delete d.offsOld; } else if (d.c) delete d.c[id];
-        if (!Object.keys(d.c || {}).length && !d.offs) delete E.ctrlNums[dev]; if (!Object.keys(E.ctrlNums).length) delete E.ctrlNums; } }
+      if (d){ if (id === "#offsets"){ delete d.offs; delete d.offsOld; } else if (id === "#banks"){ delete d.banks; delete d.banksOld; } else if (d.c) delete d.c[id];
+        if (!Object.keys(d.c || {}).length && !d.offs && !d.banks) delete E.ctrlNums[dev]; if (!Object.keys(E.ctrlNums).length) delete E.ctrlNums; } }
     else if (c.rev == "shp"){ if (E.ctrlShapes){ delete E.ctrlShapes[uid.slice(4)]; if (!Object.keys(E.ctrlShapes).length) delete E.ctrlShapes; } }
     else if (c.rev == "glb"){ if (E.ctrlGlobals){ delete E.ctrlGlobals[uid.slice(4)]; if (!Object.keys(E.ctrlGlobals).length) delete E.ctrlGlobals; } }
     else if (c.rev == "sp"){ delete E.savePts; }
@@ -229,8 +229,7 @@ function teCoverage(X){   // X = the state to check (default: the applied state,
       if (JSON.stringify(teWith(Y, ()=>buildPushPayload())) !== base) return;
     } catch (err) { return; }
     out.push({what: strip(c.t), kind: "error", key: c.key,
-      why: c.fix == "orphans" ? "the editor cannot remove these trigger IDs from the file yet; they stay as they are (harmless: they do nothing in Loopy)"
-         : c.fix == "toggle" ? "the Toggle checkbox alone cannot be written: a toggle is a Toggle action list (use Make Toggle in Problems, or add the actions); the button stays as it is"
+      why: c.fix == "toggle" ? "the Toggle checkbox alone cannot be written: a toggle is a Toggle action list (use Make Toggle in Problems, or add the actions); the button stays as it is"
          : c.mx ? "the editor cannot write this kind of mixer change yet"
          : "the editor has no way to write this kind of change yet; the file keeps what it has"});
   });
@@ -337,7 +336,7 @@ function teBuildPayload(state){
     const P = _p.apply(this, arguments);
     const sh = Object.keys(E.ctrlShapes || {}).map(dev=>{ const s = E.ctrlShapes[dev], o = {device: dev, shapes: s.shapes}; if (s.crop) o.crop = s.crop; if (s.hidden) o.hidden = s.hidden; return o; });
     if (sh.length) P.shapes = sh;
-    const gl = Object.keys(E.ctrlGlobals || {}).map(path=>{ const g = E.ctrlGlobals[path], o = {path, edits: g.edits}; if (g.name) o.name = g.name; return o; });
+    const gl = Object.keys(E.ctrlGlobals || {}).map(path=>{ const g = E.ctrlGlobals[path], o = {path, edits: g.edits}; if (g.token) o.token = g.token; return o; });
     if (gl.length) P.globals = gl;
     if (E.savePts) P.savepoints = {keep: E.savePts.keep, remove: E.savePts.remove};
     return P;
@@ -350,7 +349,8 @@ const TE_SAVE_MODES = {
   version: {title: "Save new version", btn: "Save new version"},
   as: {title: "Save as new project", btn: "Save as new project"}
 };
-function teEntryLine(c){ return "<li><b>" + esc(strip(c.t)) + "</b> <span class='g'>— " + esc(strip(c.s).slice(0, 160)) + (c.all ? " · applies to all projects" : "") + "</span></li>"; }
+function tePlain(s){ return strip(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"); }   // a Changes row is HTML: back to text before it is escaped again
+function teEntryLine(c){ return "<li><b>" + esc(tePlain(c.t)) + "</b> <span class='g'>— " + esc(tePlain(c.s).slice(0, 160)) + (c.all ? " · applies to all projects" : "") + "</span></li>"; }
 async function teSaveOpen(mode){
   const M = TE_SAVE_MODES[mode], d = tePendingDiff(), we = d.entries;
   if (mode == "project" && teSvNothingBox()) return;
@@ -375,7 +375,7 @@ async function teSaveOpen(mode){
   }
   if (sp) h += "<div class='warn'><b>This removes " + sp.remove + " save point(s) from the file.</b> Loopy can't undo this: the iPad can no longer go back to " + (sp.remove == 1 ? "that state" : "those states") + ".</div>";
   if (allP.length) h += "<div class='warn'><b>Applies to all projects (" + allP.length + "):</b> controller shapes, MIDI numbers and global profiles are written to the editor's own controller files, not to the project." +
-    "<ul>" + allP.map(teEntryLine).join("") + "</ul>" + (hasGlobals ? "Global profiles are saved as new folders next to the originals. You still load them in Loopy yourself." : "") + "</div>";
+    "<ul>" + allP.map(teEntryLine).join("") + "</ul>" + (hasGlobals ? "Global profiles change themselves when you save; each old one is copied into an archive folder beside it first. You still copy them to the iPad yourself." : "") + "</div>";
   if (pend.length) h += "<div class='sk' style='border-color:var(--act);color:#ffe9b0'><b>Not applied yet (" + pend.length + ")</b> — you have not used “Apply to draft” for these. They are applied now and saved too:<ul>" +
     pend.map(i=>teEntryLine(i.e)).join("") + "</ul></div>";
   if (gone.length) h += "<div class='hint'><b>Undone since the last apply (" + gone.length + ")</b> — these are not saved:<ul>" + gone.map(i=>"<li>" + esc(strip(i.e.t)) + "</li>").join("") + "</ul></div>";
@@ -466,19 +466,12 @@ function teGlobalStage(path, g){   // g = {name, edits:[...], label, sum}; no ed
   });
   return g && (g.edits || []).length ? 1 : 0;
 }
-function teGlobalsOpen(){
-  let v = document.getElementById("cglob");
-  if (!v){ v = document.createElement("div"); v.id = "cglob"; v.style.cssText = "display:none;position:fixed;inset:0;z-index:9100;background:#111"; document.body.appendChild(v); }
-  v.innerHTML = '<iframe src="/globals" style="border:0;width:100%;height:100%;display:block"></iframe>'; v.style.display = "block";
-}
-function teGlobalsClose(){ const v = document.getElementById("cglob"); if (v){ v.style.display = "none"; v.innerHTML = ""; } }
 (function(){
   const A = window.CTRL_API; if (!A) return;
   A.shapes = ()=>JSON.parse(JSON.stringify(E.ctrlShapes || {}));
   A.stageShapes = (device, cur, base, label)=>teShapesStage(device, cur, base, label);
   A.globals = ()=>JSON.parse(JSON.stringify(E.ctrlGlobals || {}));
   A.stageGlobal = (path, g)=>teGlobalStage(path, g);
-  A.openGlobals = teGlobalsOpen; A.closeGlobals = teGlobalsClose;
   A.newItems = ()=>({widgets: (E.added || []).length, pages: (E.newPages || []).length});   // things made in this session that have no real id until the save
 })();
 
@@ -491,7 +484,7 @@ teUpdateTopDf();   // the button starts with the right text and state
    three save buttons are always there. --tetop follows the real height of the top row (it wraps to two rows on a narrow screen). */
 (function(){
   const st = document.createElement("style");
-  st.textContent = "#top{position:relative;z-index:9600}#plroot,#cv,#cv2,#cglob{top:var(--tetop,52px)!important}#modal{top:var(--tetop,52px)!important;z-index:9500}#toast{z-index:9700}#top #recent{width:140px;max-width:140px}";
+  st.textContent = "#top{position:relative;z-index:9600}#plroot,#cv,#cv2{top:var(--tetop,52px)!important}#modal{top:var(--tetop,52px)!important;z-index:9500}#toast{z-index:9700}#top #recent{width:140px;max-width:140px}";
   document.head.appendChild(st);
   const top = document.getElementById("top");
   const fit = ()=>{ try { const h = top && top.offsetHeight; if (h) document.documentElement.style.setProperty("--tetop", h + "px"); } catch (err) {} };

@@ -18,12 +18,14 @@ Only this PC can reach the server (127.0.0.1); every POST needs the X-TE: 1 head
 import html as _html
 import json
 from datetime import datetime
+import os
 import shutil
 import socket
 import subprocess
 import sys
 import threading
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -36,7 +38,8 @@ import ctrl_view  # noqa: E402  (21_controller_remap: data for the Controllers v
 import make_page  # noqa: E402,F401  (regenerates page/editor_core.template.html on start)
 import lp_push05  # noqa: E402  (05_actions: Push incl. actions + new/deleted widgets)
 import save_flow  # noqa: E402  (2026-12-14: archive, next version, history CSV)
-import global_profiles  # noqa: E402  (R9: app-level controller profiles, edited as a NEW zip copy)
+import ctrl_csv  # noqa: E402  (Controllers page: Export as CSV)
+import global_profiles  # noqa: E402  (R9: app-level controller profiles, overwritten after a backup)
 import plugin_lib  # noqa: E402  (15_plugin_browser: plugin library for the Plugins tab)
 
 LOCK = threading.Lock()
@@ -44,7 +47,7 @@ STATE = {"path": None, "token": None, "loadId": 0}
 RECENT_FILE = HERE / "recent_projects.json"
 # what a Push / Save as takes from the page (23_save_points: + savepoints {keep, remove}, version for archive\)
 PAYLOAD_KEYS = ("edits", "actions", "added", "deleted", "deletedScenes", "deletedGroups", "ghosts", "mixer", "hw",
-                "create", "refs", "savepoints", "withClips", "orphanClips", "deletedClips",   # 24_ui_fixes: Delete page flags
+                "create", "refs", "savepoints", "withClips", "orphanClips", "deletedClips", "orphanTriggers",   # 24_ui_fixes: Delete page flags
                 "numbers")   # controller MIDI numbers (Controllers view): written to app\controllers, not into the .lpproj
 # 2026-12-14 save flow: sent next to the payload, never part of the .lpproj write: "numbers", "shapes" (controller shapes),
 # "globals" (global profile edits), "changeLog" (the page's change list for the history CSV). The old "version" key (archive
@@ -388,14 +391,55 @@ def shapes_write(req, rep):
     rep["shapes"] = done
 
 
-def globals_write(req, rep, project_path):
-    """payload["globals"] = [{path, name?, edits: [...]}]: pending global-profile edits (docs/global-profiles.md). Written only after the
-    project save worked, as NEW profile folders next to the original (an original is never changed, so there is no .bak).
-    One bad edit is skipped and listed; a profile with no usable edit is skipped as a whole."""
+def globals_prepare(req):
+    """payload["globals"] = [{path, token, edits: [...]}]: pending global-profile edits (docs/global-profiles.md).
+    Runs BEFORE the project is written: every profile must still be as the page read it (token), and its current file is copied into
+    archive\\ beside it (checked). Any refusal stops the whole save (PushError: nothing written, changes stay pending).
+    The plans go to req["_gplans"]; globals_commit() writes after the project save, globals_abort() removes the backups."""
     items = req.get("globals")
+    plans = []
+    req["_gplans"] = plans
     if not items:
         return
     items = items if isinstance(items, list) else [items]
+    seen = set()
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    try:
+        for it in items:
+            if not isinstance(it, dict) or not isinstance(it.get("path"), str):
+                raise lp_core.PushError("A global-profile entry is not valid. Nothing written.")
+            if not it.get("edits"):
+                continue
+            key = os.path.normcase(os.path.abspath(it["path"]))
+            if key in seen:
+                raise lp_core.PushError("The global profile %s is listed twice in this save. Nothing written." % Path(it["path"]).name)
+            seen.add(key)
+            if not isinstance(it.get("token"), dict):
+                raise lp_core.PushError("The editor did not read %s (no check value). Reload the editor. Nothing written." % Path(it["path"]).name)
+            plans.append({"item": it, "plan": global_profiles.prepare(it["path"], it["token"], stamp)})
+    except BaseException:
+        globals_abort(req)
+        raise
+
+
+def globals_abort(req):
+    for p in req.pop("_gplans", None) or []:
+        global_profiles.abort(p["plan"])
+
+
+def _same_token(plan):
+    try:
+        return global_profiles._same(plan["token"], global_profiles.token_of(plan["path"]))
+    except OSError:
+        return False
+
+
+def globals_commit(req, rep, project_path):
+    """After the project save worked: write each prepared profile under its own name (backup already made). One bad edit is skipped and
+    listed; a profile that cannot be written stays as it was (its backup is removed again) and is listed with the reason."""
+    plans = req.pop("_gplans", None) or []
+    if not plans:
+        return
     rep.setdefault("steps", [])
     rep.setdefault("skipped", [])
     try:
@@ -403,17 +447,11 @@ def globals_write(req, rep, project_path):
     except lp_core.PushError:
         project = None
     done = []
-    for it in items:
-        label = "global profile: " + (Path(str(it.get("path"))).name if isinstance(it, dict) and it.get("path") else "?")
+    for pl in plans:
+        plan, it = pl["plan"], pl["item"]
+        label = "global profile: " + Path(plan["path"]).name
         try:
-            if not isinstance(it, dict):
-                raise lp_core.PushError("not a global-profile entry")
-            raw = it.get("path")
-            path = Path(raw) if isinstance(raw, str) else None
-            if not path or not ((path.name.endswith(".lpcontrolprofile.zip") and path.is_file())
-                                or (path.name.endswith(".lpcontrolprofile") and path.is_dir())):
-                raise lp_core.PushError("not an existing global profile (*.lpcontrolprofile folder or exported .zip)")
-            g = global_profiles.load(path)
+            g = global_profiles.load(plan["path"])
             good = []
             for e in it.get("edits") or []:
                 try:
@@ -424,13 +462,18 @@ def globals_write(req, rep, project_path):
                                            "why": str(ex), "kind": "error"})
             if not good:
                 raise lp_core.PushError("no usable edit")
-            out, lines = global_profiles.write_copy(g, good, path.parent, project, target=it.get("name") or None)
-            done.append({"path": str(out), "lines": lines})
-        except (lp_core.PushError, OSError) as ex:
-            rep["skipped"].append({"what": label, "why": str(ex), "kind": "error"})
+            lines, note = global_profiles.commit(plan, good, project)
+            done.append({"path": str(plan["path"]), "backup": str(plan["backup"]), "lines": lines})
+            if note:
+                rep.setdefault("notes", []).append(note)
+        except (lp_core.PushError, OSError, zipfile.BadZipFile) as ex:
+            if _same_token(plan):
+                global_profiles.abort(plan)           # the profile is as it was: its backup is not needed
+            rep["skipped"].append({"what": label, "why": str(ex) + " The profile was not changed.", "kind": "error"})
     if done:
-        rep["steps"].append("Global profiles written as new copies: " + ", ".join(Path(d["path"]).name for d in done))
-        rep.setdefault("lines", []).append("Global profiles are not part of the .lpproj; copy the new folder into Loopy's controller-profiles folder.")
+        rep["steps"].append("Global profiles written under their own names: " + ", ".join(Path(d["path"]).name for d in done)
+                            + ". Backups in archive\\: " + ", ".join(Path(d["backup"]).name for d in done))
+        rep.setdefault("lines", []).append("Global profiles are not part of the .lpproj; they changed for every project.")
     rep["globals"] = done
 
 
@@ -440,7 +483,7 @@ def extras_write(req, rep, nums, project_path):
     # "nothing was replaced": it is listed, and the other two still run.
     for what, fn in (("controller numbers", lambda: nums and numbers_write(nums, rep)),
                      ("controller shapes", lambda: shapes_write(req, rep)),
-                     ("global profiles", lambda: globals_write(req, rep, project_path))):
+                     ("global profiles", lambda: globals_commit(req, rep, project_path))):
         try:
             fn()
         except Exception as ex:  # noqa: BLE001
@@ -464,7 +507,7 @@ def history_log(action, req, rep, project_path, p_after=None):
         for d in rep.get("shapes") or []:
             extra.append(("Controller shapes", "%s: %s shape(s)" % (d.get("device"), d.get("count"))))
         for d in rep.get("globals") or []:
-            extra.append(("Global profile", "new copy " + Path(d["path"]).name))
+            extra.append(("Global profile", "written " + Path(d["path"]).name + "; backup archive\\" + Path(d["backup"]).name))
         if rep.get("versionNotes"):
             extra += [("Version", n) for n in rep["versionNotes"]]
         rows = save_flow.build_rows(action, path.name, ver, arch, req.get("changeLog"), rep.get("lines") or [],
@@ -505,6 +548,7 @@ def do_save_version(req):
     dest = Path(plan["path"])
     made_archive = not save_flow.archive_folder(cur).exists()
     save_flow.ensure_archive_folder(cur)      # a folder that cannot be made stops the save BEFORE anything is written
+    globals_prepare(req)                       # global profiles: still as read + backed up, or the whole save stops here
     notes = []
     vedits, vnotes = {}, []
     if plan["hadVersion"]:
@@ -516,6 +560,7 @@ def do_save_version(req):
     try:
         rep = lp_push05.push(cur, STATE["token"], payload, dest=dest)
     except BaseException:
+        globals_abort(req)
         if made_archive:
             try:
                 save_flow.archive_folder(cur).rmdir()     # the save failed: do not leave an empty folder behind
@@ -535,7 +580,7 @@ def do_save_version(req):
     rep["oldFile"] = {"path": str(cur), "movedToArchive": bool(moved), "archive": rep["archive"]}
     rep["version"] = plan["version"]
     rep["versionNotes"] = vnotes
-    rep["notes"] = notes + vnotes
+    rep["notes"] = list(rep.get("notes") or []) + notes + vnotes
     rep["steps"] = list(rep.get("steps") or []) + ["Archive: the old file was moved to " + str(moved) if moved else "Archive: the old file stays in place (" + (note or "?") + ")"]
     rep.pop("nothing", None)
     pp = adopt(dest, rep)
@@ -561,39 +606,55 @@ def _open_project(path):
             "loadId": load_id, "recent": recent}
 
 
+def _globals_check_path(raw):
+    path = Path(raw) if isinstance(raw, str) else None
+    if not path or not ((path.name.endswith(".lpcontrolprofile.zip") and path.is_file())
+                        or (path.name.endswith(".lpcontrolprofile") and path.is_dir())):
+        raise lp_core.PushError("Give the path of an existing global profile (*.lpcontrolprofile folder or an exported .zip).")
+    return path
+
+
+def _globals_read(path, project, cur):
+    g = global_profiles.load(path)
+    pages = []
+    if project:
+        for i, pg in enumerate(global_profiles.page_map(project)):
+            pages.append({"i": i, "title": pg["title"], "sid": pg["sid"],
+                          "types": {t: [project.objs[w][1].get("title") or "" for w in ids] for t, ids in pg["by_type"].items()},
+                          "ids": {t: list(ids) for t, ids in pg["by_type"].items()}})
+    return {"ok": True, "name": g["name"], "device": g["device"], "path": str(path), "token": global_profiles.token_of(path),
+            "rows": global_profiles.describe(g, project), "pages": pages, "project": cur.name if cur else None}
+
+
 def globals_api(op, req):
-    """R9/R11. Global profiles: `*.lpcontrolprofile` package folders or `.zip` downloads of them. They are only ever READ
-    here; save writes a NEW package folder `<new name>.lpcontrolprofile` next to the source. The open project (if any) supplies page / widget names."""
+    """R9/R11. Global profiles: `*.lpcontrolprofile` package folders or `.zip` downloads of them. They are only READ
+    here (with a token: the page sends it back with its edits, so a save can tell the file changed); the write is part of a project save
+    (globals_prepare / globals_commit). The open project (if any) supplies page / widget names.
+    Build 2 step 1: op "all" reads every profile found in one call (the Controllers view lists them); read also returns the widget ids per page."""
     with LOCK:
         cur = STATE["path"]
     project = lp_core.read_project(cur) if cur else None
     if op == "list":
         folders = []
         if cur:
-            folders = [cur.parent, cur.parent.parent / "TEMPLATES", cur.parent.parent]
+            folders = [cur.parent, cur.parent / "TEMPLATES", cur.parent.parent / "TEMPLATES", cur.parent.parent]
         found = []
         for f in folders:
             if f.is_dir():
                 found += [x for x in sorted(list(f.glob("*.lpcontrolprofile.zip")) + [d for d in f.glob("*.lpcontrolprofile") if d.is_dir()])
                           if x not in found]
         return {"ok": True, "files": [str(x) for x in found], "project": cur.name if cur else None}
-    raw = req.get("path")
-    path = Path(raw) if isinstance(raw, str) else None
-    if not path or not ((path.name.endswith(".lpcontrolprofile.zip") and path.is_file())
-                        or (path.name.endswith(".lpcontrolprofile") and path.is_dir())):
-        raise lp_core.PushError("Give the path of an existing global profile (*.lpcontrolprofile folder or an exported .zip).")
-    g = global_profiles.load(path)
+    if op == "all":
+        items = []
+        for f in globals_api("list", req)["files"]:      # list needs no project read of its own cost: it only looks at folders
+            try:
+                items.append(_globals_read(_globals_check_path(f), project, cur))
+            except Exception as ex:  # noqa: BLE001 - one bad file is listed, the rest still load
+                items.append({"ok": False, "path": f, "name": Path(f).name, "error": str(ex)})
+        return {"ok": True, "items": items, "project": cur.name if cur else None}
+    path = _globals_check_path(req.get("path"))
     if op == "read":
-        pages = []
-        if project:
-            for i, pg in enumerate(global_profiles.page_map(project)):
-                pages.append({"i": i, "title": pg["title"], "types": {t: [project.objs[w][1].get("title") or "" for w in ids]
-                                                                      for t, ids in pg["by_type"].items()}})
-        return {"ok": True, "name": g["name"], "device": g["device"], "path": str(path),
-                "rows": global_profiles.describe(g, project), "pages": pages, "project": cur.name if cur else None}
-    if op == "save":
-        out, lines = global_profiles.write_copy(g, req.get("edits") or [], path.parent, project, target=req.get("name") or None)
-        return {"ok": True, "out": str(out), "lines": lines}
+        return _globals_read(path, project, cur)
     raise lp_core.PushError("unknown operation")
 
 
@@ -659,8 +720,6 @@ class Handler(BaseHTTPRequestHandler):
             except lp_core.PushError as ex:
                 return self._json({"ok": False, "error": str(ex)})
         # ---- R6: Controllers v2 view (an iframe inside the editor page) --------------------
-        if self.path.split("?")[0] == "/globals":
-            return self._send(200, (HERE / "lib" / "globals.html").read_bytes(), "text/html; charset=utf-8")
         if self.path.split("?")[0] == "/ctrl2":
             return self._send(200, ctrl_view.v2_page().encode("utf-8"), "text/html; charset=utf-8")
         if self.path.split("?")[0] == "/ctrl2/data":      # fresh views + pictures from disk (the page-load copy goes stale)
@@ -681,7 +740,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b"forbidden", "text/plain")
         if self.path not in ("/api/push", "/api/preview", "/api/save_mockup", "/api/save_version",
                              "/api/load", "/api/load_path", "/api/save_as", "/api/ctrl_shapes",
-                             "/api/globals/list", "/api/globals/read", "/api/globals/save",
+                             "/api/globals/list", "/api/globals/read", "/api/globals/all", "/api/ctrl_csv",
                              "/api/plugins/capture", "/api/plugins/meta", "/api/plugins/remove", "/api/plugins/restore"):
             return self._send(404, b"not found", "text/plain")
         try:
@@ -706,6 +765,26 @@ class Handler(BaseHTTPRequestHandler):
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
                 try:
                     return self._json(globals_api(self.path.rsplit("/", 1)[1], req))
+                except lp_core.PushError as ex:
+                    return self._json({"ok": False, "error": str(ex)})
+
+            # ---- Controllers page: Export as CSV (what is in the files; written next to the project file) ----
+            if self.path == "/api/ctrl_csv":
+                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                try:
+                    with LOCK:
+                        cur = STATE["path"]
+                    if cur is None:
+                        raise lp_core.PushError("No project is open.")
+                    gfiles = globals_api("list", {})["files"]
+                    if req.get("op") == "list":
+                        return self._json({"ok": True, "items": ctrl_csv.choices(cur, gfiles), "project": cur.name})
+                    ids = [x for x in (req.get("ids") or []) if isinstance(x, str)]
+                    if not ids:
+                        raise lp_core.PushError("Tick at least one profile.")
+                    rows = ctrl_csv.rows_for(cur, ids, gfiles)
+                    out = ctrl_csv.write(cur, rows)
+                    return self._json({"ok": True, "file": out.name, "folder": str(out.parent), "rows": len(rows), "profiles": len(ids)})
                 except lp_core.PushError as ex:
                     return self._json({"ok": False, "error": str(ex)})
 
@@ -772,7 +851,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise lp_core.PushError("Stale check failed: " + cur.name + " changed since the editor loaded it. Reload first. Nothing written.")
                 # Create the new file as a byte copy of the open one. The buyer of this copy is
                 # lp_push05.push below — the only writer — so build/stale/backup/validate still apply.
-                shutil.copy2(cp.zip, target)
+                globals_prepare(req)     # global profiles: still as read + backed up, or the whole save stops here
+                try:
+                    shutil.copy2(cp.zip, target)
+                except BaseException:
+                    globals_abort(req)
+                    raise
                 try:
                     token = dict(lp_core.read_project(target).token)  # the byte copy has the open file's hash
                     rep = lp_push05.push(target, token, payload, new_file=True)
@@ -780,6 +864,7 @@ class Handler(BaseHTTPRequestHandler):
                         rep["steps"] = ["New file created as a " + ("byte copy" if cp.kind == "zip" else "normal .lpproj zip") +
                                         " of " + cur.name + " (there were no pending edits to write)"]
                 except Exception:
+                    globals_abort(req)
                     target.unlink(missing_ok=True)   # only the copy we just made, never a canonical file
                     raise
                 with LOCK:
@@ -816,7 +901,12 @@ class Handler(BaseHTTPRequestHandler):
                     pv = lp_push05.preview(STATE["path"], payload)
                     pv["skipped"] = list(pv.get("skipped") or []) + num_skipped
                     return self._json(pv)
-                rep = lp_push05.push(STATE["path"], STATE["token"], payload)   # a stopped save raises: no numbers are written then
+                globals_prepare(req)                  # global profiles: still as read + backed up, or the whole save stops here
+                try:
+                    rep = lp_push05.push(STATE["path"], STATE["token"], payload)   # a stopped save raises: no numbers or profiles are written then
+                except BaseException:
+                    globals_abort(req)
+                    raise
                 rep["skipped"] = list(rep.get("skipped") or []) + num_skipped
                 if rep.get("nothing"):
                     # 2026-12-14: "nothing to write" is a plain message, not an error. The file was not touched, so the

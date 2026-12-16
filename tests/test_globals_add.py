@@ -1,13 +1,11 @@
-"""25_fixes item 10: the /globals page can ADD a mapping to a global controller profile.
+"""25_fixes item 10: a save can ADD a mapping to a global controller profile (2026-12-15: written under its own name after a backup).
 
 Runs on the neutral demo file (tests/samples/TE_Demo.lpproj), so it also runs in a clean clone:
 a scratch global profile is made from the demo's APC CoreMIDISource row (never a user's real profile), then the
-page's Add path (global_profiles.write_copy with {"make": "trigger"}) is exercised and its refusals checked.
-Also checks that the page (lib/globals.html) offers exactly the trigger forms the writer accepts.
+Add path (global_profiles.prepare + commit with {"make": "trigger"}) is exercised and its refusals checked.
 Run:  py -3 -I -X utf8 test_globals_add.py [project.lpproj]
 """
 import plistlib
-import re
 import shutil
 import sys
 import tempfile
@@ -17,7 +15,6 @@ HERE = Path(__file__).resolve().parent
 LIB = HERE.parent / "editor" / "lib"
 sys.path.insert(0, str(LIB))
 import global_profiles as G  # noqa: E402
-import hw_set  # noqa: E402
 import lp_core  # noqa: E402
 import profile_ops  # noqa: E402
 
@@ -68,11 +65,12 @@ try:
              {"trig": "r:b031#0002", "actions": [{"make": "trigger", "pos": ["SliderWidget", 0, 0], "wa": "Value"}]}]
     if grid is not None:
         edits.append({"trig": "h:9022", "actions": [{"make": "trigger", "pos": ["ButtonGridWidget", grid, 0], "wa": "Press#1"}]})
-    out, lines = G.write_copy(g, edits, tmp, p, target="Scratch_added")
-    got = plistlib.loads(next(out.iterdir()).read_bytes())
+    plan = G.prepare(base, G.token_of(base))
+    lines, note = G.commit(plan, edits, p)
+    got = plistlib.loads((base / f"{dev}.controllerprofile").read_bytes())
     trig = {b["Trigger"]: b["Actions"] for b in got["Bindings"]}
-    ck("written as a new folder, the source untouched", out.name == "Scratch_added.lpcontrolprofile"
-       and (base / f"{dev}.controllerprofile").read_bytes() == before)
+    ck("written under its own name, no _edited copy, the old file is in archive\\", sorted(x.name for x in tmp.iterdir() if not x.name.startswith(".")) == ["Scratch.lpcontrolprofile", "archive"]
+       and (plan["backup"] / f"{dev}.controllerprofile").read_bytes() == before)
     ck("the old mapping is kept", trig.get("90207f#0001") == plist0["Bindings"][0]["Actions"])
     ck("Shift + pad -> button 2 on page 1", trig.get("90217f#0001") == [{"Identifier": "Trigger Widget",
        "Parameters": {"Widget Action": "Press"}, "Subject": "LPButtonWidget:0:1", "Timing": "Sequential"}])
@@ -96,19 +94,11 @@ try:
     ck("a widget action the widget does not take", r)
     r = refused(lambda: G.apply_edits(g, mk("90217f", ["ButtonWidget", 0, 0], "Press") * 2, p))
     ck("the same control twice in one save", r)
-    r = refused(lambda: G.write_copy(g, mk("90217f", ["ButtonWidget", 0, 0], "Press"), tmp, p, target="Scratch_added"))
-    ck("an existing target folder is never overwritten", r)
+    r = refused(lambda: G.prepare(base, {"size": 1, "sha256": "x"}))
+    ck("a profile that changed since the page read it is refused (stale check)", r and "changed on disk" in r, r)
 
-    print("D) the page offers exactly the forms the writer accepts")
-    html = (LIB / "globals.html").read_text(encoding="utf-8")
-    ck("the page has the Add control", 'id="addBtn"' in html and 'make:"trigger"' in html)
-    forms = re.findall(r'\["(\w+)","[^"]+","([^"]+)"\]', html[html.index("const ADDF="):html.index("const RE_NEW=")])
-    ck("10 control forms", len(forms) == 10, forms)
-    bad = [(k, f) for k, f in forms for ch in (0, 15) for num in (0, 32, 127)
-           if not hw_set.RE_NEW_TRIGGER.match(f.replace("{c}", "%x" % ch).replace("{n}", "%02x" % num))]
-    ck("every form, any note / CC / channel, gives a trigger the writer accepts", not bad, bad[:3])
-    page_re = re.search(r"const RE_NEW=/(.+)/;", html).group(1)
-    ck("the page's check is the writer's RE_NEW_TRIGGER", page_re == hw_set.RE_NEW_TRIGGER.pattern, page_re)
+    print("D) the old Global profiles page is gone")
+    ck("no globals.html", not (LIB / "globals.html").exists())
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

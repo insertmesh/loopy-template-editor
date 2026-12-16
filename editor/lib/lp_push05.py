@@ -962,6 +962,65 @@ def _attach_state(p, pl, raw, data, what):
     return _set_field(raw, "resourcePath", lp_core.json_str(name)), name
 
 
+# ------------------------------------------------------------------ round 1: new bus / hardware input placeholder / send
+# A new object may be made "like" an existing one: {type, uid, like: "auto" | <id>, json: {...overrides}, soft: {...}}.
+# The row starts as a copy of a row Loopy wrote (same type, listed in a Project list, complete for its type); `json` keys are
+# always set, `soft` keys only when the copied row has that key (so the key set stays the one Loopy writes).
+# "auto" = the most common key set among the project's own rows of that type (ties: the lowest id).
+MIXER_SECTION_ORDER = ("KeyboardMIDISource", "CoreMIDISource", "GroupMIDISource", "PluginMIDISource", "PluginAudioSource",
+                       "HardwareAudioSource", "Group", "AudioBus", "MasterOutputChannel")   # as seen in Project.mixerChannelsOrder of build 725 files
+
+
+def _project_listed_ids(O):
+    out = set()
+    for t, d in O.values():
+        if t == "Project":
+            for v in d.values():
+                out.update(x for x in _refs_of(v) if isinstance(x, int))
+    return out
+
+
+def _like_pick(O, typ, like):
+    """The id of the existing row a new `typ` row is copied from (see above). PushError when there is none."""
+    if like != "auto":
+        try:
+            lid = int(like)
+        except (TypeError, ValueError):
+            raise PushError(f"create: 'like' must be \"auto\" or an object id; got {like!r}")
+        if lid not in O or O[lid][0] != typ:
+            raise PushError(f"create: #{like} is not a {typ} in this file, so a new {typ} cannot be made like it")
+        return lid
+    live = _project_listed_ids(O)
+    cands = [i for i, (t, d) in O.items() if t == typ and i in live and not _missing_required(typ, d)]
+    if not cands:
+        raise PushError(f"create: this project has no {typ} to take the shape of a new one from (nothing is written for it)")
+    from collections import Counter
+    shapes = Counter(tuple(sorted(O[i][1])) for i in cands)
+    best = max(shapes.values())
+    top = sorted(i for i in cands if shapes[tuple(sorted(O[i][1]))] == best)
+    plain = [i for i in top if isinstance(O[i][1].get("outputConfigurations"), dict) and O[i][1]["outputConfigurations"]
+             and all(v == "" for v in O[i][1]["outputConfigurations"].values())]
+    return (plain or top)[0]
+
+
+def pl_like_keys(p, pl, uid):
+    lid = getattr(pl, "obj_like", {}).get(str(uid))
+    return set(p.objs[lid][1]) if lid in p.objs else set()
+
+
+def _place_index(pairs, typ):
+    """Where a new strip of type `typ` goes in Project.mixerChannelsOrder: after the last strip of its own section or of an
+    earlier one (Loopy's section order, MIXER_SECTION_ORDER); a type that is not in the order list goes to the end."""
+    if typ not in MIXER_SECTION_ORDER:
+        return len(pairs)
+    me = MIXER_SECTION_ORDER.index(typ)
+    last = -1
+    for i, (t, _) in enumerate(pairs):
+        if t in MIXER_SECTION_ORDER and MIXER_SECTION_ORDER.index(t) <= me:
+            last = i
+    return last + 1
+
+
 def _group_ref_set(ids, O, what):
     out = []
     for g in ids or []:
@@ -1290,6 +1349,8 @@ def make_plan(p, payload):
     pl.group_lines = []   # 2026-11-21: deletedGroups (empty colour tracks) report lines
     pl.skipped = []       # 2026-12-14 save overhaul: [{"what", "why", "kind": "gone"}] things dropped because they are already gone
     pl.warnings = []      # written anyway, but the user should know (overlaps, option fallbacks)
+    pl.notes = []         # round 1: plain facts for the result window (counts)
+    pl.orphan_removed = None
 
     def gone(what, why):
         pl.skipped.append({"what": what, "why": why, "kind": "gone"})
@@ -1313,6 +1374,13 @@ def make_plan(p, payload):
             scene_of[w] = sid
         for tr in refs(O[sid][1].get("tracks")):
             scene_of.setdefault(tr, sid)
+    # round 1, item 5: a Scene row that Project.scenes does not list (an old / hidden page) can still list widgets, also widgets that
+    # sit on a live page. Deleting such a widget has to take it out of those lists too (and change nothing else on that page).
+    orphan_scenes_of = {}
+    for sid, (t_, d_) in O.items():
+        if t_ == "Scene" and sid not in scenes:
+            for w in refs(d_.get("widgets")):
+                orphan_scenes_of.setdefault(w, []).append(sid)
 
     # --- R9: deleted pages. payload["deletedScenes"] = [page id, ...]. A page is deleted with its widgets (through the
     # widget-delete path below: bindings, labels, profile clean-up), its "Select Scene:<id>" page link, and its entry in
@@ -1371,7 +1439,8 @@ def make_plan(p, payload):
                 gone(f"delete clip #{t}", "the clip is not in the file any more (deleted by an earlier save)")
                 continue
             if O[t][0] != "Track":
-                raise HardStop(f"deletedClips: #{t} is not a clip. Nothing written.")
+                # round 1 (2026-12-15): only this item is skipped (listed by name, in the "NOT written" list); the object stays as it is
+                raise PushError(f"{name_of(t)} is not a clip, so it was not deleted through the clip path. It is untouched.")
             gone_tracks.add(t)
         dc_set = set(gone_tracks)
         for sid in scene_gone:
@@ -1513,6 +1582,7 @@ def make_plan(p, payload):
     # create = [{type, uid?, json}] -> new rows, ids from meta.sequence (the same rule as widgets/effects)
     # refs   = [{id, key, op, ref:[type, id-or-uid], index?}] -> one byte-exact reference edit
     pl.obj_ids, pl.obj_lines, pl.obj_refs = {}, [], []
+    pl.obj_like = {}            # round 1: uid -> the id of the row a new object was copied from
     pl.obj_ref_expect = {}      # 07.3: (owner, key) -> (op, want, expected list state) for the read-back check
     for c in (payload.get("create") or []):
         if not isinstance(c, dict):
@@ -1524,6 +1594,20 @@ def make_plan(p, payload):
         js = c.get("json")
         if not isinstance(js, dict):
             raise PushError(f"create: the new {typ} needs a json object")
+        if c.get("like") is not None:   # round 1: a copy of a row Loopy wrote, with the overrides applied
+            lid = _like_pick(O, typ, c["like"])
+            base = json.loads(p.raw[lid])
+            soft = c.get("soft") or {}
+            if not isinstance(soft, dict):
+                raise PushError(f"create: the new {typ}: 'soft' must be an object")
+            js = dict(base)
+            js.update(c["json"])
+            for k, v in soft.items():
+                if k in base:
+                    js[k] = v
+            for k in (c.get("drop") or []):
+                js.pop(k, None)
+            pl.obj_like[str(c.get("uid"))] = lid
         # 07.4: a new row must be semantically complete before anything is written (docs/file-format/new-objects.md §2)
         missing = _missing_required(typ, js)
         if missing:
@@ -1547,6 +1631,8 @@ def make_plan(p, payload):
                 raise PushError(f"create: duplicate uid {uid!r}")
             pl.obj_ids[str(uid)] = nid
         pl.obj_lines.append(f"#{nid} {typ} created ({len(raw)} bytes)")
+        if c.get("placeholder") is True and typ == "HardwareAudioSource":   # round 1: yellow warning, in the save window before and after the save
+            pl.warnings.append(f"Hardware input '{js.get('title') or ''}' is a placeholder: on the iPad, tap it and choose Replace to connect a real input.")
     pl.seq_new = seq
 
     def _typ_of(oid):
@@ -1611,7 +1697,15 @@ def make_plan(p, payload):
             raise PushError(f"refs: #{rid} is a {typ}, not a {rf[0]}")
         ref_text = _wref(typ, rid)
         cur = pl.sql_new[owner][1] if owner in pl.sql_new else pl.sql_changed.get(owner, p.raw[owner])
-        new = _list_edit(cur, key, op, ref_text, r.get("index"))
+        index = r.get("index")
+        if op == "place":   # round 1: a strip goes to the end of its own section of Project.mixerChannelsOrder
+            if key != "mixerChannelsOrder":
+                raise PushError("refs: 'place' only works on mixerChannelsOrder")
+            pairs = _ref_pairs(json.loads(cur).get(key)) or []
+            op, index = "insert", _place_index(pairs, typ)
+        if op != "set" and key not in json.loads(cur):   # round 1: a missing list is a skippable item, not a stop of the whole save
+            raise PushError(f"refs: #{owner} ({pl.sql_new[owner][0] if owner in pl.sql_new else O[owner][0]}) has no {key} list, so it cannot hold the new reference. Nothing written.")
+        new = _list_edit(cur, key, op, ref_text, index)
         if owner in pl.sql_new:
             pl.sql_new[owner] = (pl.sql_new[owner][0], new)
         else:
@@ -1621,7 +1715,7 @@ def make_plan(p, payload):
         val = json.loads(new)[key]
         expect = (str(val.get("_type")), val.get("_value")) if op == "set" else _ref_pairs(val)
         pl.obj_ref_expect[(owner, key)] = (op, (str(typ), rid), expect)
-        pl.obj_refs.append((owner, key, op, typ, rid, r.get("index")))
+        pl.obj_refs.append((owner, key, op, typ, rid, index))
         pl.obj_lines.append(f"#{owner} {key}: {op} {ref_text}")
 
     # --- 07.3: resolve each new widget's page (an index, or the uid of a Scene created above) -------------
@@ -1641,7 +1735,7 @@ def make_plan(p, payload):
         scene_add.setdefault(sid, []).append((typ, nid))
 
     # --- scene widget lists (byte edits), on an existing page or one created in this same push
-    touched_scenes = set(scene_add) | {scene_of[d] for d in deleted if d in scene_of}
+    touched_scenes = set(scene_add) | {scene_of[d] for d in deleted if d in scene_of} | {o_ for d in deleted for o_ in orphan_scenes_of.get(d, [])}
     for sid in touched_scenes:
         new_scene = sid in pl.sql_new
         raw = pl.sql_new[sid][1] if new_scene else pl.sql_changed.get(sid, p.raw[sid])
@@ -1948,6 +2042,36 @@ def make_plan(p, payload):
                 if to is not None and scene not in done:
                     appended.append({"Actions": [_link_action(to)], "Trigger": "Select Scene:" + scene})
                     act_lines.append(f"page link: page {scene} -> {to} (new)")
+        # round 1, item 3: "Remove leftover trigger IDs" (Problems tab). Exactly the bindings the page counts: a trigger of the
+        # on-screen profile whose id is a number that is no object in the file. An id that some object still points at could
+        # mean something else, so it stays and is listed. Nothing else is touched.
+        if n == lp_core.PROFILE and payload.get("orphanTriggers"):
+            refd = set()
+            for _t, _d in O.values():
+                for _v in _d.values():
+                    refd.update(x for x in _refs_of(_v) if isinstance(x, int))
+            rm_ids, rm_n, kept_ids = set(), 0, set()
+            for i, b in enumerate(old):
+                if i in drop:
+                    continue
+                a0, _, _ = str(b.get("Trigger", "")).partition(":")
+                if not a0.isdigit() or int(a0) in O or int(a0) in changes:
+                    continue
+                if int(a0) in refd:
+                    kept_ids.add(int(a0))
+                    continue
+                drop.add(i)
+                rm_ids.add(int(a0))
+                rm_n += 1
+            pl.orphan_removed = (rm_ids, rm_n)
+            if rm_n:
+                pl.notes.append(f"Removed {len(rm_ids)} leftover trigger ID(s) ({rm_n} binding(s)) from the on-screen control profile: ids that are no object in the file.")
+                act_lines.append(f"on-screen profile: {rm_n} binding(s) of {len(rm_ids)} leftover trigger ID(s) removed")
+            else:
+                pl.notes.append("Leftover trigger IDs: there was nothing to remove.")
+            if kept_ids:
+                pl.warnings.append(f"{len(kept_ids)} trigger ID(s) were left in place because an object in the file still points at them (they might mean something else): "
+                                   + ", ".join("#%d" % x for x in sorted(kept_ids)[:12]) + (" ..." if len(kept_ids) > 12 else ""))
         # R10: deleted pages / clips: subjects are pruned token by token ("#8,#9,#10" keeps the live ones); an action
         # with nothing left goes, a binding with no action left goes, an on-screen binding of a deleted widget goes.
         if clip_gone or scene_gone:
@@ -2540,7 +2664,7 @@ def preview(path, payload):
     if pl is None:
         return {"ok": True, "lines": [], "ghost_lines": [], "skipped": skipped, "warnings": [], "nothing": True}
     return {"ok": True, "lines": [x for x in pl.lines if x] + pl.act_lines + pl.mx_lines + pl.group_lines,
-            "ghost_lines": pl.ghost_lines, "skipped": skipped, "warnings": list(pl.warnings)}
+            "ghost_lines": pl.ghost_lines, "skipped": skipped, "warnings": list(pl.warnings), "notes": list(pl.notes)}
 
 
 # ------------------------------------------------------------------ push
@@ -2745,7 +2869,7 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
            "archiveNotes": arch_notes, "kind": new_kind if dest is None else "zip", "new_ids": pl.uid2id,
            "new_mixer_ids": {**pl.mx_added, **pl.mx_strips}, "new_object_ids": pl.obj_ids,
            "lines": [x for x in pl.lines if x] + pl.act_lines + pl.mx_lines + pl.obj_lines + pl.group_lines + pl.sp_lines,
-           "skipped": skipped, "warnings": list(pl.warnings)}
+           "skipped": skipped, "warnings": list(pl.warnings), "notes": list(pl.notes)}
     if dest is not None:
         rep["dest"] = str(dest)
     return rep
@@ -2898,16 +3022,21 @@ def validate(src, new, p, pl):
                 problems.append(f"#{oid} feedback switch read back wrong")
         # every scene widget ref exists, every widget sits in exactly one scene, deleted ids are gone
         seen = {}
+        proj_live = next((d for t, d in objs.values() if t == "Project"), {})
+        live_scenes = set(refs(proj_live.get("scenes"))) or {i for i, (t, _) in objs.items() if t == "Scene"}
+        seen_any = {}
         for oid, (t, d) in objs.items():
             if t == "Scene":
                 for w in refs(d.get("widgets")):
                     if w not in objs:
                         problems.append(f"page #{oid} lists a missing widget #{w}")
-                    seen[w] = seen.get(w, 0) + 1
+                    seen_any[w] = seen_any.get(w, 0) + 1
+                    if oid in live_scenes:   # round 1: a hidden (unlisted) page may list a widget again; only the real pages are counted
+                        seen[w] = seen.get(w, 0) + 1
             if t == "TextWidget" and ref(d.get("anchor")) is not None and ref(d.get("anchor")) not in objs:
                 problems.append(f"text #{oid} anchored to a missing widget")
         for oid, (t, d) in objs.items():
-            if t in WIDGET_TYPES and seen.get(oid, 0) != 1:
+            if t in WIDGET_TYPES and seen.get(oid, 0) != 1 and not (seen.get(oid, 0) == 0 and seen_any.get(oid, 0) >= 1):
                 problems.append(f"widget #{oid} is on {seen.get(oid, 0)} pages")
         # profiles
         for n, (data, expect, keep) in pl.profiles.items():
@@ -2924,6 +3053,17 @@ def validate(src, new, p, pl):
                     if k is not None and blk != old_parts[1][k]:
                         problems.append(f"{n}: an untouched binding changed")
                         break
+        # round 1, item 3: the leftover trigger IDs that were removed are gone from the written profile, and no other binding was lost
+        if getattr(pl, "orphan_removed", None) and pl.orphan_removed[1] and lp_core.PROFILE in prof_new:
+            nb_ = plistlib.loads(prof_new[lp_core.PROFILE]).get("Bindings", [])
+            heads_ = {str(b.get("Trigger", "")).partition(":")[0] for b in nb_}
+            for i_ in pl.orphan_removed[0]:
+                if str(i_) in heads_:
+                    problems.append(f"leftover trigger ID {i_} is still in the on-screen profile")
+            ob_ = plistlib.loads(pl.raws[lp_core.PROFILE]).get("Bindings", [])
+            lost_ = len(ob_) - len(nb_)
+            if lost_ < pl.orphan_removed[1]:
+                problems.append("the profile lost fewer bindings than the leftover trigger IDs that were removed")
         # R4: no profile-switch action or active-profile entry still names a renamed or deleted profile
         if pl.pops.any:
             gone = pl.pops.deleted | set(pl.pops.renamed)
@@ -3072,6 +3212,42 @@ def validate(src, new, p, pl):
         if pl.obj_ids or pl.obj_refs:
             for x in _no_dangling(objs):
                 problems.append(x)
+        # round 1: a new bus / hardware input placeholder / send is where Loopy keeps such a thing, once, with no empty routing
+        if getattr(pl, "obj_ids", None):
+            proj_n = next((d for t, d in objs.values() if t == "Project"), {})
+            mco_n = [(r["_type"], r["_value"]) for r in (proj_n.get("mixerChannelsOrder") or []) if isinstance(r, dict)]
+            sends_owned = {}
+            for oid_, (t_, d_) in objs.items():
+                for x in _refs_of(d_.get("sends")) if isinstance(d_.get("sends"), list) else []:
+                    sends_owned.setdefault(x, []).append(oid_)
+            for uid_, nid_ in pl.obj_ids.items():
+                if nid_ not in objs:
+                    continue
+                t_, d_ = objs[nid_]
+                if t_ in ("AudioBus", "HardwareAudioSource"):
+                    lst = "audioBuses" if t_ == "AudioBus" else "audioSources"
+                    if [r["_value"] for r in (proj_n.get(lst) or []) if isinstance(r, dict)].count(nid_) != 1:
+                        problems.append(f"new {t_} #{nid_} is not once in Project.{lst}")
+                    if [x for _, x in mco_n].count(nid_) != 1:
+                        problems.append(f"new {t_} #{nid_} is not once in Project.mixerChannelsOrder")
+                    else:
+                        i_ = [x for _, x in mco_n].index(nid_)
+                        me_ = MIXER_SECTION_ORDER.index(t_)
+                        before_ = [MIXER_SECTION_ORDER.index(tt) for tt, _ in mco_n[:i_] if tt in MIXER_SECTION_ORDER]
+                        after_ = [MIXER_SECTION_ORDER.index(tt) for tt, _ in mco_n[i_ + 1:] if tt in MIXER_SECTION_ORDER]
+                        if (before_ and max(before_) > me_) or (after_ and min(after_) < me_):
+                            problems.append(f"new {t_} #{nid_} sits in the wrong section of Project.mixerChannelsOrder")
+                    oc_ = d_.get("outputConfigurations")
+                    if not (isinstance(oc_, dict) and oc_):
+                        problems.append(f"new {t_} #{nid_} has an empty outputConfigurations (Loopy crashes on that)")
+                    if t_ == "HardwareAudioSource" and not (isinstance(d_.get("inputConfigurations"), dict) or "inputConfigurations" not in pl_like_keys(p, pl, uid_)):
+                        problems.append(f"new HardwareAudioSource #{nid_} has a bad inputConfigurations")
+                if t_ == "AudioBusSend":
+                    if len(sends_owned.get(nid_, [])) != 1:
+                        problems.append(f"new send #{nid_} is in {len(sends_owned.get(nid_, []))} sends lists (must be exactly one)")
+                    b_ = ref(d_.get("bus"))
+                    if b_ not in objs or objs[b_][0] != "AudioBus":
+                        problems.append(f"new send #{nid_} does not point at a bus")
         # mixer (06.2 slice 3): every patched field reads back, the id and the object type are unchanged,
         # and a plugin swap changes nothing but the plugin identity
         for oid, (typ, todo) in pl.mx_patched.items():

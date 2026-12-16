@@ -79,12 +79,21 @@ A folded action tells you what it does without opening it: **what it does · tar
 | `Set Send → Audience · Colour ■ Pads · = 1 · ramp 4 beats` | set the colour Pads' send to Audience to 1 (■ = the colour's swatch) |
 | `Adjust Send → MON A · Source Mic` | the control's own value sets that send |
 | `On/off · Effect ParametricEq on Pads` | the effect ParametricEq on the strip Pads, follows the button |
-| `Select Controller Profile · 01-Clips, 04-Drums` | the control profile(s) |
+| `Select Controller Profile · 01-Clips, 04-Drums` | switch to a control profile (the first), and switch off the others |
 | `Send MIDI Message · MIDI Keyboard · CC 20 = 64 · ch 16` | MIDI message, decoded |
 | `Play/Stop · Clips Pads (🎤), Keys (🎤) +3` | several targets: the first two, then **+N** |
 | `Record · ⚠ missing clip #3807` | the target was deleted from the project (shown in orange) |
 
 A long line is cut with **…**; hover it for the whole text. A plugin parameter that shows as "parameter 9" has no name in the Loopy file.
+
+## Switch control profile
+
+The action **Select Controller Profile** (Loopy's own name: Switch Control Profile) has two fields:
+
+- **Switch to**: a dropdown with one project profile. This is the profile that turns on.
+- **Switch off**: a dropdown with a tick box for every project profile, and **Select all / Select none**. The profile you switch to is in the list as **stays on** and cannot be ticked. A name that is in the action but not in the project is shown as **not in project**.
+
+Changing one field never changes the other. The file's own list holds the profiles of the set with the target in it; the editor writes it that way (ticked profiles plus the target, sorted by name). An action that had no list keeps none until you tick something. The other settings of the action are not touched. Renaming or deleting a profile (Controllers page) still updates both fields.
 
 ## Buttons for a whole group
 
@@ -153,6 +162,6 @@ The **Problems** tab lists widgets that probably need a look, with a coloured do
 
 Each problem has quick fixes (for example **Add action… →**, **Delete widget**, **Turn feedback on** (written to the file as the button's feedback switch), **Make it a Toggle** (moves the mute / solo actions to the Toggle gesture)). **Mark OK** hides a problem you accept; **💬 Park as comment** keeps a note. Marks and comments are editor notes, never written into the project. The tick boxes at the top switch the dots on and off.
 
-**🧹 Leftover trigger IDs** lists actions of widgets that no longer exist. Tick **Remove them when you save** to clean them up at the next save.
+**🧹 Leftover trigger IDs** lists actions of widgets that no longer exist. Tick **Remove them when you save** to clean them up at the next save. The save removes exactly the on-screen control profile bindings whose trigger ID is a number that is no object in the file, and nothing else. It tells you how many IDs and bindings it removed (in the **Notes** of the save window, before and after). An ID that some object in the file still points at could mean something else: it stays, and an amber warning names it.
 
 Next: [MIDI](05-midi.md)

@@ -9,15 +9,14 @@ actions aim at widgets by POSITION:  Subject = "LP<Type>Widget:<page>:<n>"  =  t
 page's widget list, page = index in Project.scenes (both 0-based). Read from a user's two exported global profiles
 (2026-12-04); the page-one buttons / grids it points at matched the user's description of them. Widget action "Press#n" = grid cell n.
 
-R11 (iPad-verified 2026-12-06): write_copy() writes the FOLDER `<target>.lpcontrolprofile/` under a new profile name.
-The folder was copied from Google Drive (Files app) into Loopy Pro's controller-profiles folder: it showed like the
-others, Loopy listed it as a new profile and the edited mapping worked. Loopy takes the profile NAME FROM THE FOLDER.
-No zip is written (a zip copied into that folder is not recognised).
+R11 (iPad-verified 2026-12-06): a profile written as a FOLDER `<name>.lpcontrolprofile/` copied into Loopy Pro's controller-profiles
+folder works; Loopy takes the profile NAME FROM THE FOLDER. 2026-12-15: a save no longer makes `_edited` copies, it overwrites
+the profile under its own name after a verified backup in `archive\\` (see "writing" at the end).
 Index rule re-checked R11 on both originals: APC A#1+Shift (90227f#0001) -> LPButtonWidget:0:0 = the first button,
 C2+Shift (90247f#0001) -> :0:2 = the third button (the user's ground truth); nanoKONTROL faders LPSliderWidget:1:56..63 =
 the eight group faders on page 2 in order. So: 0-based, counted per widget type, page = index in Project.scenes.
 
-This module never overwrites anything: write_copy() refuses a target that already exists.
+This module overwrites a profile only through prepare() + commit() (backup first, checked, swapped in by rename).
 Only these edits are made (everything else in the plist is kept byte for byte through plistlib round-trip):
     retarget a widget action (new position, new widget action) · remove a binding · add a binding (trigger forms as in hw_set)
 Other actions (Scene Activate, Clock Pause, Undo, Group Mute ...) are shown read-only and kept as they are.
@@ -208,42 +207,179 @@ def _pos(pos, pages):
     return typ, page, n
 
 
-RE_TARGET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.()+&,-]{0,59}$")   # ASCII: it becomes a folder name on the iPad
+# ------------------------------------------------------------------ writing (2026-12-15)
+# A save overwrites the global profile under its OWN name; before that the current one is copied into `archive\\` beside it
+# (date + time in the name, checked by hash). Three small steps so the save can be refused BEFORE the project is written:
+#   prepare(): the file is as the page read it (token), backup made and verified            -> a plan
+#   commit():  edits applied, new profile written under a temp name, checked, swapped in     -> the profile is new
+#   abort():   the backup of a plan that will not be used is removed again
+# Folder or .zip stays what it was. A failure at any point leaves the profile as it was.
+import os
+import shutil
+import time
+from datetime import datetime
+
+import save_flow
+import lp_core
 
 
-def target_name(g, target=None):
-    t = target if target is not None else g["name"] + "_edited"
-    if not isinstance(t, str) or not RE_TARGET.match(t) or t != t.rstrip(" .") or t.endswith(".lpcontrolprofile"):
-        raise PushError(f"global profile: name {t!r}: use 1-60 letters, digits, spaces or _ . ( ) + & , -")
-    if t.lower() == g["name"].lower():
-        raise PushError("global profile: the new name must differ from the original (the original is never replaced)")
-    return t
+def token_of(path):
+    """What the page must send back for this profile: {size, sha256} of the file (zip) or of all files in the folder."""
+    return lp_core.file_token(path)
 
 
-def write_copy(g, edits, out_folder, project=None, target=None):
-    """Write the edited profile as a NEW package folder `<target>.lpcontrolprofile/` in out_folder (the shape Loopy reads;
-    copy it as it is into Loopy Pro's controller-profiles folder). The source is never changed; an existing target is
-    refused. Returns (folder path, lines)."""
-    import shutil
-    plist, lines = apply_edits(g, edits, project)
-    name = target_name(g, target)
-    out_dir = Path(out_folder) / f"{name}.lpcontrolprofile"
-    if out_dir.exists() or out_dir.with_name(out_dir.name + ".zip").exists():
-        raise PushError(f"global profile: {out_dir.name} already exists; choose another name (nothing is overwritten)")
-    data = plistlib.dumps(plist, fmt=plistlib.FMT_XML, sort_keys=True)
-    if plistlib.loads(data) != plist:
-        raise PushError("global profile: the written plist does not read back identically. Nothing written.")
-    dev_file = g["entry"].split("/", 1)[1]
-    tmp = out_dir.with_name(out_dir.name + ".part")
-    if tmp.exists():
-        shutil.rmtree(tmp)
+def _same(a, b):
+    return bool(a) and bool(b) and (a.get("size"), a.get("sha256")) == (b.get("size"), b.get("sha256"))
+
+
+def _check_kind(path):
+    path = Path(path)
+    if (path.name.endswith(".lpcontrolprofile.zip") and path.is_file()) or (path.name.endswith(".lpcontrolprofile") and path.is_dir()):
+        return path
+    raise PushError(f"{path.name}: not an existing global profile (*.lpcontrolprofile folder or exported .zip)")
+
+
+def _backup_target(path, stamp):
+    """archive\\<name>_<stamp>.lpcontrolprofile[.zip], unique (-2, -3 ...)."""
+    path = Path(path)
+    zipped = path.name.endswith(".zip")
+    base = path.name[:-len(".lpcontrolprofile.zip")] if zipped else path.name[:-len(".lpcontrolprofile")]
+    ext = ".lpcontrolprofile.zip" if zipped else ".lpcontrolprofile"
+    folder = save_flow.archive_folder(path)
+    have = {n.casefold() for n in save_flow.listed_names(folder)}
+    n = 1
+    while True:
+        name = f"{base}_{stamp if n == 1 else f'{stamp}-{n}'}{ext}"
+        if name.casefold() not in have:
+            return folder / name
+        n += 1
+
+
+def make_backup(path, token, stamp):
+    """Copy the profile into archive\\ beside it and check the copy by hash. -> the backup path. Raises PushError."""
+    path = Path(path)
+    save_flow.ensure_archive_folder(path)
+    dst = _backup_target(path, stamp)
+    tmp = dst.with_name(".te_tmp_" + dst.name)
     try:
-        tmp.mkdir()
-        (tmp / dev_file).write_bytes(data)
-        if [x.name for x in tmp.iterdir()] != [dev_file] or plistlib.loads((tmp / dev_file).read_bytes()) != plist:
-            raise PushError("global profile: the new folder failed its check. Nothing kept.")
-        tmp.rename(out_dir)
-    finally:
-        if tmp.exists():
-            shutil.rmtree(tmp)
-    return out_dir, lines + [f"written as profile {name!r}: folder {out_dir.name}"]
+        save_flow.remove_path(tmp)
+        if path.is_dir():
+            shutil.copytree(path, tmp)
+        else:
+            shutil.copy2(path, tmp)
+        if not _same(token_of(tmp), token):
+            raise PushError(f"The backup of {path.name} does not match the profile. Nothing written.")
+        save_flow.rename_noreplace(tmp, dst)
+    except PushError:
+        save_flow.remove_path(tmp)
+        raise
+    except OSError as ex:
+        save_flow.remove_path(tmp)
+        raise PushError(f"The backup of {path.name} could not be made ({ex}). Nothing written.")
+    return dst
+
+
+def prepare(path, token, stamp=None):
+    """Check the profile is still as the page read it, then back it up. -> plan {path, token, backup}. Raises PushError."""
+    path = _check_kind(path)
+    stamp = stamp or datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    try:
+        now = token_of(path)
+    except OSError as ex:
+        raise PushError(f"{path.name} could not be read ({ex}). Nothing written.")
+    if not _same(token, now):
+        raise PushError(f"{path.name} changed on disk since the editor read it. Nothing written; reload the editor to read it again.")
+    load(path)                                               # it must still be a readable profile
+    return {"path": path, "token": now, "backup": make_backup(path, now, stamp)}
+
+
+def abort(plan):
+    """The save did not go on: the backup of this plan is not needed."""
+    if plan and plan.get("backup"):
+        save_flow.remove_path(plan["backup"])
+
+
+def _dump(plist, like):
+    fmt = plistlib.FMT_BINARY if like.startswith(b"bplist00") else plistlib.FMT_XML
+    data = plistlib.dumps(plist, fmt=fmt, sort_keys=True)
+    if plistlib.loads(data) != plist:
+        raise PushError("global profile: the new plist does not read back identically. Nothing written.")
+    return data
+
+
+def _move(fn, a, b, tries=6, wait=0.5):
+    """A cloud sync often locks a file for a moment: try again for a few seconds before giving up."""
+    for n in range(tries):
+        try:
+            return fn(a, b)
+        except PermissionError:
+            if n == tries - 1:
+                raise
+            time.sleep(wait)
+
+
+def _swap_zip(path, new):
+    _move(os.replace, new, path)
+
+
+def _swap_dir(path, new, old):
+    _move(os.rename, path, old)
+    try:
+        _move(os.rename, new, path)
+    except OSError as ex:
+        try:
+            _move(os.rename, old, path)
+        except OSError as ex2:
+            raise PushError(f"The new profile could not be put in place ({ex}) AND the old one could not be restored ({ex2}). "
+                            f"The old profile is in {old.name}; rename it back to {path.name}.")
+        raise
+    if not save_flow.remove_path(old):
+        return f"The previous copy {old.name} could not be deleted (in use?); delete it by hand."
+    return None
+
+
+def commit(plan, edits, project=None):
+    """Apply the edits and put the result under the profile's own name. Returns (lines, note). Raises PushError (profile unchanged)."""
+    path = Path(plan["path"])
+    if not _same(plan["token"], token_of(path)):
+        raise PushError(f"{path.name} changed on disk while the save ran. Not written.")
+    g = load(path)
+    plist, lines = apply_edits(g, edits, project)
+    dev_file = g["entry"].split("/", 1)[1]
+    note = None
+    if path.is_dir():
+        old_bytes = (path / dev_file).read_bytes()
+        data = _dump(plist, old_bytes)
+        new, old = path.with_name(".te_new_" + path.name), path.with_name(".te_old_" + path.name)
+        save_flow.remove_path(new)
+        try:
+            shutil.copytree(path, new)
+            (new / dev_file).write_bytes(data)
+            if plistlib.loads((new / dev_file).read_bytes()) != plist or sorted(x.name for x in new.iterdir()) != sorted(x.name for x in path.iterdir()):
+                raise PushError(f"The new {path.name} failed its check. Not written.")
+            try:
+                note = _swap_dir(path, new, old)
+            except OSError as ex:
+                raise PushError(f"{path.name} could not be replaced ({ex}); a cloud sync or another program may be using it. Not written.")
+        finally:
+            save_flow.remove_path(new)
+    else:
+        with zipfile.ZipFile(path) as zf:
+            old_bytes = zf.read(g["entry"])
+        data = _dump(plist, old_bytes)
+        new = path.with_name(".te_new_" + path.name)
+        save_flow.remove_path(new)
+        try:
+            with zipfile.ZipFile(path) as zin, zipfile.ZipFile(new, "w", zipfile.ZIP_DEFLATED) as zout:
+                for zi in zin.infolist():
+                    zout.writestr(zi, data if zi.filename == g["entry"] else zin.read(zi.filename))
+            with zipfile.ZipFile(new) as zc:
+                if zc.testzip() is not None or plistlib.loads(zc.read(g["entry"])) != plist or zc.namelist() != zipfile.ZipFile(path).namelist():
+                    raise PushError(f"The new {path.name} failed its check. Not written.")
+            try:
+                _swap_zip(path, new)
+            except OSError as ex:
+                raise PushError(f"{path.name} could not be replaced ({ex}); a cloud sync or another program may be using it. Not written.")
+        finally:
+            save_flow.remove_path(new)
+    return lines + [f"written under its own name: {path.name}; the old one is in archive\\{Path(plan['backup']).name}"], note

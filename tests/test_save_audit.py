@@ -217,7 +217,11 @@ try:
     def state():
         pk = lp_core.read_project(kproj)
         es.STATE["path"], es.STATE["token"], es.STATE["loadId"] = kproj, dict(pk.token), 7
-    real_nb, real_ss = es.ctrl_view.save_numbers_batch, es.ctrl_view.save_shapes
+    real_nb, real_ss, real_gc = es.ctrl_view.save_numbers_batch, es.ctrl_view.save_shapes, es.global_profiles.commit
+    import plistlib
+    gprof = tmp / "S8.lpcontrolprofile"          # a real profile: the check and the backup before the project save pass, the write itself fails
+    gprof.mkdir()
+    (gprof / "dev.controllerprofile").write_bytes(plistlib.dumps({"Bindings": [], "Device Name": "Dev"}))
     try:
         nums = [{"device": "Akai MPD232", "controls": [{"id": "pad_1", "type": "note", "number": 36, "channel": 10}], "offsets": None}]
         for what, exc in (("OSError", OSError("disk full")), ("a surprise (KeyError)", KeyError("boom"))):
@@ -225,14 +229,15 @@ try:
             state()
             es.ctrl_view.save_numbers_batch = lambda d, e=exc: (_ for _ in ()).throw(e)
             es.ctrl_view.save_shapes = lambda *a, e=exc, **k: (_ for _ in ()).throw(e)
+            es.global_profiles.commit = lambda *a, e=exc, **k: (_ for _ in ()).throw(e)
             r = post({"loadId": 7, "edits": {str(GOOD): {"label": "S8"}}, "numbers": nums,
-                      "shapes": [{"device": "APC Key 25 mk2 Control", "shapes": {}}], "globals": [{"path": str(tmp / "none.lpcontrolprofile"), "edits": [{}]}]})
+                      "shapes": [{"device": "APC Key 25 mk2 Control", "shapes": {}}], "globals": [{"path": str(gprof), "token": lp_core.file_token(gprof), "edits": [{"trig": "90217f", "remove": True}]}]})
             ck("S8 %s in numbers + shapes + globals: the project was saved, the answer is ok, all three are listed" % what,
                r.get("ok") is True and lp_core.read_project(kproj).objs[GOOD][1].get("title") == "S8"
                and sum(1 for s in r.get("skipped", []) if "number" in s["what"] or "shapes" in s["what"] or "global" in s["what"]) >= 3, json.dumps(r.get("skipped"))[:300])
             ck("S8 ... and the page is told the file has a new load number", r.get("loadId") == 8)
     finally:
-        es.ctrl_view.save_numbers_batch, es.ctrl_view.save_shapes = real_nb, real_ss
+        es.ctrl_view.save_numbers_batch, es.ctrl_view.save_shapes, es.global_profiles.commit = real_nb, real_ss, real_gc
         srvr.shutdown()
         srvr.server_close()
         es.ctrl_view.CONTROLLER_DIR = real_ctl

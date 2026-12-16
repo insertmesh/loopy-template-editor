@@ -55,7 +55,7 @@ The editor shows the project like Loopy's own setup mode: the page in the middle
 | 🎚 Mixer | [Mixer](06-mixer.md) |
 | Controllers… | [Controllers](07-controllers.md) |
 | 🔌 Plugins… | [Plugins](09-plugins.md) |
-| Find & replace, Retire a plugin, Hardware bindings | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) |
+| Find & replace, Retire a plugin | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) |
 
 Every change stays a draft in the browser until you save. Nothing in the file changes before that.
 

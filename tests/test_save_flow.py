@@ -778,24 +778,28 @@ try:
     d = newdir("glb")
     w = fresh("Glb_v0.5.lpproj", d)
     state(w, 80)
-    gp = {"path": str(base), "name": "Scratch_edited", "edits": [
+    gp = {"path": str(base), "token": lp_core.file_token(base), "edits": [
         {"trig": "90217f#0001", "actions": [{"make": "trigger", "pos": ["ButtonWidget", 0, 1], "wa": "Press"}]},
         {"trig": "90227f#0001", "actions": [{"make": "trigger", "pos": ["ButtonWidget", 0, 99999], "wa": "Press"}]},      # no such widget: skipped
         {"trig": "nonsense", "actions": [{"make": "trigger", "pos": ["ButtonWidget", 0, 1], "wa": "Press"}]}]}           # not a trigger form: skipped
     es.STATE["token"]["size"] += 1
     r = post("/api/push", {"loadId": 80, **label("G"), "globals": [gp]})
-    ck("globals: a stopped project save writes no profile", r["ok"] is False and not (gdir / "Scratch_edited.lpcontrolprofile").exists())
+    ck("globals: a stopped project save writes no profile and makes no backup", r["ok"] is False and plistlib.loads(next(base.iterdir()).read_bytes()) == plist0 and not list((gdir / "archive").glob("*")))
     state(w, 80)
-    r = post("/api/push", {"loadId": 80, **label("G"), "globals": [gp, {"path": str(gdir / "missing.lpcontrolprofile"), "edits": []}]})
-    out = gdir / "Scratch_edited.lpcontrolprofile"
-    ck("globals: a new profile folder is written after the project save (the original is never changed)", r["ok"] and out.is_dir() and len(r["globals"]) == 1
-       and plistlib.loads(next(base.iterdir()).read_bytes()) == plist0, json.dumps(r)[:300])
-    got = plistlib.loads(next(out.iterdir()).read_bytes())
-    ck("... the good edit is in, the two bad edits are skipped and listed, and so is the missing profile",
-       any(b["Trigger"] == "90217f#0001" for b in got["Bindings"]) and sum(1 for s in r["skipped"] if s["what"].startswith("global profile")) == 3, json.dumps(r.get("skipped"))[:400])
+    r = post("/api/push", {"loadId": 80, **label("G"), "globals": [gp, {"path": str(gdir / "missing.lpcontrolprofile"), "token": {"size": 1, "sha256": "x"}, "edits": gp["edits"][:1]}]})
+    ck("globals: a missing profile stops the whole save before anything is written", r["ok"] is False and plistlib.loads(next(base.iterdir()).read_bytes()) == plist0 and title(w, BTN) != "G", json.dumps(r)[:300])
+    state(w, 80)
+    r = post("/api/push", {"loadId": 80, **label("G"), "globals": [gp]})
+    got = plistlib.loads(next(base.iterdir()).read_bytes())
+    arch = sorted((gdir / "archive").iterdir()) if (gdir / "archive").is_dir() else []
+    ck("globals: the profile is written under its own name after the project save, the old one is in archive", r["ok"] and len(r["globals"]) == 1 and len(arch) == 1
+       and plistlib.loads(next(arch[0].iterdir()).read_bytes()) == plist0 and not (gdir / "Scratch_edited.lpcontrolprofile").exists(), json.dumps(r)[:300])
+    ck("... the good edit is in, the old binding is kept, the two bad edits are skipped and listed",
+       any(b["Trigger"] == "90217f#0001" for b in got["Bindings"]) and any(b["Trigger"] == "90207f#0001" for b in got["Bindings"])
+       and sum(1 for s in r["skipped"] if s["what"].startswith("global profile")) == 2, json.dumps(r.get("skipped"))[:400])
     state(w, 81)
     r = post("/api/push", {"loadId": 81, **label("G2"), "globals": [gp]})
-    ck("globals: an existing target name is refused for that profile only (listed), the project is saved", r["ok"] and title(w, BTN) == "G2" and any("already exists" in s["why"] for s in r["skipped"]), json.dumps(r.get("skipped"))[:300])
+    ck("globals: the same (old) token again is refused as changed on disk: nothing is saved", r["ok"] is False and "changed on disk" in r.get("error", ""), json.dumps(r)[:300])
 finally:
     srvr.shutdown()
     srvr.server_close()

@@ -984,30 +984,6 @@ function hwRevert(uid){ const k = String(uid).slice(4); commit(()=>{ const e = (
   if (e && e.pop && e.pop!=="delete"){ const pre = "set\u0000"+(e.to||e.prof)+"\u0000";   // control changes of a profile that goes away
     [E.hw||{}, E.hwd||{}].forEach(m=>Object.keys(m).forEach(x=>{ if (x.startsWith(pre)) delete m[x]; })); }
   delete (E.hw||{})[k]; delete (E.hwd||{})[k]; }); toast("Hardware change reverted","Ctrl+Z = undo"); }
-function hwOpen(){                    // read-only view: every binding, by profile
-  const byProf = {}; HW.forEach(b=>{ (byProf[b.prof] = byProf[b.prof]||[]).push(b); });
-  let h = '<h2>Hardware bindings (APC / nano)</h2>'
-    + '<div class="hint">'+HW.length+' binding(s) in '+Object.keys(byProf).length+' controller profile(s), read live from the .lpproj. Each row is <b>control</b> (= the raw MIDI trigger) · <b>action</b> · <b>what it does now</b> (the target in plain words). To change a target use <b>Find &amp; replace</b> and tick "include hardware bindings".</div>';
-  Object.keys(byProf).sort().forEach(prof=>{ const L = byProf[prof];
-    h += '<div class="k">'+esc(prof)+' · '+esc((L[0]||{}).device||"")+' — '+L.length+' binding(s)</div>'
-      + '<div style="max-height:24vh;overflow:auto;border:1px solid #2a2a33;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:11px">'
-      + '<tr style="color:var(--dim)"><td style="padding:2px 3px">control</td><td style="padding:2px 3px">action</td><td style="padding:2px 3px">does this now</td></tr>';
-    L.forEach(b=>{ (b.acts||[]).forEach(a=>{ h += '<tr style="border-bottom:1px solid #1c1c22">'
-      + '<td style="padding:3px;color:var(--dim)">'+esc(hwTrig(b.trig))+'</td><td style="padding:3px">'+esc(a.id||"")+'</td>'
-      + '<td style="padding:3px;color:#9cf">'+esc(hwName(hwCurSubj(b, a.j)))+'</td></tr>'; }); });
-    h += '</table></div>'; });
-  h += '<div class="row"><button class="tb" id="hwclose">Close</button><button class="tb" id="hwfr">Find &amp; replace a target…</button></div>';
-  document.getElementById("mbox").innerHTML = h;
-  document.getElementById("modal").style.display = "flex";
-  document.getElementById("hwclose").onclick = closeModal;
-  document.getElementById("hwfr").onclick = ()=>{ closeModal(); frOpen(null); };
-}
-(function(){ const ap = document.getElementById("apply"); if (!ap) return;
-  const b = document.createElement("button"); b.className = "tb"; b.id = "hwbtn";
-  b.title = "Every APC / nano controller binding in this project: profile, device, trigger, action, Subject";
-  b.textContent = "Hardware bindings…";
-  b.onclick = hwOpen;
-  ap.parentNode.insertBefore(b, ap); })();
 ''' + '\n</script>\n</body>')
 # --- the Push dialog: count hardware writes and warn about unapplied hardware drafts
 rep('  const MP = mixerPayload(), NM = MP&&MP.del ? Object.keys(MP.del).length : 0, NP = MP&&MP.p ? Object.keys(MP.p).length : 0, NX = MP&&MP.add ? Object.keys(MP.add).length : 0, NO = MP&&MP.order ? 1 : 0, N = NL+NA+NN+ND+NM+NX+NP+NO, C = changes(), nDr = draftCount();',
@@ -1576,9 +1552,9 @@ rep('const MX = window.LP_MIXER, MO = MX.objects;', r'''const MX = window.LP_MIX
 const MIXER_HIDDEN = (window.LP_DATA && window.LP_DATA.mixerHidden) || {};
 Object.keys(MIXER_HIDDEN).forEach(i=>{ if (MO[i]) MO[i].hidden = MIXER_HIDDEN[i]; });''')
 rep('  HardwareAudioSource:["gain","balance","muted","solo","name","pre","post"],',
-    '  HardwareAudioSource:["gain","balance","muted","solo","name","pre","post","hidden"],')
+    '  HardwareAudioSource:["gain","balance","muted","solo","name","pre","post","hidden","monitor"],')
 rep('  PluginAudioSource:["gain","balance","muted","solo","pre","post"],',
-    '  PluginAudioSource:["gain","balance","muted","solo","pre","post","hidden"],')
+    '  PluginAudioSource:["gain","balance","muted","solo","pre","post","hidden","monitor"],')
 rep('  KeyboardMIDISource:["gain","muted","solo"],', '  KeyboardMIDISource:["gain","muted","solo","hidden"],')
 rep('  CoreMIDISource:["gain","muted","solo","name"],', '  CoreMIDISource:["gain","muted","solo","name","hidden"],')
 rep('  PluginMIDISource:["gain","muted","solo"],', '  PluginMIDISource:["gain","muted","solo","hidden"],')
@@ -2072,6 +2048,59 @@ cut_between('function mxAddColour(name, color, quiet){', 'function mxAddBus(name
   return id;
 }
 """)
+
+# ---- round 1, item 2: the mixer's "Hardware input" entry makes a PLACEHOLDER input (written; on the iPad: tap it, choose Replace)
+rep('[["🎤 Hardware input", ()=>mxAddStrip("HardwareAudioSource")]', '[["🎤 Hardware input (placeholder)", ()=>mxAddStrip("HardwareAudioSource")]')
+rep('Object.assign(base, {t, name:"Input "+(mxStrips(t).length+1), inputGain:1,', 'Object.assign(base, {t, name:"Input "+(mxStrips(t).length+1), placeholder:true, inputGain:1,')
+rep('mxSelect(id); toast("Added "+TNAME[t]+" "+(obj.name||""), "Set it up in the panel (Mixer tab). Ctrl+Z = undo."); return id;',
+    'mxSelect(id); toast("Added "+TNAME[t]+(obj.placeholder?" (placeholder)":"")+" "+(obj.name||""), obj.placeholder ? "Placeholder: on the iPad, tap it and choose Replace to connect a real input. Not confirmed on the iPad yet. Ctrl+Z = undo." : "Set it up in the panel (Mixer tab). Ctrl+Z = undo."); return id;')
+rep('    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div>',
+    '    if (o.placeholder) h += `<div class="warn">⚠ Placeholder input. It is saved with the input channel setting of an input that is already in this project. On the iPad, tap it and choose <b>Replace</b> to connect a real input. Not confirmed on the iPad yet.</div>`;\n    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div>')
+
+# ---- round 1, item 7: Setup | iPad preview instead of Play (lib/ipad_preview_geometry.js + lib/ipad_preview_page.js)
+rep('<div class="seg" id="mode"><button data-m="play" class="on">▶ Play</button><button data-m="setup">✥ Setup</button></div>',
+    '<div class="seg" id="mode"><button data-m="setup" class="on" title="Edit the page">✥ Setup</button><button data-m="preview" title="Read-only view of this page as Loopy shows it on an iPad (approximate)">▭ iPad preview</button></div>')
+rep('let cur = 0, layer = null, playing = false, t0 = performance.now(), mode = "play", tab = "w";', 'let cur = 0, layer = null, mode = "setup", tab = "w";')
+rep('  mode = m; document.body.classList.toggle("setup", m=="setup");', '  mode = m; document.body.classList.toggle("setup", m=="setup"); document.body.classList.toggle("preview", m=="preview");')
+rep('  if (m=="play") sel.clear();', '  if (m!="setup") sel.clear();')
+# the fake play behaviour is removed: clips do not record / play / stop, buttons do not toggle, faders and pads do not move, nothing is animated
+cut_between('    let last = 0, sx=0, sy=0;\n', '    return;\n  }\n  if (k=="button"){', '')
+cut_between('    const isToggle = it.toggle || it.feedback || it.label=="🔔";\n', '    return;\n  }\n  if (k=="buttongrid"){', '')
+rep('      c.onclick = ()=>{ state[key]=i; [...el.querySelectorAll(".cell")].forEach((x,j)=>x.classList.toggle("on",j==i)); pressAnim(c); };\n', '')
+rep('      draw(); dragV(el, key, draw, steps);', '      draw();')
+rep('      draw(); dragV(el, key, draw, 0, horiz);', '      draw();')
+cut_between('    el.onpointerdown = e=>{ el.setPointerCapture(e.pointerId); const mv=ev=>{const r=el.getBoundingClientRect();', '    return;\n  }\n  if (k=="clipslicer"){', '')
+rep('const s=document.createElement("i"); s.onclick=()=>{s.classList.add("on");setTimeout(()=>s.classList.remove("on"),250);}; el.appendChild(s);', 'const s=document.createElement("i"); el.appendChild(s);')
+cut_between('function dragV(el, key, draw, steps, horiz){', '/* ---------- setup mode: select, move, resize, marquee', '')
+rep('(function loop(){ document.querySelectorAll("#canvas .w").forEach(el=>el._tick&&el._tick()); requestAnimationFrame(loop); })();\n', '')
+rep('  if (it.kind=="track" && mode=="play") h += `<div class="k">Mockup</div>click = record → play → stop · double-click = clear · drag = swipe · Alt+click = two-finger tap`;\n', '')
+# the page's place in the preview
+rep('  const u = Math.min(W/mx, H/my); U = u; GAP = u*0.035;\n  cv.style.left = pad + palW + (W - mx*u)/2 + "px"; cv.style.top = pad + "px";\n  cv.style.width = mx*u+"px"; cv.style.height = my*u+"px"; cv.style.setProperty("--u", u+"px");',
+    '  const PV = (mode=="preview") ? tePreviewLayout(st, cv, itemsOf(cur)) : (tePreviewOff(), null);   // round 1: iPad preview\n'
+    '  const u = PV ? PV.u : Math.min(W/mx, H/my); U = u; GAP = u*0.035;\n'
+    '  cv.style.left = (PV ? PV.left : pad + palW + (W - mx*u)/2) + "px"; cv.style.top = (PV ? PV.top : pad) + "px";\n'
+    '  cv.style.width = (PV ? PV.w : mx*u)+"px"; cv.style.height = (PV ? PV.h : my*u)+"px"; cv.style.setProperty("--u", u+"px");')
+rep('\n</script>\n</body', '\n' + (_lib / 'ipad_preview_geometry.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+rep('\n</script>\n</body', '\n' + (_lib / 'ipad_preview_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- round 1, item 6: ONE letter function (fxLetter) for effects, AUv3 instruments and MIDI plugins + "where it sits" in the pickers (lib/plugin_letters_page.js)
+rep('''function fxLetter(fid){ const f=mo(fid); if(!f) return ""; const sameName = allFx().filter(x=>fxName(x)==f.name).sort((a,b)=>+a-+b); return sameName.length>1 ? " "+String.fromCharCode(65+sameName.indexOf(fid)) : ""; }''',
+    '''function fxLetter(fid){   // " A" / " B" ...: separate copies of the same plugin get letters (effects, AUv3 instruments, MIDI plugins), a shared use is one id = one letter, a plugin that exists once has none. Display only.
+  const f = mo(fid); if (!f) return "";
+  const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==f.name)
+    : (f.t=="PluginAudioSource" || f.t=="PluginMIDISource") ? mxStrips(f.t).filter(x=>mxName(x)==mxName(fid)) : [];
+  if (peers.length<2) return "";
+  const i = peers.slice().sort((a,b)=>+a-+b).indexOf(fid); if (i<0) return "";
+  return " " + (i<26 ? String.fromCharCode(65+i) : String.fromCharCode(64+Math.floor(i/26)) + String.fromCharCode(65+i%26)); }''')
+# retire / swap dialogs: letter and place of every instance
+rep("""'>#'+id+' · '+(MO[id].on!==false?"on":"off")+' · '+(fxOwners(id).map(x=>esc(mxName(x[0]))).join(", ")||"on no strip")+'</option>'""",
+    """'>'+esc(fxName(id)+fxLetter(id))+' #'+id+' · '+(MO[id].on!==false?"on":"off")+' · '+esc(plWhere(id))+'</option>'""")
+rep("""out.push('<option value="'+i+'">'+esc(o.name)+(o.builtin?" (built-in)":"")+(o.comp===cur?" (current)":"")+'</option>'); });""",
+    """out.push('<option value="'+i+'">'+esc(o.name+fxLetter(i))+(o.builtin?" (built-in)":"")+(o.comp===cur?" (current)":"")+' · '+esc(plWhere(i))+'</option>'); });""")
+rep('\n</script>\n</body', '\n' + (_lib / 'plugin_letters_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- round 1 (2026-12-15): new bus / hardware input placeholder / sends are written (lib/mixer_new_page.js)
+rep('\n</script>\n</body', '\n' + (_lib / 'mixer_new_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
 (here / "editor_core.template.html").write_text(out, encoding="utf-8")
 print("ok", len(out))

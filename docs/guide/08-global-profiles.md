@@ -12,8 +12,8 @@ Edit Loopy's **global** controller profiles (the ones that belong to the app, no
 |---|---|---|
 | Lives | inside the `.lpproj` | in Loopy's controller-profiles folder |
 | Works in | this project | every project |
-| Edited in | [Controllers](07-controllers.md) | the **Global profiles** page (below) |
-| Saved by | Save project (or Save new version / Save as new project) | the same save, as a **new profile folder** next to the original |
+| Edited in | [Controllers](07-controllers.md) | the **View profiles** and **Edit profile** lists of the [Controllers view](07-controllers.md#profiles-in-this-view) (photo, count badges, warnings), |
+| Saved by | Save project (or Save new version / Save as new project) | the same save: the profile is changed itself, the old one is copied into `archive` first |
 
 ## What a global profile file looks like
 
@@ -27,60 +27,48 @@ A global profile is a **folder** named `<name>.lpcontrolprofile` with one file i
 
 On the iPad, open the **Files** app and find Loopy's controller-profiles folder (the one that holds your global profiles). Copy the profile into a folder your PC can see, ideally next to your project or in its `TEMPLATES` folder.
 
-## Open the Global profiles page
+## In the Controllers view
 
-1. Open a project in the editor (so the page can show page and widget names).
-2. **Controllers…** → **🌐 Global profiles…**. A new browser tab opens.
-3. The page lists the profiles it finds next to the open project, in a `TEMPLATES` folder beside it, and one folder up. Click **Open**.
-4. Not listed? Type its full path into **Another file:** and click **Open**.
+Open **Controllers…**, pick the controller tab. **View profiles** lists the global profiles for that controller next to your project profiles. You can:
+- tick it to see it on the photo with resolved names, missing targets marked **invalid** (the first time, if a profile and its `_edited` copy both exist, only the `_edited` one is ticked; the ticks are kept in this browser);
+- choose it in **Edit profile** and map it like a project profile: select controls and widgets, Map / Automap / Edit / Remove, then **Apply…**. A control mapped in several viewed profiles shows a count badge, and its side panel lists each mapping with **Remove** and **Move to <edited profile>**;
+- use **Open another file…** for a profile that is not in the folders searched.
 
-![Global profiles page with one profile found](../images/globals/globals-start.png)
-
-## Read and edit
-
-Each row is one mapping: **Control** (for example "Note C2 (36) ch1 · Shift held"), **Does**, **Target**, **Widget action**.
-
-![A global profile opened: one row per mapping](../images/globals/globals-open.webp)
-
-You can:
-- **change the target:** pick the **page**, the widget **type** (Button, Button grid, Slider, XY pad, Clip slicer) and the **number**;
-- **change the widget action** (buttons: Press, Release, Long Press, Hold, Double-Tap, Toggle; sliders: Value; XY pad: Y-Value; grids: `Press#0`, `Press#1`… for the cell);
-- **Remove** a mapping (the row is struck through; **Undo** brings it back).
-
-Other actions (Scene Activate, Undo, Group Mute…) are shown grey and can't be changed here.
+The old **Global profiles** page is gone: everything it did is in the Controllers view.
 
 ## Add a mapping
 
-Under the table, **Add a mapping** (needs an open project, so it can offer its pages and widgets):
-1. **Control:** pick what the controller does — pad / key press, press while **Shift** is held, held, double-tap, a button sending CC, a knob turn, or a knob turn with the **VOLUME / SEND / PAN / DEVICE** bank on. Then the **number** (note or CC) and the **channel**. The line shows the result in words, for example "Note A1 (33) ch1 · Shift held". On the APC Key 25 mk2 the pads are notes 0–39 (top-left = 32) and the knobs CC 48–55.
-2. **Target:** page, widget type, number (the list shows each widget's name), and the widget action.
-3. Click **Add**. The new mapping appears as a green row marked *new*; **Undo** takes it out again.
+Select a control on the photo, then use **Assign** in its side panel (a global profile needs an open project, so it can offer its pages and widgets). Only these control forms can be added, because they are the ones seen in files Loopy wrote: pad / key press, press while **Shift** is held, held, double-tap, a button sending CC, a knob turn, and a knob turn with the **VOLUME / SEND / PAN / DEVICE** bank on. A control that already has a mapping is changed in its row, not added twice.
 
-A control that already has a mapping can't be added twice: change it in its row instead. Only these control forms can be added, because they are the ones seen in files Loopy wrote.
+Actions the editor cannot change (Group Mute, Scene Activate, Undo, …) are shown read-only and kept unchanged.
 
 ### Why targets can shift
 A global profile can't name a widget by its ID. It says "the 3rd button on page 2" (counting from 0 in the file). So **adding or deleting a page or a widget earlier in the order changes what the profile points at.** After you change pages or widgets, open the global profile again and check it.
 
-## Keep edited copy
+## Save: the profile keeps its own name
 
-1. Type a **New profile name** (default `<name>_edited`).
-2. Click **Keep edited copy**. The edits go into the editor's changes (they apply to all projects). Nothing is written yet.
-3. **Apply to draft** in the top row, then save. The save window lists the profile and says it applies to all projects.
+**Apply…** puts the change into the Changes list. At the save (**Save project**, **Save new version** or **Save as new project**, all the same):
+1. The editor first copies the current global profile into an **`archive`** folder beside it. The copy has the date and time in its name, and the editor checks it.
+2. Then it writes the changed profile **under its own name**. There are no `_edited` copies. A folder stays a folder, a `.zip` stays a `.zip`.
+3. The result message names what was written and what was backed up.
 
-The global profiles page opens over the Controllers page (from **🌐 Global profiles…**); the top row stays visible. If you reload, the editor's automatic backup brings the pending edits back; open the profile again and they are shown.
-
-The original is **never changed**. At the save the editor writes a **new folder** `<new name>.lpcontrolprofile` next to the original. The name must be new: nothing is overwritten. You still load the new folder in Loopy yourself (see below).
+Safety:
+- The profile is written to a temporary name first and then swapped in, so a failure never leaves a broken or missing profile.
+- If the backup fails, or the profile changed on disk after the editor read it, the **whole save is refused** and your changes stay pending.
+- If the project save fails, no global profile is written.
+- If the profile write fails after the project was saved, the message says so and the profile stays as it was.
+- To go back, copy the file from `archive` back over the profile.
 
 ## Install on the iPad
 
-1. On the iPad open **Files** and go to the folder with the new profile. It shows as a folder.
+1. On the iPad open **Files** and go to the folder with the profile. It shows as a folder.
 2. Long-press it → **Copy**.
 3. Open Loopy Pro's **controller-profiles folder** (where your other global profiles are) → **Paste**. It now looks like the others: one item, no extension.
-4. Open Loopy Pro: the profile is listed under its new name.
+4. Open Loopy Pro: the profile is listed under its name.
 
 Good to know:
 - **Don't copy a `.zip`** into that folder. Loopy can't import a zip.
-- Copy the **new** folder, not the original.
+- Copy the changed profile, not the archive copy.
 - If two global profiles map the same controls, **both act**. Turn one off while you test.
 
 More detail on the file format: [global-profiles.md](../global-profiles.md).

@@ -135,6 +135,7 @@ body.setup #main{grid-template-columns:1fr 350px 64px}
 .pitem{display:flex !important;align-items:center;gap:6px;font-size:12px;color:#ddd !important;margin:0 !important;padding:2px 2px;cursor:pointer}
 .pitem span{margin-left:auto;color:var(--dim);font-size:11px}
 .pitem .sq{flex:none}
+.pdrop{margin:4px 0}.pdrop summary{cursor:pointer;font-size:12px;padding:4px 6px;border:1px solid #333;border-radius:6px;background:#1b1b22;color:#ddd}.pdrop .pbtns{margin:4px 0}
 .sw.big b{width:auto;height:20px;padding:0 6px;display:flex;align-items:center}
 .sw.big b em{font-style:normal;font-size:10px;color:#000;font-weight:700;mix-blend-mode:normal}
 .sw.big b.on{outline:2px solid #fff;outline-offset:1px}
@@ -1054,9 +1055,7 @@ function targetUI(it, B, a, i, r){
   } else if (k=="play_group"){
     h += `<select data-subj>${RT.playGroups.map(x=>opt(x,x,s)).join("")}</select><div class="hint" style="font-size:11px">Play groups are made in Loopy's canvas editor; only ones used in your file are listed.</div>`;
   } else if (k=="control_profile"){
-    const inFile = new Set(RT.profiles), all = [...new Set([...RT.profiles, ...Object.values(ACT.byObj).flat().flatMap(b=>b.a).filter(x=>x.act=="Switch Control Profile").map(x=>x.subj)])];
-    const chosen = new Set([s, ...[].concat((a.p&&a.p.List)||[])].filter(Boolean));
-    h += `<div class="plist short">${all.map(n=>`<label class="pitem"><input type="checkbox" data-prof="${esc(n)}" ${chosen.has(n)?"checked":""}>${esc(n)}<span>${inFile.has(n)?"in project":"global profile"}</span></label>`).join("")}</div>`;
+    h += teProfHtml(a, pickKey);   // action_options_page.js: "Switch to" (Subject) + "Switch off" (Parameters.List)
   } else if (RKIND[k] && RKIND[k].file_format===null){
     h += `<div class="warnl">⚠ How Loopy writes "${esc(KLABEL[k]||k)}" into the file is unknown → needs one iPad test file before the editor may write it.</div>`;
   }
@@ -1196,8 +1195,10 @@ function renderActions(P){
     on("[data-epp]","onchange", f=>epSet(rows=>{ rows[+f.dataset.epp][1]=f.value; }));
     on("[data-epdel]","onclick", bt=>epSet(rows=>{ rows.splice(+bt.dataset.epdel,1); }));
     on("[data-epadd]","onclick", ()=>epSet(rows=>{ const k=kindOf(A(),resolveR(A())); rows.push((defaultSubj(k)||"#0:0").split(":")); }));
-    on("[data-prof]","onchange", ()=>upd(b=>{ const a=b.a[i], ch=[...card.querySelectorAll("[data-prof]")].filter(x=>x.checked).map(x=>x.dataset.prof);
-      a.subj = ch[0]||""; a.p = a.p||{}; if (ch.length>1 || "List" in a.p) a.p.List = ch; }));
+    on("[data-pto]","onchange", f=>upd(b=>{ teProfSet(b.a[i], {to: f.value}); }));
+    on("[data-poff],[data-poffx]","onchange", ()=>upd(b=>{ teProfSet(b.a[i], {off: [...card.querySelectorAll("[data-poff]")].filter(x=>x.checked).map(x=>x.dataset.poff).concat([...card.querySelectorAll("[data-poffx]")].filter(x=>x.checked).map(x=>x.dataset.poffx))}); }));
+    on("[data-poffall]","onclick", bt=>upd(b=>{ teProfSet(b.a[i], {off: bt.dataset.poffall=="1" ? teProfAll(b.a[i]) : []}); }));
+    on("[data-pdet]","ontoggle", d=>{ teProfOpen[d.dataset.pdet] = d.open; });
     on("[data-o]","onchange", f=>upd(b=>{ const a=b.a[i]; a.o=a.o||{}; a.o[f.dataset.o] = f.dataset.ty=="b" ? f.checked : f.dataset.ty=="n" ? parseFloat(f.value) : f.value; }));
     on("[data-k]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.k, ty=f.dataset.ty;
       if (ty=="b") a.p[k]=f.checked; else if (ty=="n") a.p[k]=parseFloat(f.value)||0;

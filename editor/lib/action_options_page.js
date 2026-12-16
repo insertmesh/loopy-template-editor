@@ -89,6 +89,7 @@ function teOptFields(a, r){ // -> {rows: [html], unknown: [names]}
     if (/^Mode \(int; 2 = set value/.test(fk)){ rows.push(teOptRow(q.name, tip, teOptSel("Mode", [[p.Mode === undefined ? "" : "0", vals[0] + (p.Mode === undefined ? "" : " (likely)")], ["1", vals[1] + " (likely)"], ["2", vals[2]]], p.Mode))); return; }
     if (/^Widget Action/.test(fk)){ const l = ["Value", "Press", "Release", "Double-Tap"], cur = p["Widget Action"];
       rows.push(teOptRow(q.name, tip, teOptSel("Widget Action", (cur === undefined ? [["", "(nothing stored)"]] : l.indexOf(cur) < 0 ? [[JSON.stringify(cur), cur]] : []).concat(l.map(v => [JSON.stringify(v), v])), cur))); return; }
+    if (/^List/.test(fk) && a.act == "Switch Control Profile") return;   // the card has its own "Switch off" list
     if (/^List/.test(fk)){ const l = Array.isArray(p.List) && p.List.every(v => typeof v == "string") ? p.List : p.List === undefined ? [] : null;
       if (!l){ unknown.push(q.name); return; }
       rows.push(teOptRow(q.name, "One name per line." + (/F:/.test(fk) ? " F: = factory preset, U: = your own preset." : ""), `<textarea data-ow="List" data-ot="list" rows="${Math.min(8, Math.max(2, l.length))}" spellcheck="false">${esc(l.join("\n"))}</textarea>`)); return; }
@@ -123,4 +124,31 @@ function teOptWrite(a, key, ty, f){
   const v = ty == "int" ? parseInt(f.value, 10) : parseFloat(f.value); if (isNaN(v)) return false;
   a.p[key] = v; if (key == "Ramp Duration" && a.p["Ramp Unit"] === undefined) a.p["Ramp Unit"] = 1;   // a new ramp counts in beats, as shown after the edit
   return true;
+}
+
+/* ---- Switch Control Profile (2026-12-16): "Switch to" = Subject (one project profile), "Switch off" = Parameters.List ----
+   Loopy's own files: Subject = the target, List = the profiles of the set, the target normally in it too. So List = the ticked profiles + the target,
+   sorted by name. Changing one field never changes the other (the ticked profiles stay when the target changes). An action without a List gets none
+   until something is ticked. Context, Action and the timing are never touched. */
+const teProfOpen = {};   // which "Switch off" lists are open (the card is drawn again after every change)
+const teProfCmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
+function teProfState(a){
+  const p = a.p || {}, to = String(a.subj || ""), has = Array.isArray(p.List), l = has ? p.List.filter(x => typeof x == "string") : [];
+  return {to, has, off: l.filter(n => n !== to)};   // ticked = the List without the target
+}
+function teProfAll(a){ const s = teProfState(a); return (RT.profiles || []).concat(s.off.filter(n => (RT.profiles || []).indexOf(n) < 0)); }   // Select all: every project profile (names not in the project stay as they are)
+function teProfSet(a, patch){
+  const s = teProfState(a), to = "to" in patch ? String(patch.to || "") : s.to, off = "off" in patch ? patch.off : s.off;
+  a.subj = to; a.p = a.p || {};
+  if (off.length || s.has){ const set = new Set(off.filter(n => n !== to)); if (to) set.add(to); a.p.List = [...set].sort(teProfCmp); }
+}
+function teProfHtml(a, key){
+  const s = teProfState(a), proj = (RT.profiles || []).slice(), extra = s.off.filter(n => proj.indexOf(n) < 0);
+  const opts = (s.to ? "" : `<option value="" selected>– choose –</option>`) + (!s.to || proj.indexOf(s.to) >= 0 ? "" : opt(s.to, s.to + " (not in project)", s.to)) + proj.map(n => opt(n, n, s.to)).join("");
+  const row = (n, on, att, note) => `<label class="pitem"><input type="checkbox" ${att} ${on ? "checked" : ""}>${esc(n)}${note ? `<span>${esc(note)}</span>` : ""}</label>`;
+  const rows = proj.map(n => n === s.to ? row(n, true, "disabled", "stays on") : row(n, s.off.indexOf(n) >= 0, `data-poff="${esc(n)}"`)).join("")
+    + extra.map(n => row(n, true, `data-poffx="${esc(n)}"`, "not in project")).join("");
+  const sum = s.off.length ? (s.off.length <= 2 ? s.off.join(", ") : s.off.length + " profiles") : "none";
+  return `<label>Switch to</label><select data-pto>${opts}</select><label>Switch off</label><details class="pdrop" data-pdet="${esc(key)}"${teProfOpen[key] ? " open" : ""}><summary>${esc(sum)}</summary>`
+    + `<div class="pbtns"><button class="tb tbs" data-poffall="1">Select all</button> <button class="tb tbs" data-poffall="0">Select none</button></div><div class="plist short">${rows}</div></details>`;
 }

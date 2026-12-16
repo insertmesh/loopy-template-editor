@@ -13,8 +13,8 @@ See your MIDI controller next to the page, click any pad, button or knob to see 
 ## Words used here
 
 - **Controller profile:** a set of mappings in Loopy (which control does what). A project can hold several; the editor edits the ones **inside the project**.
-- **Page link:** "when this page opens, switch to profile X".
-- **Global profile:** a profile of the Loopy app, outside any project. See [Global profiles](08-global-profiles.md).
+- **Page link:** "when this page opens, switch to profile X". (The action **Switch Control Profile** on a widget is edited in the widget's actions: **Switch to** and **Switch off**, see the actions guide.)
+- **Global profile:** a profile of the Loopy app, outside any project. Shown in this view together with the project profiles, in the **View profiles** and **Edit profile** lists (see [Global profiles in this view](#global-profiles-in-this-view)) and described in [Global profiles](08-global-profiles.md).
 
 ## First time: no controller profile yet
 
@@ -39,9 +39,9 @@ Click **Controllers…** in the top bar. The view shows:
 
 ![Controllers view: page, controller photo, details panel](../images/controllers/overview.webp)
 
-At the top: **page tabs** (🔗 = page has a profile link), **controller tabs** (APC Key 25 mk2, nanoKONTROL2, …) and **Viewing profile** (which profile you look at and edit). **⇄ Side by side / ⇅ Stacked** changes the layout.
+At the top: **page tabs** (🔗 = page has a profile link), **controller tabs** (APC Key 25 mk2, nanoKONTROL2, …), **View profiles** (which profiles you see) and **Edit profile** (the one profile you change). **⇄ Side by side / ⇅ Stacked** changes the layout.
 
-![Top rows: page tabs, controller tabs, Viewing profile, page link](../images/controllers/top-rows.png)
+![Top rows: page tabs, controller tabs, View profiles, Edit profile, page link](../images/controllers/top-rows.png)
 
 Colours and marks on a control tell you: mapped to this page · mapped to a widget on another page (dashed, ↗) · invalid target (✕, the widget was deleted) · not mapped · mapped only in another profile (orange dotted) · can't be mapped (red hatch: the controller uses it itself). A small dot is a warning, for example the same control mapped twice.
 
@@ -55,7 +55,7 @@ Colours and marks on a control tell you: mapped to this page · mapped to a widg
 
 ## Map or remap a control
 
-You edit only the **Viewing profile**. Mappings in other profiles are shown, but read-only.
+You change only the **Edit profile**. The other profiles you tick in **View profiles** are drawn too; you can remove a mapping from them or move it to the edited profile (see below).
 
 **One control:**
 1. Click the control.
@@ -80,13 +80,28 @@ Stepped dials and rotary dials are not offered as targets yet.
 
 ## Save your mappings
 
-1. **Save mappings** puts them into the editor as drafts.
-2. **Apply…** shows a summary; **Apply N** moves them into the Changes list (the same as **Apply to draft** in the top row, which stays visible over this view).
-3. **Save project** (or Save new version / Save as new project) writes them. Nothing is written before that.
+1. **Apply…** shows a summary; **Apply N** moves everything on this page (project profiles, global profiles, shapes, numbers, banks) into the Changes list. There is no separate Save mappings button.
+2. **Save project** (or Save new version / Save as new project) writes them. Nothing is written before that.
 
 **MIDI numbers, controller shapes and global profiles** join the same sequence. They are not part of the project: they are written to the editor's own controller files and apply to **all projects**. The Changes list and the save window mark them that way.
 
-Closing the view with unsaved mappings asks first.
+Closing the view, or switching to another page, with changes that are not applied asks first: **Apply and close**, **Discard**, or **Stay**.
+
+## Profiles in this view
+
+A **project profile** is saved in the project. A **global profile** belongs to the Loopy app, not to the project. It is active on **every page of every project**, so a control it uses can clash with your project profile. Both kinds work the same way here: map, remove, change, Automap and shift layers. How to get global profiles onto the PC: [Global profiles](08-global-profiles.md).
+
+Two lists in the controller row:
+- **View profiles** — tick every profile you want to see, project and global, grouped. The edited profile is always shown. A global profile is ticked at first (it is active on every page in Loopy). The ticks are kept in this browser (not in the project), so they stay after a reload. Each profile can show **N invalid** (the target is not in this project) and **N read-only** (actions the editor cannot change: Group Mute, Scene Activate, Undo, …; they are kept unchanged in the copy). **Open another file…** adds a global profile that is not in the folders searched (the editor looks next to the project file, in a `TEMPLATES` folder beside it, and one folder up).
+- **Edit profile** — exactly one profile, project or global. Map, Automap and Remove change this one. Targets of a global profile are positions ("3rd button on page 2") that the editor reads against the open project, so you see the widget names.
+
+**One profile on a control:** the photo shows its target as always. **Several profiles on a control:** no names are drawn. The control shows one **count badge** (the number of viewed profiles that map it). Click the control: the side panel lists every mapping with the profile name, the gesture and the target. Each has its own **✕ Remove**, and **⇥ Move to <edited profile>** for mappings that are not in the edited profile. Remove and Move work for any viewed profile. Move needs a mapping to a widget (or one cell) and the layer or knob bank must be shown; if it is not possible, the button is disabled and says why. The page side works the same way: a widget with several controllers shows a count badge, and its side panel lists them.
+
+**Warnings.** If you map a control that another viewed profile already uses, one short warning names the profile and what it does there ("Both would run", or "another gesture" when the gesture differs). The mapping is still made. Automap, Remap and **Map N** give **one** combined warning, also shown in the preview before you confirm.
+
+**New / Copy / Rename / Delete** apply to project profiles. For a global profile only **New** (a new project profile) is available. Copy, Rename and Delete are disabled with a reason, because a global profile is a file outside the project: a global profile is changed by saving, not copied here.
+
+**Save a global profile.** Map, edit and remove exactly like a project profile, then **Apply… → Save project**. A global profile can only point at buttons, button grids, sliders, XY pads and clip slicers (not at clips or at actions); the view tells you when a pick is not possible. At every kind of save the editor first copies the current global profile into an `archive` folder beside it (date and time in the name), then writes the changed profile **under its own name**. If the backup fails or the profile changed on disk since it was read, the whole save is refused and your changes stay pending. You copy the changed profile to the iPad yourself (see [Global profiles](08-global-profiles.md#install-on-the-ipad)). Global profile edits apply to all projects.
 
 ## Shift layer and knob banks
 
@@ -96,7 +111,7 @@ How Loopy stores them (the same for every controller):
 
 The editor has this wired for the **APC Key 25 mk2** as the worked example (banks VOL, SEND, PAN, DEVICE). For any other controller it is **untested**: a device may send other codes. To find out:
 1. In Loopy, make a small test project and map **every Shift function and every bank function once**.
-2. Export it and open it in the editor ([Hardware bindings…](10-find-replace-and-bulk-tools.md#hardware-bindings) or the [controller map strip](05-midi.md#controller-map-strip) shows the codes).
+2. Export it and open it in the editor ([Export as CSV…](07-controllers.md#export-as-csv) or the [controller map strip](05-midi.md#controller-map-strip) shows the codes).
 
 On the APC Key 25 mk2:
 - Click the **Shift** key on the photo to switch between the **Normal** and **Shift** layer. In the Shift layer, pads, arrow keys and scene buttons get their own "Shift + …" mappings.
@@ -106,71 +121,33 @@ On the APC Key 25 mk2:
 
 ![Shift layer of the APC Key 25 mk2](../images/controllers/shift-layer.webp)
 
-## Range and speed of a knob
+## Own Shift / Bank buttons and numbers per bank
 
-Select a knob or fader → **Range settings**:
-- **Output min / max (%)** with **Set** / **Reset** — how far the slider it drives can move (for example 25–75 %).
-- **Speed** with **Set** (0.1 to 10, 1 = normal) — only for endless (relative) knobs.
-- **Pick up** and **Input start / end** are greyed out (never seen in a real Loopy file).
+Some controllers have a button that makes the same pads and knobs send **other MIDI numbers or channels** (a Shift button, bank A / B / C buttons). The editor can show such a **set** on the photo and let you map its controls separately. This works for any controller that has a photo. The sets are stored in the controller's `_view.json` file (the `banks` block), so they apply to **all projects**.
 
-![A knob selected, with Range settings](../images/controllers/knob-selected.webp)
+**It only works if the controller itself sends other numbers or channels in that mode.** If it sends the same ones, Loopy can't tell the two sets apart. Check this on the controller (its manual or a MIDI monitor) before you rely on a set. The editor does not write Loopy's `#0001` Shift suffix for these sets (that is known for the APC only; the APC keeps its own Shift layer).
 
-## Page links: switch profile when a page opens
+**Make a Shift / Bank set.** Press **⇧ Shift / Bank** (top row of the photo). The side panel lists your sets (**Change / rename**, **Remove**) and **＋ New**. A new set is a short wizard, one thing at a time, with the step count at the top and **Back** / **Cancel**:
+1. **Pick the buttons.** Click any number of buttons on the photo (click again to un-pick). A shape you drew in **✎ Edit shapes** works too.
+2. **Name them.** Give each button a name, and the set a name.
+3. **Shift or Bank.** **Shift**: a click turns it on or off. **Bank**: one of the buttons is always on (needs at least 2 buttons).
+4. **Which controls change.** Click a control to add or take it away (Shift-click and a dragged box work too); the panel shows the count. Optionally choose **Only together with** another button of another set (for example a Shift button). Then **Done**.
 
-Under the controller tabs you see either "🔗 Page N switches to **NAME**" with **unlink**, or "Page N has no profile link – Loopy keeps the last profile."
+Sets are independent: any number of sets, any number of buttons, and a control belongs to one set only.
 
-1. Click the page tab.
-2. Choose the profile in **Viewing profile**.
-3. Click **🔗 Link page N ⇄ PROFILE**.
+**Use it.** With the **Select** tool, click a button on the photo: it switches its state (and selects it, if it is also a control). With the **Map** tool the click maps the button itself like any control. The photo shows the **name of the state that is on** and lights the active buttons. A button that is only allowed together with another one says "… must be on first" until that one is on; its choice is kept.
 
-**unlink** removes the link. Links to pages that no longer exist do nothing; **Remove them** cleans them up.
+**No numbers yet.** A new state starts with **no numbers** for its controls (not the normal set's numbers). Such a control shows "No numbers yet": it does not count as mapped, can't be mapped, gives no warning, and Automap / Remap / Map skip it. Give the numbers by hand (see below) or with the multi editor; then it works like any control.
 
-In the main editor the top bar shows the current page's link, for example `Page 1 · profile APC`, or **— (no profile switch: previous profile stays active)**.
+**Numbers of a set.** Three layers, the last one wins:
+1. The controller's plain numbers (the first state, Normal or bank A).
+2. The set's **shared offset** (and channel): the quick way, for example "+16 on every pad".
+3. An **own message** for one control in one set: type, number and channel. Select the control while the set is shown; the panel **Own message in …** has the same fields as the normal MIDI message. **Apply own message** puts it into the changes. **Back to shared offset** removes it. In a state without shared numbers (the normal case for new sets) the own message is the only number; in an older state with a shared offset, a value that equals the shared one is not stored.
 
-## Profiles: new, copy, rename, delete
+**Several controls at once.** Select several controls while a set is shown. In the multi editor choose **Change: own numbers in the shown set**. Type, channel and first number work as always (counting up or down, order, preview). **Back to shared offset** removes their own messages. The duplicate-number warning counts the own messages too.
 
-Open **List view / Profiles…** → **Profiles…**:
-- **copy…** — copy a profile under a new name (as it is saved in the file).
-- **rename…** — page links follow the new name.
-- **delete…** — removes the profile with all its mappings; page links to it are removed. **keep it** undoes before you save.
-- **New empty profile** — name it, tick the controllers (the ones this project knows, also without a profile yet), **Create**. Map at least one control before saving: an empty profile is not written.
+**Change, rename, remove.** Select the button on the photo (or open **⇧ Shift / Bank buttons**) and use **Change / rename…** (group name, button names, which controls it switches) or **Remove set…**. **Before** a change that makes mappings stop matching a control (a removed set, a control that is no longer switched, a button that was a mapped control), the panel says how many mappings are affected and in which profile. They are **never deleted**: they stay in the profile and still run in Loopy, but the photo no longer shows them on a control. You confirm with **Apply anyway** or go **Back**. Own messages that go away with a removed state are named there too.
 
-![Profiles list with copy, rename, delete and New empty profile](../images/controllers/profiles.webp)
+**Save.** Everything here is one pending change per controller, named **Controller Shift / Bank buttons and set numbers** in the Changes list. You can undo it, revert it, and **Apply** it as usual (the **Apply** button of this page counts it, with the other changes made here). Nothing is written before you save. The save dialog lists it under **Applies to all projects**. When you save, the view file is written and the old one is kept as `<name>_view.bak.json`.
 
-Names: up to 60 plain letters, digits, spaces and `_ . ( ) + & , -`; not "Internal" or "Global". A profile with unsaved mapping changes can't be copied, renamed or deleted: save first.
-
-## Controllers the editor knows
-
-| Controller | MIDI map | Photo | Clickable shapes |
-|---|---|---|---|
-| APC Key 25 mk2 | yes | yes | yes (with Shift layer and knob banks) |
-| nanoKONTROL2 | yes | yes | yes |
-| MPD232 | yes | yes | not drawn yet (marked "parked") |
-| Circuit Tracks | yes | no | no |
-| Haken Slim21 | yes | no | no |
-
-- A controller **without** a photo has no tab in this view. Its mappings show as a list in **List view / Profiles…**.
-- A controller **cannot** be created automatically from an image. That is not built.
-- **Load image… (preview)** shows another photo for this session only. It stores nothing.
-
-**✎ Edit shapes** lets you draw, move and resize the clickable shapes (▭ Button, ◯ Encoder, ▯ Fader), **Fit groups** and **Crop** the photo. **Done** puts the shapes into your changes (they apply to all projects); nothing is written yet. Leaving the page or switching the controller does the same. To delete shapes you don't need Edit shapes: select them and press **Delete**, or right-click → **Delete shape**. The control keeps its MIDI number and mappings, and **Restore deleted shapes** brings the shape back. When you save, the shape file is written and the old one is kept as `<name>_view.bak.json`.
-
-## Add your own controller (manual steps for now)
-
-This is file work, not a button in the editor. A coding agent can do steps 1–3 for you.
-
-1. **MIDI map:** write `app\controllers\<name>.json`: what each control sends (note or CC number, channel). Take it from the manual or record it. A coding agent can write it from the maker's PDF. Use `nanokontrol2.json` as the model and list your sources like [`controllers/SOURCES.md`](../../controllers/SOURCES.md). Each control needs an `id` and a `draw` box; controls without `draw` are skipped.
-2. **Tell the editor the device name:** add one line to `DEVICE_FILES` in `editor\lib\ctrl_view.py`: a part of the name Loopy gives the device (lower case) → `<name>`. Without it the editor never finds your files.
-3. **Photo:** put a top-down photo in `app\controllers\images\`. Then create `app\controllers\<name>_view.json` that names it (model: `nanokontrol2_view.json`: `device`, `short`, `img`, `imgW`, `imgH`, empty `shapes`). For a Shift layer or knob banks, copy the `layers` block of `apc_key25_mk2_view.json` and change the ids.
-4. **Make Loopy know the device:** in Loopy Pro, map one control of it in any profile of a project, export the project and open it in the editor. The editor can't add a device itself, because Loopy stores its own ID for each device.
-5. **Draw the shapes:** open **Controllers…**, pick your controller's tab, **✎ Edit shapes**, draw a shape over a control, choose in the panel which control it is (**Use for this control**), repeat, then **Done**, **Apply to draft** and save. This needs the `_view.json` from step 3.
-
-Step 5 works only after step 4: the view shows only controllers that the open project knows.
-
-## Keys
-
-- **Esc** steps back: closes a menu or tool, then clears the selection, then closes the view.
-- **Enter** confirms **Map N**.
-- Use the **↶ Undo** button in this view.
-
-Next: [Global profiles](08-global-profiles.md)
+**For file editors.** A bank looks like `{"name", "kind": "shift"|"bank", "requires": <button id of another set> (optional), "members": [control ids] (or "ids": "<pattern>"), "keys": [{"id": button id, "label", "numOffset", "ch", "ownOnly": true (optional), "own": {"<control id>": {"type", "number", "channel"}}}]}`. The first key is the plain set and has no `own` / `ownOnly`. A Shift set's first key has no `id` (Normal has no button) and it needs at least one more key. `ownOnly`: the state has only its own numbers (no shared offset). `requires`: the set only changes while that button is on. Files without the new fields work as before; the server checks the new fields when saving.

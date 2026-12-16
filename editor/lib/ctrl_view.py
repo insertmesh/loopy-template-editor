@@ -380,9 +380,165 @@ def _int_in(v, lo, hi, what):
     return v
 
 
-def _plan_device(device, controls, offsets):
+_BANK_KINDS = ("shift", "bank")
+_RE_ID = re.compile(r"^[A-Za-z0-9_\-]{1,40}$")
+
+
+def _clean_banks(banks, control_ids):
+    """Validate a whole `banks` block of <device>_view.json and return it in file form (known fields only).
+    bank = {name, kind?: "shift"|"bank", ids: <regex> | members: [control ids], keys: [key]};
+    key = {id?, label, numOffset?, ch?, ownOnly?, own?: {control id: {type?, number?, channel?}}}.
+    bank.requires? = the id of a button of ANOTHER bank: this bank only leaves state 0 while that button is on.
+    key.ownOnly? (not on key 0) = the controls have only their own numbers in this state; a control without an own number has none yet.
+    `own` is an own message for ONE control in ONE bank; it wins over numOffset and over the key's ch. Key 0 (bank A /
+    Normal) is the controller's plain set and takes no `own`. A "shift" bank has key 0 Normal (no button) and 1 or more Shift buttons."""
+    if not isinstance(banks, list):
+        raise ValueError("The banks must be a list.")
+    out, key_ids, seen_names = [], set(), set()
+    for b in banks:
+        if not isinstance(b, dict):
+            raise ValueError("A bank is not an object.")
+        name = b.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 40:
+            raise ValueError("Every bank needs a name (1 to 40 characters).")
+        if name.strip().lower() in seen_names:
+            raise ValueError("Two banks are called " + repr(name) + ".")
+        seen_names.add(name.strip().lower())
+        kind = b.get("kind")
+        if kind is not None and kind not in _BANK_KINDS:
+            raise ValueError("Bank " + name + ": kind must be shift or bank.")
+        row = {"name": name.strip()}
+        if kind:
+            row["kind"] = kind
+        ids, members = b.get("ids"), b.get("members")
+        if (ids is None) == (members is None):
+            raise ValueError("Bank " + name + ": give either ids (a pattern) or members (a list of controls).")
+        if ids is not None:
+            if not isinstance(ids, str) or not ids:
+                raise ValueError("Bank " + name + ": ids must be a pattern.")
+            try:
+                re.compile(ids)
+            except re.error:
+                raise ValueError("Bank " + name + ": ids is not a valid pattern.")
+            row["ids"] = ids
+        else:
+            if not isinstance(members, list) or not members or any(not isinstance(m, str) or not _RE_ID.match(m) for m in members):
+                raise ValueError("Bank " + name + ": members must be a list of control ids (at least one).")
+            if len(set(members)) != len(members):
+                raise ValueError("Bank " + name + ": a control is listed twice.")
+            unknown = [m for m in members if m not in control_ids]
+            if unknown:
+                raise ValueError("Bank " + name + ": unknown control " + repr(unknown[0]) + ".")
+            row["members"] = list(members)
+        keys = b.get("keys")
+        if not isinstance(keys, list) or not keys:
+            raise ValueError("Bank " + name + " has no keys.")
+        if kind == "shift" and len(keys) < 2:
+            raise ValueError("Bank " + name + ": a Shift bank has Normal and at least one Shift button.")
+        req = b.get("requires")
+        if req is not None:
+            if not isinstance(req, str) or not _RE_ID.match(req):
+                raise ValueError("Bank " + name + ": requires must be the id of a button.")
+            row["requires"] = req
+        row["keys"] = []
+        for ki, k in enumerate(keys):
+            if not isinstance(k, dict):
+                raise ValueError("Bank " + name + ": a key is not an object.")
+            label = k.get("label")
+            if not isinstance(label, str) or not label.strip() or len(label) > 20:
+                raise ValueError("Bank " + name + ": every key needs a label (1 to 20 characters).")
+            kid = k.get("id")
+            if kid is None:
+                if not (kind == "shift" and ki == 0):
+                    raise ValueError("Bank " + name + " / " + label + ": the key has no button on the photo.")
+            else:
+                if not isinstance(kid, str) or not _RE_ID.match(kid):
+                    raise ValueError("Bank " + name + " / " + label + ": bad button id.")
+                if kid in key_ids:
+                    raise ValueError("The button " + repr(kid) + " is used by two keys.")
+                key_ids.add(kid)
+            kr = {}
+            if kid is not None:
+                kr["id"] = kid
+            kr["label"] = label.strip()
+            if k.get("numOffset") is not None:
+                kr["numOffset"] = _int_in(k["numOffset"], -127, 127, "Bank offset")
+            if k.get("ch") is not None:
+                kr["ch"] = _int_in(k["ch"], 1, 16, "Channel")
+            oo = k.get("ownOnly")
+            if oo is not None:
+                if oo is not True and oo is not False:
+                    raise ValueError("Bank " + name + " / " + label + ": ownOnly must be true or false.")
+                if oo and ki == 0:
+                    raise ValueError("Bank " + name + ": the first key is the controller's plain set; it cannot be ownOnly.")
+                if oo:
+                    kr["ownOnly"] = True
+            own = k.get("own")
+            if own:
+                if ki == 0:
+                    raise ValueError("Bank " + name + ": the first key is the controller's plain set; it takes no own numbers.")
+                if not isinstance(own, dict):
+                    raise ValueError("Bank " + name + " / " + label + ": own numbers must be an object.")
+                orow = {}
+                for cid, m in own.items():
+                    if not isinstance(m, dict) or not any(m.get(f) is not None for f in ("type", "number", "channel")):
+                        raise ValueError("Bank " + name + " / " + label + " / " + str(cid) + ": the own message is empty.")
+                    in_bank = (cid in members) if members is not None else bool(re.match(ids, str(cid)))
+                    if cid not in control_ids or not in_bank:
+                        raise ValueError("Bank " + name + " / " + label + ": " + str(cid) + " is not a control of this bank.")
+                    mr = {}
+                    if m.get("type") is not None:
+                        if m["type"] not in _MSG_TYPES:
+                            raise ValueError("Type must be Note or CC.")
+                        mr["type"] = m["type"]
+                    if m.get("number") is not None:
+                        mr["number"] = _int_in(m["number"], 0, 127, "Number")
+                    if m.get("channel") is not None:
+                        mr["channel"] = _int_in(m["channel"], 1, 16, "Channel")
+                    orow[cid] = mr
+                if orow:
+                    kr["own"] = orow
+            row["keys"].append(kr)
+        out.append(row)
+    # a control may be switched by one bank only (the page takes the first match)
+    for i, a in enumerate(out):
+        for b in out[i + 1:]:
+            for cid in control_ids:
+                if _bank_has(a, cid) and _bank_has(b, cid):
+                    raise ValueError("The control " + repr(cid) + " is switched by two banks (" + a["name"] + ", " + b["name"] + ").")
+    # requires: a button of another bank, no loops
+    owner = {}
+    for bi, b in enumerate(out):
+        for k in b["keys"]:
+            if k.get("id"):
+                owner[k["id"]] = bi
+    for bi, b in enumerate(out):
+        if "requires" not in b:
+            continue
+        seen, cur = {bi}, b["requires"]
+        while True:
+            if cur not in owner:
+                raise ValueError("Bank " + b["name"] + ": requires " + repr(cur) + ", which is not a button of a bank.")
+            ob = owner[cur]
+            if ob in seen:
+                raise ValueError("Bank " + b["name"] + ": requires itself (directly or through other banks).")
+            seen.add(ob)
+            if "requires" not in out[ob]:
+                break
+            cur = out[ob]["requires"]
+    return out
+
+
+def _bank_has(bank, cid):
+    if "members" in bank:
+        return cid in bank["members"]
+    return bool(re.match(bank["ids"], cid))
+
+
+def _plan_device(device, controls, offsets, banks=None):
     """Validate one device's number edits and build the new file texts. Nothing is written.
-    controls: [{id, type, number, channel}] (a later entry for the same id wins). offsets: None or one list per bank."""
+    controls: [{id, type, number, channel}] (a later entry for the same id wins). offsets: None or one list per bank.
+    banks: None or a whole new `banks` block for the view file (see _clean_banks); it replaces the old one (after offsets)."""
     key = _device_key(device)
     path = CONTROLLER_DIR / f"{key}.json" if key else None
     if not path or not path.is_file():
@@ -409,24 +565,30 @@ def _plan_device(device, controls, offsets):
         msg["type"], msg["number"], msg["channel"] = e["type"], number, channel
     vpath = view_file(device)
     vtext = vdata = None
-    if offsets is not None:
+    if offsets is not None or banks is not None:
         if not vpath or not vpath.is_file():
             raise ValueError("This controller has no banks.")
         vtext = vpath.read_text(encoding="utf-8")
         vdata = json.loads(vtext)
-        banks = vdata.get("banks") or []
-        if not isinstance(offsets, list) or len(offsets) != len(banks):
+        file_banks = vdata.get("banks") or []
+        if offsets is not None and (not isinstance(offsets, list) or len(offsets) != len(file_banks)):
             raise ValueError("Bank offsets do not match the banks of this controller.")
         clean = []
-        for b, row in zip(banks, offsets):
+        for b, row in zip(file_banks, offsets or []):
             keys = b.get("keys") or []
             if not isinstance(row, list) or len(row) != len(keys):
                 raise ValueError("Bank offsets do not match the keys of bank " + str(b.get("name")) + ".")
             clean.append([_int_in(v, -127, 127, "Bank offset") for v in row])
-        for b, row in zip(banks, clean):
+        for b, row in zip(file_banks, clean):
             for k, v in zip(b["keys"], row):
                 if "numOffset" in k or v != 0:
                     k["numOffset"] = v
+        if banks is not None:
+            new_banks = _clean_banks(banks, set(by_id))
+            if new_banks:
+                vdata["banks"] = new_banks
+            else:
+                vdata.pop("banks", None)
     plan = {"path": path, "old": text,
             "new": json.dumps(data, ensure_ascii=False, indent=_indent_of(text)) if controls else None}
     if vdata is not None:
@@ -446,7 +608,7 @@ def _plan_all(devices):
         if _device_key(dev) in seen:
             raise ValueError("The same controller is listed twice: " + str(dev))
         seen.add(_device_key(dev))
-        plans.append((d, _plan_device(dev, d.get("controls") if d.get("controls") is not None else [], d.get("offsets"))))
+        plans.append((d, _plan_device(dev, d.get("controls") if d.get("controls") is not None else [], d.get("offsets"), d.get("banks"))))
     return plans
 
 
@@ -490,9 +652,16 @@ def filter_numbers(devices):
             except (ValueError, OSError, json.JSONDecodeError) as ex:
                 bad.append((f"{dev} / bank offsets", str(ex)))
                 offs = None
-        if good or offs is not None:
+        bks = d.get("banks")
+        if bks is not None:
+            try:
+                _plan_device(dev, [], None, bks)
+            except (ValueError, OSError, json.JSONDecodeError) as ex:
+                bad.append((f"{dev} / banks", str(ex)))
+                bks = None
+        if good or offs is not None or bks is not None:
             seen.add(key)
-            clean.append(dict(d, controls=good, offsets=offs))
+            clean.append(dict(d, controls=good, offsets=offs, banks=bks))
     return (clean or None), bad
 
 

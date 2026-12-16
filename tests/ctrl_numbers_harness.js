@@ -232,6 +232,7 @@ ck("mixed (box, then Shift-click): default = click order = boxed ones in picture
 /* bank copies / knobs / faders: the plain control is numbered, in the chosen order */
 fr = openFrame(); F(`st.bank[${JSON.stringify(DEV)}][0]=1`);
 F(`st.sel.c.clear(); ["pad_3~bB","pad_1~bB","pad_2~bB"].forEach(i=>{st.sel.c.add(i);st.selHow.set(i,"click");})`);
+F(`st.multiScope="plain"; st.multiScopeSel=selSig();`);   // the default for a shown state is its own numbers (tested in ctrl_apply_harness.js); this test is about the plain control
 ck("bank copies are numbered through their plain control, in click order", ids() === "pad_3,pad_1,pad_2", ids());
 F("renderSide()"); form({mnType: "note", mnStart: "10", mnCh: "1"}); F("multiPreview()"); F("renderCtrl()");
 ck("a bank copy shows plain number + its bank offset on the picture (new plain 10 + 16)", /newnum[^>]*>26</.test(lastEl("pad_3~bB").innerHTML), lastEl("pad_3~bB").innerHTML);
