@@ -2,21 +2,118 @@
 
 One record per binding of every `Control Profiles/*` device file, with the raw trigger decoded and every
 action target resolved to plain words and the page it sits on. Controller pictures come from
-app\\controllers\\*.json. Nothing here writes anything.
+app\\controllers\\*.tecontroller. Nothing here writes anything.
 """
 import json
+import os
 import plistlib
 import re
 from pathlib import Path
 
+import controller_files as CF
 import lp_core
 import profile_ops  # 25_fixes: MIDI devices for a first profile
 from lp_push05 import _effect_name
 
 CONTROLLER_DIR = Path(__file__).parent.parent.parent / "controllers"
-# a part of the "Device Name" Loopy writes -> the picture file
-DEVICE_FILES = {"apc key 25": "apc_key25_mk2", "nanokontrol2": "nanokontrol2", "mpd232": "mpd232",
-                "circuit tracks": "circuit_tracks", "continuum": "haken_slim21"}
+
+
+def _entry(device):
+    """The controller file (see controller_files) whose `match` list names this MIDI device, or None."""
+    return CF.find(CONTROLLER_DIR, device)
+
+
+# ---- the list of controllers shown in the page (a small file beside the controller files) ----
+LIST_FILE = "controllers.list.json"
+
+
+def shown_keys():
+    """File keys of the controllers on the list. No list file yet: every controller in the folder."""
+    ents = CF.entries(CONTROLLER_DIR)
+    try:
+        raw = json.loads((CONTROLLER_DIR / LIST_FILE).read_text(encoding="utf-8"))
+        keys = [k for k in raw.get("shown", []) if isinstance(k, str)]
+        return [k for k in dict.fromkeys(keys) if k in ents]
+    except (OSError, ValueError, AttributeError):
+        return list(ents)
+
+
+def bare_keys():
+    """Controllers without a photo that the user added: they get a row of their own (no photo)."""
+    try:
+        raw = json.loads((CONTROLLER_DIR / LIST_FILE).read_text(encoding="utf-8"))
+        return [k for k in dict.fromkeys(raw.get("bare", [])) if isinstance(k, str)]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def _write_list(keys, bare=None):
+    CONTROLLER_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = CONTROLLER_DIR / (LIST_FILE + ".tmp")
+    tmp.write_text(json.dumps({"shown": list(keys), "bare": list(bare_keys() if bare is None else bare)}, indent=1), encoding="utf-8")
+    os.replace(tmp, CONTROLLER_DIR / LIST_FILE)
+
+
+def controller_menu(device_names=None):
+    """{"shown": [{key, name}], "available": [{key, name}] (in the folder, not in the dropdown), "problems": {file: message}}"""
+    ents, shown = CF.entries(CONTROLLER_DIR), shown_keys()
+    in_menu = set()
+    for n in visible_names(list(device_names or [])):
+        e = _entry(n)
+        if e and (e["view"] or e["key"] in bare_keys()):     # a controller without a photo has no row until it is added
+            in_menu.add(e["key"])
+    return {"shown": [{"key": k, "name": ents[k]["name"]} for k in shown],
+            "available": [{"key": k, "name": e["name"]} for k, e in ents.items() if k not in in_menu],
+            "problems": CF.problems(CONTROLLER_DIR)}
+
+
+def list_add(key, device_names=None):
+    ents = CF.entries(CONTROLLER_DIR)
+    if key not in ents:
+        raise ValueError("That controller file is not in the controllers folder.")
+    keys, bare = shown_keys(), bare_keys()
+    if not ents[key]["view"] and key not in bare:
+        bare = bare + [key]
+    if key not in keys or bare != bare_keys():
+        _write_list(keys if key in keys else keys + [key], bare)
+    return controller_menu(device_names)
+
+
+def list_remove(key, device_names=None):
+    keys, bare = shown_keys(), bare_keys()
+    if key in keys or key in bare:
+        _write_list([k for k in keys if k != key], [k for k in bare if k != key])
+    return controller_menu(device_names)
+
+
+def add_controller_file(raw, filename="", replace=False):
+    """Copy a .tecontroller into the folder and put it on the list. -> {"ok", "key", "name", "existed", "replaced"}; an existing name is
+    only replaced with replace=True (nothing is written otherwise)."""
+    try:
+        name, existed = CF.add_file(CONTROLLER_DIR, raw, filename, replace)
+    except CF.ControllerFileError as ex:
+        return {"ok": False, "error": str(ex)}
+    key = name[:-len(CF.EXT)]
+    if existed and not replace:
+        return {"ok": True, "existed": True, "replaced": False, "key": key, "name": key}
+    list_add(key)
+    return {"ok": True, "existed": existed, "replaced": existed, "key": key, "name": CF.entries(CONTROLLER_DIR)[key]["name"]}
+
+
+def visible_names(device_names):
+    """The project's MIDI devices whose controller is on the list, plus (by file key) listed controllers with a photo that no device matches."""
+    shown, out, used = shown_keys(), [], set()
+    for d in device_names:
+        e = _entry(d)
+        if e and e["key"] in shown:
+            out.append(d)
+            used.add(e["key"])
+    ents = CF.entries(CONTROLLER_DIR)
+    bare = bare_keys()
+    out += [k for k in shown if k not in used and (ents[k]["view"] or k in bare)]
+    return out
+
+
 # trigger prefixes; the meaning is inferred from real files (app\controllers\SOURCES.md)
 GESTURES = {"": "press", "h": "hold", "d": "double-tap", "r": "turn / range"}
 RE_TRIGGER = re.compile(r"^(?:([a-z]):)?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?(?:#([0-9a-f]+))?$", re.I)
@@ -94,11 +191,10 @@ def resolve_subject(subject, names, where):
 def load_pictures(device_names):
     out = {}
     for device in device_names:
-        key = next((v for k, v in DEVICE_FILES.items() if k in device.lower()), None)
-        path = CONTROLLER_DIR / f"{key}.json" if key else None
-        if not path or not path.is_file():
+        e = _entry(device)
+        if not e:
             continue
-        d = json.loads(path.read_text(encoding="utf-8"))
+        d = e["ctl"]
         controls = []
         for c in d.get("controls", []):
             msg, draw = c.get("message") or {}, c.get("draw")
@@ -124,22 +220,15 @@ def _clean(v):
     return v if isinstance(v, (str, int, float, bool)) or v is None else str(v)
 
 
-def view_file(device):
-    """'APC Key 25 mk2 Control' -> app/controllers/apc_key25_mk2_view.json (or None)."""
-    key = next((v for k, v in DEVICE_FILES.items() if k in str(device).lower()), None)
-    return CONTROLLER_DIR / f"{key}_view.json" if key else None
-
-
 def load_views(device_names):
     """R6: photo, shapes (percent of the photo), can't-map keys and layers per controller."""
     out = {}
     for device in device_names:
-        path = view_file(device)
-        if path and path.is_file():
-            try:
-                out[device] = json.loads(path.read_text(encoding="utf-8"))
-            except ValueError:
-                continue
+        e = _entry(device)
+        if e and e["view"]:
+            out[device] = dict(json.loads(json.dumps(e["view"])), ctl=e["key"])
+        elif e and e["key"] in bare_keys():     # a controller without a photo: a row with no photo and no shapes
+            out[device] = {"short": e["name"], "img": "", "imgW": 1, "imgH": 1, "shapes": {}, "nomap": [], "banks": [], "ctl": e["key"]}
     return out
 
 
@@ -271,12 +360,17 @@ def build(p):
     midi = [{"dev": dev, "device": hd["Device Name"]} for dev, hd in profile_ops.midi_devices(p.objs).items()
             if dev not in known]
     devices = sorted({b["device"] for b in bindings} | {f["device"] for f in files} | {m["device"] for m in midi})
+    groups = []                          # the project's group names, once each (a global profile names them: "Group <name>")
+    for t, d in p.objs.values():
+        nm = d.get("name") if t == "Group" else None
+        if isinstance(nm, str) and nm and nm not in groups:
+            groups.append(nm)
     return {"pages": pages, "bindings": bindings, "targets": targets, "files": files, "switchRefs": switch_refs,
-            "midiDevices": midi,
+            "midiDevices": midi, "groups": groups,
             "twins": _twins(p, referenced, targets, screen),
-            "pictures": load_pictures(devices),
+            "pictures": load_pictures(visible_names(devices)), "devNames": devices, "menu": controller_menu(devices),
             # R6 (Controllers v2): page frames, page -> profile links, photo + shapes per controller
-            "layout": _layout_pages(p), "pageLinks": page_links(p.profile_bytes), "views": load_views(devices)}
+            "layout": _layout_pages(p), "pageLinks": page_links(p.profile_bytes), "views": load_views(visible_names(devices))}
 
 
 def script_tag(p):
@@ -296,22 +390,19 @@ def v2_page():
                 .replace("<!--JS-->", (_V2 / "ctrl_v2.js").read_text(encoding="utf-8")))
 
 
-def image_path(name):
-    """A controller photo by file name, or None (no folders, no odd characters)."""
-    if not isinstance(name, str) or not _SAFE_IMG.match(name):
-        return None
-    path = CONTROLLER_DIR / "images" / name
-    return path if path.is_file() else None
+def image_bytes(name):
+    """A controller photo by file name (from inside the .tecontroller files), or None (no folders, no odd characters)."""
+    return CF.photo(CONTROLLER_DIR, name)
 
 
 def save_shapes(device, shapes, crop=None, hidden=None):
-    """Write the edited shapes (and crop) into app/controllers/<key>_view.json.
-    Only 'shapes', 'crop' and 'hidden' change; the old file is kept as <key>_view.bak.json.
+    """Write the edited shapes (and crop) into the view part of app/controllers/<key>.tecontroller.
+    Only 'shapes', 'crop' and 'hidden' change; the old file is kept as <key>.bak.tecontroller.
     Every number is a percent of the photo (0-100).
     hidden: None = leave the file's "hidden" list alone; a list = the ids of deleted shapes. A deleted shape keeps its place in
     "shapes" (Restore brings it back) and its control stays in <key>.json with its MIDI numbers: only the picture hides it."""
-    path = view_file(device)
-    if not path or not path.is_file():
+    ent = _entry(device)
+    if not ent or not ent["view"]:
         raise ValueError("No shapes file for this controller: " + str(device))
     if not isinstance(shapes, dict) or not shapes:
         raise ValueError("No shapes were sent.")
@@ -340,21 +431,19 @@ def save_shapes(device, shapes, crop=None, hidden=None):
         if not isinstance(hidden, list) or any(not isinstance(h, str) for h in hidden):
             raise ValueError("Bad list of deleted shapes.")
         hidden = sorted({h for h in hidden if h in clean})
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(json.dumps(ent["view"]))
     if crop is not None:
         if not isinstance(crop, dict) or any(not isinstance(crop.get(k), (int, float)) for k in ("x", "y", "w", "h")):
             raise ValueError("Bad crop.")
         data["crop"] = {k: round(float(crop[k]), 3) for k in ("x", "y", "w", "h")}
-    bak = path.with_name(path.stem + ".bak.json")
-    bak.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     data["shapes"] = clean
     if hidden is not None:
         if hidden:
             data["hidden"] = hidden
         else:
             data.pop("hidden", None)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    return {"ok": True, "file": path.name, "count": len(clean), "backup": bak.name,
+    fname = CF.write(ent, None, data)
+    return {"ok": True, "file": fname, "count": len(clean), "backup": fname[:-len(CF.EXT)] + ".bak" + CF.EXT,
             "hidden": data.get("hidden", [])}
 
 
@@ -363,13 +452,8 @@ _MSG_TYPES = ("note", "cc")
 
 
 def _device_key(device):
-    return next((v for k, v in DEVICE_FILES.items() if k in str(device).lower()), None)
-
-
-def _indent_of(text):
-    """The indent a JSON file already uses (first indented line), so a save does not reformat the file."""
-    m = re.search(r"^\n?[^\n]*\n( +)\S", text)
-    return len(m.group(1)) if m else 1
+    e = _entry(device)
+    return e["key"] if e else None
 
 
 def _int_in(v, lo, hi, what):
@@ -422,8 +506,8 @@ def _clean_banks(banks, control_ids):
                 raise ValueError("Bank " + name + ": ids is not a valid pattern.")
             row["ids"] = ids
         else:
-            if not isinstance(members, list) or not members or any(not isinstance(m, str) or not _RE_ID.match(m) for m in members):
-                raise ValueError("Bank " + name + ": members must be a list of control ids (at least one).")
+            if not isinstance(members, list) or any(not isinstance(m, str) or not _RE_ID.match(m) for m in members):
+                raise ValueError("Bank " + name + ": members must be a list of control ids.")
             if len(set(members)) != len(members):
                 raise ValueError("Bank " + name + ": a control is listed twice.")
             unknown = [m for m in members if m not in control_ids]
@@ -449,7 +533,7 @@ def _clean_banks(banks, control_ids):
                 raise ValueError("Bank " + name + ": every key needs a label (1 to 20 characters).")
             kid = k.get("id")
             if kid is None:
-                if not (kind == "shift" and ki == 0):
+                if ki != 0:   # the first key is the plain set: it may have no button
                     raise ValueError("Bank " + name + " / " + label + ": the key has no button on the photo.")
             else:
                 if not isinstance(kid, str) or not _RE_ID.match(kid):
@@ -461,6 +545,20 @@ def _clean_banks(banks, control_ids):
             if kid is not None:
                 kr["id"] = kid
             kr["label"] = label.strip()
+            q = k.get("q")
+            if q is not None:
+                if not isinstance(q, str) or not re.fullmatch(r"[0-9a-f]{4}", q):
+                    raise ValueError("Bank " + name + " / " + label + ": q must be 4 hex digits.")
+                kr["q"] = q
+            if k.get("unmapped") is True:
+                kr["unmapped"] = True
+            if k.get("setName") is not None:
+                kr["setName"] = str(k["setName"])[:40]
+            nm = k.get("names")
+            if nm:
+                if not isinstance(nm, dict) or any(not isinstance(a, str) or not isinstance(b, str) for a, b in nm.items()):
+                    raise ValueError("Bank " + name + " / " + label + ": names must map control ids to texts.")
+                kr["names"] = {a: b[:40] for a, b in nm.items()}
             if k.get("numOffset") is not None:
                 kr["numOffset"] = _int_in(k["numOffset"], -127, 127, "Bank offset")
             if k.get("ch") is not None:
@@ -539,14 +637,12 @@ def _plan_device(device, controls, offsets, banks=None):
     """Validate one device's number edits and build the new file texts. Nothing is written.
     controls: [{id, type, number, channel}] (a later entry for the same id wins). offsets: None or one list per bank.
     banks: None or a whole new `banks` block for the view file (see _clean_banks); it replaces the old one (after offsets)."""
-    key = _device_key(device)
-    path = CONTROLLER_DIR / f"{key}.json" if key else None
-    if not path or not path.is_file():
+    ent = _entry(device)
+    if not ent:
         raise ValueError("No controller file for this device: " + str(device))
     if not isinstance(controls, list):
         raise ValueError("Number edits of " + str(device) + " must be a list.")
-    text = path.read_text(encoding="utf-8")
-    data = json.loads(text)
+    data = json.loads(json.dumps(ent["ctl"]))
     by_id = {c.get("id"): c for c in data.get("controls", [])}
     for e in controls:
         if not isinstance(e, dict):
@@ -563,13 +659,11 @@ def _plan_device(device, controls, offsets, banks=None):
         if not isinstance(msg, dict):
             msg = ctrl["message"] = {}
         msg["type"], msg["number"], msg["channel"] = e["type"], number, channel
-    vpath = view_file(device)
-    vtext = vdata = None
+    vdata = None
     if offsets is not None or banks is not None:
-        if not vpath or not vpath.is_file():
+        if not ent["view"]:
             raise ValueError("This controller has no banks.")
-        vtext = vpath.read_text(encoding="utf-8")
-        vdata = json.loads(vtext)
+        vdata = json.loads(json.dumps(ent["view"]))
         file_banks = vdata.get("banks") or []
         if offsets is not None and (not isinstance(offsets, list) or len(offsets) != len(file_banks)):
             raise ValueError("Bank offsets do not match the banks of this controller.")
@@ -589,12 +683,7 @@ def _plan_device(device, controls, offsets, banks=None):
                 vdata["banks"] = new_banks
             else:
                 vdata.pop("banks", None)
-    plan = {"path": path, "old": text,
-            "new": json.dumps(data, ensure_ascii=False, indent=_indent_of(text)) if controls else None}
-    if vdata is not None:
-        plan["vpath"], plan["vold"] = vpath, vtext
-        plan["vnew"] = json.dumps(vdata, ensure_ascii=False, indent=_indent_of(vtext))
-    return plan
+    return {"entry": ent, "ctl": data if controls else None, "view": vdata}
 
 
 def _plan_all(devices):
@@ -627,7 +716,7 @@ def filter_numbers(devices):
             continue
         dev = d.get("device")
         key = _device_key(dev)
-        if key is None or not (CONTROLLER_DIR / f"{key}.json").is_file():
+        if key is None:
             bad.append((str(dev), "no controller file for this device"))
             continue
         if key in seen:
@@ -674,20 +763,15 @@ def check_numbers(devices):
 def save_numbers_batch(devices):
     """All-or-nothing: write the number edits of several devices.
     devices: [{device, controls: [{id, type, number, channel}], offsets: None | [[numOffset per key] per bank]}].
-    Everything is validated (and every new file text built) before the first file is touched. The old files are kept
-    as *.bak.json. Returns {ok, files: [names written], backups: [names], controls: n, devices: n}."""
+    Everything is validated (and every new file built) before the first file is touched. The old files are kept
+    as *.bak.tecontroller. Returns {ok, files: [names written], backups: [names], controls: n, devices: n}."""
     plans = _plan_all(devices)
     out = {"ok": True, "files": [], "backups": [], "controls": 0, "devices": len(plans)}
     for d, plan in plans:
-        for tag in ("", "v"):
-            if tag + "new" not in plan or plan[tag + "new"] is None:
-                continue
-            path = plan[tag + "path"] if tag else plan["path"]
-            bak = path.with_name(path.stem + ".bak.json")
-            bak.write_text(plan[tag + "old"], encoding="utf-8")
-            path.write_text(plan[tag + "new"], encoding="utf-8")
-            out["files"].append(path.name)
-            out["backups"].append(bak.name)
+        if plan["ctl"] is not None or plan["view"] is not None:
+            name = CF.write(plan["entry"], plan["ctl"], plan["view"])
+            out["files"].append(name)
+            out["backups"].append(name[:-len(CF.EXT)] + ".bak" + CF.EXT)
         out["controls"] += len(d.get("controls") or [])
     return out
 
@@ -695,17 +779,18 @@ def save_numbers_batch(devices):
 def save_numbers(device, control_id, msg_type, number, channel, offsets=None):
     """Write message {type, number, channel} of one control into app/controllers/<device>.json.
     offsets (optional): one list per bank of the view file, one numOffset per bank key (key 0 = bank A has none);
-    written into controllers/<device>_view.json -> banks[i].keys[k].numOffset.
-    Everything is validated before anything is written. Other keys stay; the old files are kept as *.bak.json.
+    written into the view part of controllers/<device>.tecontroller -> banks[i].keys[k].numOffset.
+    Everything is validated before anything is written. Other keys stay; the old file is kept as *.bak.tecontroller.
     (The editor's own save uses save_numbers_batch; this one-control form is kept for scripts and tests.)"""
     r = save_numbers_batch([{"device": device, "controls": [{"id": control_id, "type": msg_type, "number": number, "channel": channel}],
                              "offsets": offsets}])
     out = {"ok": True, "file": r["files"][0], "backup": r["backups"][0]}
     if offsets is not None:
-        out["viewFile"] = r["files"][1]
+        out["viewFile"] = r["files"][0]
     return out
 
 
 def fresh_data(device_names):
     """Views + pictures read from disk right now (the iframe asks for these, so it never shows the page-load copy)."""
-    return {"views": load_views(device_names), "pictures": load_pictures(device_names)}
+    names = visible_names(device_names)
+    return {"views": load_views(names), "pictures": load_pictures(names), "menu": controller_menu(device_names)}

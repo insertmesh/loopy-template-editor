@@ -30,6 +30,7 @@ vm.runInContext(fs.readFileSync(path.join(libDir, "ctrl_numbers_page.js"), "utf8
 const P = expr => vm.runInContext(expr, pctx);
 
 /* ---------------- iframe context with a stubbed DOM ---------------- */
+let undoCalls = 0;
 let confirmAnswer = true; const confirmLog = [], fetchLog = [], stageLog = [], made = [];   // made: every element the view created (newest last)
 function openFrame(opts){
   opts = opts || {};
@@ -64,7 +65,7 @@ function openFrame(opts){
   const bindRows = opts.mapped ? opts.mapped.map(n => ({trig: "90" + n.toString(16) + "7f", msg: {type: "note", num: n, ch: 1, gesture: "press", q: ""}, key: "k" + n,
     actions: [{id: "Trigger Widget", wa: "Press", subj: "", targets: []}], specs: [{keep: null}], orig: []})) : [];
   Object.assign(parentWin.CTRL_API, {profileList: () => opts.mapped ? [{name: "P"}] : [], devicesOf: () => opts.mapped ? {[DEV]: "dev.file"} : ({}), effective: () => bindRows, links: () => ({}), stageLinks(){}, stageFor(){},
-    openList(){}, applyAndPush(){}, close(){}, shapes: () => ({}), openGlobals(){},
+    openList(){}, canUndo: () => true, undo(){ undoCalls++; }, batch: fn => fn(), close(){}, shapes: () => ({}), openGlobals(){},
     stageShapes(device, cur, base, label){ stageLog.push({device, cur: JSON.parse(JSON.stringify(cur)), base: JSON.parse(JSON.stringify(base)), label}); return 1; }});
   const ctx = vm.createContext({window: win, document: doc, innerWidth: 1000, innerHeight: 800, JSON, Object, Array, Set, Math, Number, String, console, setTimeout: () => 0, clearTimeout(){},
     XMLHttpRequest: class { open(){} send(){} get status(){ return 0; } }, confirm: m => { confirmLog.push(String(m)); return confirmAnswer; }, alert(){}, fetch: (u, o) => { fetchLog.push({u, body: JSON.parse(o.body)});
@@ -94,10 +95,10 @@ const allPads = () => F(`st.sel.c.clear(); for(let i=1;i<=16;i++) st.sel.c.add("
 const pend = () => P("JSON.parse(JSON.stringify(E.ctrlNums||{}))");
 /* 3. fill ascending: first pad gets the typed number */
 allPads(); F("renderSide()");
-ck("multi editor shown for 16 controls in normal mode", fr.$("side").innerHTML.includes('id="mnApply"') && fr.$("side").innerHTML.includes("16 controls"));
+ck("multi editor shown for 16 controls in normal mode", fr.$("side").innerHTML.includes('id="multiEd"') && !fr.$("side").innerHTML.includes('id="mnApply"') && fr.$("side").innerHTML.includes("16 controls"));
 form({mnType: "note", mnStart: "36", mnDir: "up", mnCh: "10"});
 F("multiPreview()");
-ck("Apply enabled for a valid fill", fr.$("mnApply").disabled === false);
+ck("a valid fill has a plan without errors (no Apply button)", F("(p=>!p.error&&!p.rows.some(r=>r.bad))(multiPlan(multiForm()))"));
 F("applyMulti()");
 let c = (pend()[DEV] || {}).c || {};
 ck("ascending: pad_1 = 36, pad_16 = 51, channel 10, note", c.pad_1 && c.pad_1.number === 36 && c.pad_16 && c.pad_16.number === 51 && c.pad_16.channel === 10 && c.pad_8.number === 43 && c.pad_1.type === "note", JSON.stringify(c.pad_1));
@@ -110,11 +111,11 @@ ck("descending: pad_1 = 51, pad_16 = 36", c.pad_1 && c.pad_1.number === 51 && c.
 /* 5. over 127 is flagged and blocks Apply */
 const before = JSON.stringify(pend());
 form({mnStart: "120", mnDir: "up"}); F("multiPreview()");
-ck("start 120 up: Apply disabled and rows flagged", fr.$("mnApply").disabled === true && fr.$("mnPrev").innerHTML.includes("over 127"));
+ck("start 120 up: rows flagged", fr.$("mnPrev").innerHTML.includes("over 127"));
 F("applyMulti()");
 ck("... and applying anyway changes nothing", JSON.stringify(pend()) === before);
 form({mnStart: "5", mnDir: "down"}); F("multiPreview()");
-ck("counting below 0 is flagged too", fr.$("mnApply").disabled === true && fr.$("mnPrev").innerHTML.includes("under 0"));
+ck("counting below 0 is flagged too", fr.$("mnPrev").innerHTML.includes("under 0"));
 /* 6. channel only: numbers and types stay */
 P("E = {edits:{}}; undoS = [];");
 fr = openFrame(); allPads(); F("renderSide()");
@@ -129,17 +130,17 @@ ck("channel 10 for all: only pads not on 10 become changes, numbers kept",
 P("E = {edits:{}}; undoS = [];"); fr = openFrame();
 F(`st.sel.c.clear(); ["pad_1","pad_2","pad_3"].forEach(i=>st.sel.c.add(i));`); F("renderSide()");
 form({mnType: "note", mnStart: "40", mnCh: "1"}); F("multiPreview()");
-ck("duplicate warning: 40/41 collide with pad_5 / pad_6", fr.$("numWarn").innerHTML.includes("is used by"), fr.$("numWarn").innerHTML.slice(0, 200)+" || "+fr.$("mnPrev").innerHTML.slice(0,300)+" || apply disabled="+fr.$("mnApply").disabled);
+ck("duplicate warning: 40/41 collide with pad_5 / pad_6", fr.$("numWarn").innerHTML.includes("is used by"), fr.$("numWarn").innerHTML.slice(0, 200)+" || "+fr.$("mnPrev").innerHTML.slice(0,300));
 /* 8. same as the file = no pending change */
 P("E = {edits:{}}; undoS = [];");
 const f1 = fileNum.pad_1;
 form({mnType: f1.type, mnStart: String(f1.number), mnCh: String(f1.channel)});
 F(`st.sel.c.clear(); st.sel.c.add("pad_1"); st.sel.c.add("pad_2");`); form({mnType: "", mnStart: "", mnCh: ""});
 F("renderSide()"); F("multiPreview()");
-ck("nothing to set: Apply disabled", fr.$("mnApply").disabled === true);
+ck("nothing to set: the plan says so", F("multiPlan(multiForm()).nothing") === true);
 /* 9. single control Apply + bank offsets go through the same pending path */
 fr = openFrame(); F(`st.sel.c.clear(); st.sel.c.add("pad_2");`); F("renderSide()");
-ck("single editor has Apply, no Save numbers", fr.$("side").innerHTML.includes('id="numApply"') && !fr.$("side").innerHTML.includes("numSave"));
+ck("single editor has no Apply, no Save numbers", !fr.$("side").innerHTML.includes('id="numApply"') && !fr.$("side").innerHTML.includes("numSave"));
 fr.doc._numed = {dataset: {nid: "pad_2"}, querySelectorAll: () => [{dataset: {bk: "0:1"}, value: "16"}, {dataset: {bk: "0:2"}, value: "32"}, {dataset: {bk: "0:3"}, value: "48"}, {dataset: {bk: "1:1"}, value: "24"}, {dataset: {bk: "1:2"}, value: "48"}]};
 fr.$("numType").value = "cc"; fr.$("numNum").value = "99"; fr.$("numCh").value = "5";
 F("applyNumbers()");
@@ -264,25 +265,21 @@ ck("the mapping and the control numbers are untouched", F("binds.length") === n0
 made.length = 0; F("renderCtrl()");
 ck("hidden shapes are not drawn; the others are", !made.some(e => ["pad_1", "pad_2", "pad_3"].includes(e.dataset.c)) && made.some(e => e.dataset.c === "pad_4"));
 ck("selection is cleared, Restore button counts 3", F("st.sel.c.size") === 0 && fr.$("restoreBtn").textContent === "Restore deleted shapes (3)" && fr.$("restoreBtn").disabled === false);
-ck("Undo in Edit shapes mode brings them back", (F("undoShapes()"), hid() === "") && F("st.shapesDirty[dev().key]") === true);
+ck("Undo in Edit shapes mode stages the edited shapes, then the editor takes the step back", (F("undoStep()"), undoCalls === 1) && stageLog[stageLog.length - 1].cur.hidden.join() === "pad_1,pad_2,pad_3");
+F(`st.hidden[dev().key].clear()`); F(`st.shapesDirty[dev().key]=false`);
 confirmLog.length = 0;
 F(`st.sel.c.clear(); st.sel.c.add("pad_5"); st.sel.c.add("pad_6")`); key("Backspace");
 ck("Backspace deletes too; unmapped shapes need no confirmation", hid() === "pad_5,pad_6" && confirmLog.length === 0);
 F("restoreShapes()");
 ck("Restore deleted shapes brings all back", hid() === "" && fr.$("restoreBtn").disabled === true);
-F("undoShapes()");
-ck("Undo after Restore hides them again", hid() === "pad_5,pad_6");
-F("undoShapes()");
 /* a shape without a control (drawn by hand) is removed outright, undo brings it back */
 F(`st.shapes[dev().key].shape_9={x:50,y:50,w:5,h:5,type:"button",custom:true}; st.sel.c.clear(); st.sel.c.add("shape_9")`); key("Delete");
 ck("a hand-drawn shape (no control) is removed, not hidden", F('"shape_9" in st.shapes[dev().key]') === false && hid() === "");
-F("undoShapes()");
-ck("...and Undo brings it back", F('"shape_9" in st.shapes[dev().key]') === true);
 F(`delete st.shapes[dev().key].shape_9`);
 /* normal mode again: the menu offers delete only in Edit shapes mode; Delete does nothing */
 F(`st.mode=""; st.sel.c.clear(); st.sel.c.add("pad_7")`); key("Delete");
 ck("normal mode: Delete hides the selected shape and stages it at once", hid() === "pad_7" && stageLog[stageLog.length - 1].cur.hidden.join() === "pad_7" && F("st.shapesDirty[dev().key]") === false);
-F("undoShapes()"); ck("...Undo brings it back and stages that too", hid() === "" && stageLog[stageLog.length - 1].cur.hidden.length === 0);
+F(`st.hidden[dev().key].clear()`);
 F(`st.sel.c.add("pad_7")`); fr.$("cmenu").dataset = {}; F(`showMenu(5,5)`);
 ck("normal mode: the right-click menu offers Delete shape too, copy / paste only in Edit shapes", /data-cm="delshape"/.test(fr.$("cmenu").innerHTML) && !/data-cm="paste"/.test(fr.$("cmenu").innerHTML));
 F(`st.mode="edit"; st.sel.c.clear(); st.sel.c.add("pad_8"); st.sel.c.add("pad_9")`); fr.$("cmenu").dataset = {}; F(`showMenu(5,5)`);
@@ -301,7 +298,7 @@ async function tail(){
   F(`st.mode="edit"`); made.length = 0; F("renderAll()");
   ck("reopened: no element is drawn for a hidden shape, the others are; Restore button counts 2", !made.some(e => ["pad_8", "pad_9"].includes(e.dataset.c)) && made.some(e => e.dataset.c === "pad_7") && fr.$("restoreBtn").textContent === "Restore deleted shapes (2)");
   F("restoreShapes()");
-  ck("reopened: Restore brings them back, page is dirty until saved", hid() === "" && F("st.shapesDirty[dev().key]") === true);
+  ck("reopened: Restore brings them back and they count as a pending change at once", hid() === "" && stageLog[stageLog.length - 1].cur.hidden.length === 0);
   F("saveShapes()");
   ck("keeping after Restore stages an empty hidden list", stageLog[stageLog.length - 1].cur.hidden.length === 0);
   /* a hidden control is still editable by the multi editor / mappings: numbers of selection incl. a control whose shape is hidden */

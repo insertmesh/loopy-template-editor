@@ -14,7 +14,7 @@ The editor never invents Loopy data. It can only copy what Loopy itself wrote: a
 
 Make a new project in Loopy Pro 2.0.5 and add, once each:
 
-- your **hardware inputs** and **outputs**, and the **buses** you use (the editor can also add a new bus, and a **placeholder** hardware input that is shaped like one of yours; on the iPad you then tap the placeholder and choose **Replace**. Not confirmed on the iPad yet. A real input from your own interface is still best made in Loopy);
+- your **hardware inputs** and **outputs**, and the **buses** you use (the editor can also add a new bus, and a new hardware input that is shaped like one of yours; if it is silent, tap it on the iPad and choose **Replace**: everything that targets it stays connected. A real input from your own interface is still best made in Loopy);
 - **every effect plugin** you want to use later, on any strip (the editor can then copy it anywhere);
 - **every AUv3 instrument** and **MIDI plugin** you want to use;
 - **one mapping for each MIDI controller** you use, in this project, with the controller connected. Without one, the editor can't edit controllers for that device ([Controllers](07-controllers.md#first-time-no-controller-profile-yet));

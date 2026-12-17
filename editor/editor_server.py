@@ -39,6 +39,7 @@ import make_page  # noqa: E402,F401  (regenerates page/editor_core.template.html
 import lp_push05  # noqa: E402  (05_actions: Push incl. actions + new/deleted widgets)
 import save_flow  # noqa: E402  (2026-12-14: archive, next version, history CSV)
 import ctrl_csv  # noqa: E402  (Controllers page: Export as CSV)
+import actions_csv  # noqa: E402  (top bar: Export actions (CSV))
 import global_profiles  # noqa: E402  (R9: app-level controller profiles, overwritten after a backup)
 import plugin_lib  # noqa: E402  (15_plugin_browser: plugin library for the Plugins tab)
 
@@ -48,7 +49,7 @@ RECENT_FILE = HERE / "recent_projects.json"
 # what a Push / Save as takes from the page (23_save_points: + savepoints {keep, remove}, version for archive\)
 PAYLOAD_KEYS = ("edits", "actions", "added", "deleted", "deletedScenes", "deletedGroups", "ghosts", "mixer", "hw",
                 "create", "refs", "savepoints", "withClips", "orphanClips", "deletedClips", "orphanTriggers",   # 24_ui_fixes: Delete page flags
-                "numbers")   # controller MIDI numbers (Controllers view): written to app\controllers, not into the .lpproj
+                "numbers", "pageOrder")   # build 5: page order; "numbers" = controller MIDI numbers (Controllers view): written to app\controllers, not into the .lpproj
 # 2026-12-14 save flow: sent next to the payload, never part of the .lpproj write: "numbers", "shapes" (controller shapes),
 # "globals" (global profile edits), "changeLog" (the page's change list for the history CSV). The old "version" key (archive
 # version for RELEASE files) is gone; a page that still sends it is ignored.
@@ -94,7 +95,21 @@ root = tkinter.Tk()
 root.withdraw()
 root.attributes("-topmost", True)
 try:
-    if kind == "open":
+    if kind == "globals":
+        chosen = filedialog.askopenfilename(
+            title="Load a global controller profile (.lpcontrolprofile.zip)",
+            initialdir=initdir or None,
+            filetypes=[("Global profile (*.lpcontrolprofile.zip)", "*.zip"), ("All files", "*.*")])
+    elif kind == "globalsdir":
+        chosen = filedialog.askdirectory(
+            title="Load a global controller profile (a .lpcontrolprofile folder)",
+            initialdir=initdir or None, mustexist=True)
+    elif kind == "controller":
+        chosen = filedialog.askopenfilename(
+            title="Add a controller (.tecontroller)",
+            initialdir=initdir or None,
+            filetypes=[("Controller (*.tecontroller)", "*.tecontroller"), ("All files", "*.*")])
+    elif kind == "open":
         chosen = filedialog.askopenfilename(
             title="Load a Loopy project (.lpproj, or the Files-app zip of an iPad-saved project)",
             initialdir=initdir or None,
@@ -353,12 +368,12 @@ def numbers_write(nums, rep):
         rep["numbersError"] = str(ex)
         rep.setdefault("skipped", []).append({"what": "controller numbers (all of them)", "why": "they could not be written: " + str(ex), "kind": "error"})
         return rep
-    for fn in r.get("files", []):    # read back: every file written must still be valid JSON
+    for fn in r.get("files", []):    # read back: every file written must still be a readable controller file
         try:
-            json.loads((ctrl_view.CONTROLLER_DIR / fn).read_text(encoding="utf-8"))
+            ctrl_view.CF.parse((ctrl_view.CONTROLLER_DIR / fn).read_bytes(), fn)
         except (OSError, ValueError) as ex:
-            rep.setdefault("skipped", []).append({"what": "controller file " + fn, "why": "it does not read back after writing (" + str(ex) + "); the old file is kept as *.bak.json", "kind": "error"})
-    rep["steps"].append("Controller numbers written: %d control(s) on %d controller(s) -> %s (old files kept as *.bak.json)"
+            rep.setdefault("skipped", []).append({"what": "controller file " + fn, "why": "it does not read back after writing (" + str(ex) + "); the old file is kept as *.bak.tecontroller", "kind": "error"})
+    rep["steps"].append("Controller numbers written: %d control(s) on %d controller(s) -> %s (old files kept as *.bak.tecontroller)"
                         % (r["controls"], r["devices"], ", ".join(r["files"])))
     rep["lines"].append("Controller files are not part of the .lpproj; they apply to every project.")
     rep["numbers"] = r
@@ -652,10 +667,54 @@ def globals_api(op, req):
             except Exception as ex:  # noqa: BLE001 - one bad file is listed, the rest still load
                 items.append({"ok": False, "path": f, "name": Path(f).name, "error": str(ex)})
         return {"ok": True, "items": items, "project": cur.name if cur else None}
+    if op in ("pick", "pickdir"):            # the same native picker as Load… (a .lpcontrolprofile.zip file, or a .lpcontrolprofile folder)
+        chosen = native_pick("globals" if op == "pick" else "globalsdir", str(cur.parent) if cur else None)
+        if not chosen:
+            return {"ok": False, "cancelled": True}
+        return _globals_read(_globals_check_path(chosen), project, cur)
     path = _globals_check_path(req.get("path"))
     if op == "read":
         return _globals_read(path, project, cur)
     raise lp_core.PushError("unknown operation")
+
+
+_PICKED = {"path": None}      # the controller file the user chose with Browse… (Add then copies exactly that file)
+
+
+def _devs(req):
+    d = req.get("devices")
+    return [x for x in d if isinstance(x, str)] if isinstance(d, list) else []
+
+
+def controllers_api(op, req):
+    """The list of controllers (Controllers page): menu / remove / add (a file of the folder, or the one just picked) / pick."""
+    try:
+        if op == "menu":
+            return dict(ctrl_view.controller_menu(_devs(req)), ok=True)
+        if op == "remove":
+            return dict(ctrl_view.list_remove(str(req.get("key") or ""), _devs(req)), ok=True)
+        if op == "pick":
+            chosen = native_pick("controller", str(ctrl_view.CONTROLLER_DIR))
+            if not chosen:
+                return {"ok": False, "cancelled": True}
+            p = Path(chosen)
+            if not p.name.lower().endswith(ctrl_view.CF.EXT) or p.stat().st_size > 64 * 1024 * 1024:
+                return {"ok": False, "error": "That is not a .tecontroller file."}
+            ent = ctrl_view.CF.parse(p.read_bytes(), p.name)
+            _PICKED["path"] = p
+            key = p.name[:-len(ctrl_view.CF.EXT)]
+            return {"ok": True, "key": key, "name": ent["name"], "exists": (ctrl_view.CONTROLLER_DIR / p.name).exists()}
+        if op == "add":
+            if req.get("key"):
+                return dict(ctrl_view.list_add(str(req["key"]), _devs(req)), ok=True)
+            p = _PICKED["path"]
+            if not p:
+                return {"ok": False, "error": "Choose a file with Browse… first."}
+            r = ctrl_view.add_controller_file(p.read_bytes(), p.name, bool(req.get("replace")))
+            return dict(ctrl_view.controller_menu(_devs(req)), **r) if r.get("ok") else r
+    except (ValueError, OSError, ctrl_view.CF.ControllerFileError) as ex:
+        return {"ok": False, "error": str(ex)}
+    return {"ok": False, "error": "unknown operation"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -728,11 +787,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(ctrl_view.fresh_data(names))
         if self.path.startswith("/ctrl2/img/"):
             from urllib.parse import unquote
-            img = ctrl_view.image_path(unquote(self.path[len("/ctrl2/img/"):].split("?")[0]))
+            iname = unquote(self.path[len("/ctrl2/img/"):].split("?")[0])
+            img = ctrl_view.image_bytes(iname)
             if img is None:
                 return self._send(404, b"not found", "text/plain")
-            ctype = "image/png" if img.suffix.lower() == ".png" else "image/jpeg"
-            return self._send(200, img.read_bytes(), ctype)
+            ctype = "image/png" if iname.lower().endswith(".png") else "image/jpeg"
+            return self._send(200, img, ctype)
         self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
@@ -740,7 +800,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b"forbidden", "text/plain")
         if self.path not in ("/api/push", "/api/preview", "/api/save_mockup", "/api/save_version",
                              "/api/load", "/api/load_path", "/api/save_as", "/api/ctrl_shapes",
-                             "/api/globals/list", "/api/globals/read", "/api/globals/all", "/api/ctrl_csv",
+                             "/api/globals/list", "/api/globals/read", "/api/globals/all", "/api/globals/pick", "/api/globals/pickdir", "/api/ctrl_csv", "/api/actions_csv",
+                             "/api/controllers/menu", "/api/controllers/remove", "/api/controllers/pick", "/api/controllers/add",
                              "/api/plugins/capture", "/api/plugins/meta", "/api/plugins/remove", "/api/plugins/restore"):
             return self._send(404, b"not found", "text/plain")
         try:
@@ -768,6 +829,11 @@ class Handler(BaseHTTPRequestHandler):
                 except lp_core.PushError as ex:
                     return self._json({"ok": False, "error": str(ex)})
 
+            # ---- Controllers page: the list of controllers (Add… / Remove) ----
+            if self.path.startswith("/api/controllers/"):
+                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                return self._json(controllers_api(self.path.rsplit("/", 1)[1], req))
+
             # ---- Controllers page: Export as CSV (what is in the files; written next to the project file) ----
             if self.path == "/api/ctrl_csv":
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -785,6 +851,20 @@ class Handler(BaseHTTPRequestHandler):
                     rows = ctrl_csv.rows_for(cur, ids, gfiles)
                     out = ctrl_csv.write(cur, rows)
                     return self._json({"ok": True, "file": out.name, "folder": str(out.parent), "rows": len(rows), "profiles": len(ids)})
+                except lp_core.PushError as ex:
+                    return self._json({"ok": False, "error": str(ex)})
+
+            # ---- top bar: Export actions (CSV): the open project's actions, written next to the project file ----
+            if self.path == "/api/actions_csv":
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                try:
+                    with LOCK:
+                        cur = STATE["path"]
+                    if cur is None:
+                        raise lp_core.PushError("No project is open.")
+                    rows = actions_csv.rows_for(cur)
+                    out = actions_csv.write(cur, rows)
+                    return self._json({"ok": True, "file": out.name, "folder": str(out.parent), "rows": len(rows)})
                 except lp_core.PushError as ex:
                     return self._json({"ok": False, "error": str(ex)})
 

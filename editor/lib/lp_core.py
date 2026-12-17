@@ -396,6 +396,8 @@ def build_layout(p):
                 item["options"] = [tt[str(k)] for k in range(cnt) if str(k) in tt]
                 item["count"] = cnt
                 item["index"] = d.get("selectedIndex", 0)
+                # the real settings of this dial in the file (a key that is not in the file is left out, so the page shows no value for it)
+                item["dial"] = {k: d[k] for k in DIAL_FLAGS if k in d}
             items.append(item)
         title = sd.get("title") or f"Page {pi + 1}"
         pages.append({"n": pi + 1, "name": title, "icon": title[:2].strip() or str(pi + 1),

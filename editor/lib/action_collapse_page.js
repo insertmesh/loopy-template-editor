@@ -19,8 +19,9 @@ function teColOp(uid, g, op, i){ // the collapsed marks follow their action when
   else return;
   if (out.size) st[k] = out; else delete st[k];
 }
-// timing -> symbol. The values the page and the writer know: Sequential (= After Last), Simultaneous (= With Last), Next Trigger.
-const TE_TIM = { "Simultaneous": ["O", "With last trigger (Simultaneous)"], "Sequential": ["↩", "After last trigger (Sequential)"], "Next Trigger": ["→", "Next trigger"] };
+// timing -> symbol + the words the user sees. Stored values: Simultaneous (= "With last"), Sequential (= "After last"), Next Trigger (= "Next trigger").
+const TE_TIM = { "Simultaneous": ["O", "With last"], "Sequential": ["↩", "After last"], "Next Trigger": ["→", "Next trigger"] };
+function teTimWord(t){ return TE_TIM[t] ? TE_TIM[t][1] : String(t == null ? "" : t); }
 function teTimSym(a){
   const m = TE_TIM[a.t]; return `<span class="atim" title="${esc(m ? m[1] : "Timing: " + (a.t || "?"))}">${esc(m ? m[0] : "?")}</span>`;
 }

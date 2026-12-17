@@ -25,7 +25,7 @@ Loopy on the iPad saves a project **in place as a package folder** (`X.lpproj/`)
 | `editor/lib/profile_ops.py` | Create, copy, rename and delete controller profiles. |
 | `editor/lib/actions_catalog.json`, `mio_css.css`, `mio_page_code.js` | Action/target catalog; MIDI tab styles and code patched into the page. |
 | `editor/data/hand_notes.json` | Optional notes shown on widgets. |
-| `controllers/` | Controller maps (`<device>.json`), layouts (`<device>_view.json`), pictures (`images/`), sources (`SOURCES.md`). |
+| `controllers/` | One file per controller (`<name>.tecontroller`: MIDI map, layout, photo), the list of shown controllers (`controllers.list.json`), sources (`SOURCES.md`). |
 | `plugins/` | Plugin library (`PLUGIN_LIBRARY.json`), maker and display names (`library_meta.json`), exact plugin states (`plugin_states/`). Captured plugins go to `PLUGIN_LIBRARY_CAPTURED.json`. |
 | `tests/` | `test_save_flow.py` (save flow, runs on `samples/TE_Demo.lpproj`), `test_draft_flow.py` (the page's edit sequence: the real generated page in node with a stubbed DOM, payload equality with the old flow, plugin library removal), `test_ctrl_v2.py`, `test_remap.py`, `test_profiles.py`, `test_globals.py`, `test_plugins.py`, `test_r9.py`, `test_r10.py`, `test_save_points.py`. Run with `PYTHONIOENCODING=utf-8`. Inputs in `TEMPLATES\` (`SAVE_POINTS\` holds two Files-app zips of Loopy-saved projects). |
 
@@ -60,7 +60,7 @@ All write endpoints require the header `X-TE: 1`, a `Host` of `127.0.0.1` or `lo
 | `GET /api/save_version_preview` | The name Save new version would use, before saving (nothing written). |
 | `/api/save_as` | **Save as new project.** Byte-copy the open file (for an iPad-saved source: its readable zip, after a stale check of the source) to a new path, then one write into it. An existing target is refused. No archive copy. |
 | `/api/save_mockup` | Write the static HTML preview (`lp_board.py`). |
-| `/api/ctrl_shapes` | Writes controller shapes into `controllers/<device>_view.json`. The page no longer calls it: shapes travel in the save payload (`shapes`). |
+| `/api/ctrl_shapes` | Writes controller shapes into `controllers/<name>.tecontroller`. The page no longer calls it: shapes travel in the save payload (`shapes`). |
 | `/api/globals/list`, `/all`, `/read` | Global profiles (list, read all with a `token` for the stale check, read one). Nothing is written here: edits travel in the save payload (`globals`), see `save-flow-api.md`. |
 | `/api/ctrl_csv` | Export as CSV (ops `list` and `export`): one CSV next to the project file with the mappings of the ticked profiles. |
 | `/api/plugins/capture`, `/meta` | Plugin library: add plugins from a real export, set a maker / name. Immediate (the library is the editor's, not the project's). |

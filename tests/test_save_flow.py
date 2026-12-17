@@ -34,6 +34,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "editor" / "lib"))
 sys.path.insert(0, str(HERE.parent / "editor"))
+sys.path.insert(0, str(HERE))
+import ctl_testlib as TL  # noqa: E402
 import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 import lpproj_zip  # noqa: E402
@@ -386,7 +388,7 @@ ck("dest that exists is refused (never overwritten)", "already exists" in got an
 import editor_server as es  # noqa: E402
 es.RECENT_FILE = tmp / "recent_t.json"
 real_ctl = es.ctrl_view.CONTROLLER_DIR
-real_hash = {f.name: sha(f) for f in real_ctl.glob("*.json")}
+real_hash = {f.name: sha(f) for f in real_ctl.glob("*.tecontroller")}
 kdir = tmp / "controllers_t"
 shutil.copytree(real_ctl, kdir, ignore=shutil.ignore_patterns("images"))
 es.ctrl_view.CONTROLLER_DIR = kdir
@@ -748,8 +750,8 @@ try:
     ck("Save new version can remove save points too (the new file has none, the archived old one keeps them)", r["ok"] and not save_points.read(lp_core.read_project(d / "SP3_v0.51.lpproj").names, lambda n: b"")
        and len(save_points.read(lp_core.read_project(r["archive"]).names, lambda n: zipfile.ZipFile(r["archive"]).read(n))) == 3, json.dumps(r)[:200])
     # shapes
-    vf = es.ctrl_view.view_file("Akai MPD232")
-    old = json.loads(vf.read_text(encoding="utf-8"))
+    vf = TL.dpath("Akai MPD232")
+    old = TL.CF.parse(vf.read_bytes())["view"]
     sid = next(iter(old["shapes"]))
     mod = {k: dict(v) for k, v in old["shapes"].items()}
     mod[sid]["x"] = round(mod[sid]["x"] + 1.0, 3)
@@ -758,12 +760,12 @@ try:
     state(w, 70)
     es.STATE["token"]["size"] += 1
     r = post("/api/push", {"loadId": 70, **label("S"), "shapes": {"device": "Akai MPD232", "shapes": mod}})
-    ck("shapes: a stopped project save writes no shapes", r["ok"] is False and json.loads(vf.read_text(encoding="utf-8"))["shapes"][sid]["x"] == old["shapes"][sid]["x"])
+    ck("shapes: a stopped project save writes no shapes", r["ok"] is False and TL.CF.parse(vf.read_bytes())["view"]["shapes"][sid]["x"] == old["shapes"][sid]["x"])
     state(w, 70)
     r = post("/api/push", {"loadId": 70, **label("S"), "shapes": [{"device": "Akai MPD232", "shapes": mod}, {"device": "Nope 9000", "shapes": mod}, "garbage"]})
-    new = json.loads(vf.read_text(encoding="utf-8"))
-    bak = json.loads((kdir / "mpd232_view.bak.json").read_text(encoding="utf-8"))
-    ck("shapes: written after the project save, with the existing .bak behaviour (old file kept as *.bak.json)", r["ok"] and new["shapes"][sid]["x"] == mod[sid]["x"] and bak["shapes"][sid]["x"] == old["shapes"][sid]["x"]
+    new = TL.CF.parse(vf.read_bytes())["view"]
+    bak = TL.view(kdir, "mpd232.bak")
+    ck("shapes: written after the project save, with the existing .bak behaviour (old file kept as *.bak.tecontroller)", r["ok"] and new["shapes"][sid]["x"] == mod[sid]["x"] and bak["shapes"][sid]["x"] == old["shapes"][sid]["x"]
        and set(new["shapes"]) == set(old["shapes"]), json.dumps(r.get("shapes")))
     ck("... a bad controller and a garbage entry are skipped and listed, the good one is written", sum(1 for s in r["skipped"] if s["what"].startswith("controller shapes")) == 2 and len(r["shapes"]) == 1, json.dumps(r.get("skipped"))[:300])
     # global profiles
@@ -804,7 +806,7 @@ finally:
     srvr.shutdown()
     srvr.server_close()
     es.ctrl_view.CONTROLLER_DIR = real_ctl
-ck("the real controller files were not touched", real_hash == {f.name: sha(f) for f in real_ctl.glob("*.json")})
+ck("the real controller files were not touched", real_hash == {f.name: sha(f) for f in real_ctl.glob("*.tecontroller")})
 ck("the real recent-projects list was not written by this test", es.RECENT_FILE == tmp / "recent_t.json")
 ck("the sample was never written", sha(SOURCE) == src_sha)
 shutil.rmtree(tmp, ignore_errors=True)

@@ -223,9 +223,14 @@
     } catch (e){ V.msg = "⚠ " + h(e.message); }
     render();
   }
-  async function setMaker(code){ const v = ($("plmk") || {}).value; if (!v || !v.trim()) return;
+  async function setMaker(code){ const v = ($("plmk") || {}).value || "";
     const r = await api("/api/plugins/meta", {kind: "makers", key: code, value: v.trim()});
-    if (r.ok && r.plugins){ PL = r.plugins; LIB = byKey(); toast("Maker saved", "Every plugin with code " + code + " shows it."); } else say(r.error || "failed"); render(); }
+    if (r.ok && r.plugins){ PL = r.plugins; window.LP_PLUGINS = PL; LIB = byKey(); } else say(r.error || "failed"); render(); }
+  async function setName(key){ const v = ($("plnm") || {}).value || "";      // a friendly name shown by the editor only; empty = the original name; the project file is never changed
+    const r = await api("/api/plugins/meta", {kind: "names", key, value: v.trim()});
+    if (r.ok && r.plugins){ PL = r.plugins; window.LP_PLUGINS = PL; LIB = byKey(); } else say(r.error || "failed");
+    render(); if (typeof renderPanel === "function") renderPanel(); if (typeof renderMixer === "function") renderMixer(); }
+  window.plFriendly = fid => { const k = keyOf(fid); return (k && (PL.names || {})[k]) || ""; };
 
   /* ---------- rendering ---------- */
   const root = document.createElement("div"); root.id = "plroot";
@@ -337,7 +342,8 @@
     if (V.sel.copyOf) return `<h3>🎹 ${h(MO[V.sel.copyOf].name)} <small>#${h(V.sel.copyOf)}</small></h3><p class="note">Adds a new instrument strip: a copy of this instance with its own instance id and its own plugin state.</p>
       <label>Plays into colour <select id="plcol">${colourOpts(V.inst.colour)}</select></label><div class="plbtns"><button data-do="inst">Add instrument</button></div>`;
     const e = LIB[V.sel.key]; if (!e) return "";
-    const mk = makerOf(e) ? `<p class="note">Maker: ${h(makerOf(e))}</p>` : `<div class="pltool"><input id="plmk" placeholder="Maker for code ${h(e.code || "")}"><button data-do="maker">Save maker</button></div>`;
+    const mk = (e.form === "builtin" ? `<p class="note">Maker: ${h(makerOf(e))}</p>` : `<div class="pltool"><input id="plmk" value="${h(makerOf(e))}" placeholder="Maker for code ${h(e.code || "")}"><button data-do="maker">Save maker</button></div>`)
+      + `<div class="pltool"><input id="plnm" value="${h(((PL.names || {})[e.key]) || "")}" placeholder="${h(e.orig || e.name)}"><button data-do="name">Save name</button></div>`;
     if (e.type === "inst") return `<h3>🎹 ${h(e.name)}</h3>${mk}<label>Plays into colour <select id="plcol">${colourOpts(V.inst.colour)}</select></label><div class="plbtns"><button data-do="instlib">Add instrument</button></div>${rmBtn(e)}`;
     if (e.type === "midi") return `<h3>🎼 ${h(e.name)}</h3>${mk}<label>Drives <select id="plmk2"><option value="plugin"${V.midi.kind === "plugin" ? " selected" : ""}>an instrument</option><option value="group"${V.midi.kind === "group" ? " selected" : ""}>a colour</option></select></label>
       <select id="plmt">${V.midi.kind === "group" ? colourOpts(V.midi.target) : `<option value="">— pick —</option>` + mxOrder().filter(id => (mo(id) || {}).t === "PluginAudioSource").map(id => `<option value="${h(id)}"${V.midi.target == id ? " selected" : ""}>${h(mxName(id))}${isNewStrip(id) ? " (new)" : ""}</option>`).join("")}</select>
@@ -390,7 +396,7 @@
     on("plbsrc", "onchange", e => { V.batch.src = e.target.value || null; });
     q("[data-do]", el => el.onclick = () => { const d = el.dataset.do;
       if (d === "fx") doAddFx(); else if (d === "inst") doAddInst({copyOf: V.sel.copyOf}); else if (d === "instlib") doAddInst({lib: V.sel.key});
-      else if (d === "midi") doAddMidi({lib: V.sel.key}); else if (d === "maker") setMaker((LIB[V.sel.key] || {}).code);
+      else if (d === "midi") doAddMidi({lib: V.sel.key}); else if (d === "maker") setMaker((LIB[V.sel.key] || {}).code); else if (d === "name") setName(V.sel.key);
       else if (d === "rmlib") removeLib(V.sel.key); else if (d === "unremove") unremoveLib(); });
     q("[data-op]", el => el.onclick = () => { const {fid: f, strip: s, slot: k} = V.sel, d = el.dataset.op;
       if (d === "left") doMove(s, k, f, -1); else if (d === "right") doMove(s, k, f, 1); else if (d === "flip"){ doFlip(s, k, f); V.sel = null; render(); }
@@ -413,6 +419,7 @@
   const btn = document.createElement("button"); btn.className = "tb"; btn.id = "plbtn";
   btn.textContent = "🔌 Plugins…"; btn.title = "Add, copy, share, move or remove plugins (effects, AUv3 instruments, MIDI plugins)";
   btn.onclick = () => { root.classList.add("on"); render(); };
-  anchor.parentNode.insertBefore(btn, anchor);
+  const cvb = document.getElementById("cvbtn"), ldb = document.getElementById("btnload");
+  if (cvb) cvb.insertAdjacentElement("afterend", btn); else (ldb || anchor).parentNode.insertBefore(btn, ldb || anchor);
   window.PLUGINS_TAB = {open: () => btn.onclick(), V, render, keyOf, libNeeded, removeLib, unremoveLib};
 })();

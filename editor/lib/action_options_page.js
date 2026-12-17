@@ -2,14 +2,15 @@
    Everything is read from and written to a.p (a.x for the value range), the parameters Loopy itself stores.
    Where the words come from:
      Action 1-5      set / nudge / toggle / save / restore; nothing stored = the control's own value is used (all Value / X / Y gestures)
-     Type 0-3        0 (or nothing) toggle, 1 = the second word, 2 = the third, 3 = follows the button. Read from how real projects use it
-                     (bus muted on Release = 1, unmuted on Press = 2, Hold / Toggle gestures = 3). A code that no project has shown yet
+     Type 0-3        0 (or nothing) toggle, 1 = the second word, 2 = the third, 3 = follows the button. Mute actions, measured on the iPad:
+                     1 = UNMUTE, 2 = MUTE, 3 only with the gestures Toggle and Long Press (kept and marked when stored with another one).
+                     For the other kinds the codes were read from how real projects use them. A code that no project has shown yet
                      for that kind of action is marked "likely".
      Send N          slot N in the send list of the action's target (source, bus, colour)
    A field whose place in the file is not known is never offered for editing; it is named in one line below the fields. */
 const TE_FOLLOW = "follows the button (on / off)";
 const TE_DIR = { // catalog values[1] -> [verb for the folded line per code, codes seen in real projects]
-  mute:   {w: ["Toggle mute", "Mute", "Unmute", "Mute on/off"], seen: [0, 1, 2, 3]},
+  unmute: {w: ["Toggle mute", "Unmute", "Mute", "Mute on/off"], seen: [0, 1, 2, 3], follow: ["Toggle", "Long Press"]},   // measured on the iPad: 1 = UNMUTE, 2 = MUTE (the catalog lists the codes in this order); 3 = follows the button, real for these gestures only
   solo:   {w: ["Toggle solo", "Solo", "Unsolo", "Solo on/off"], seen: [0]},
   play:   {w: ["Toggle play/stop", "Play", "Stop", "Play/stop"], seen: [0, 1, 2, 3]},
   record: {w: ["Toggle record", "Record", "Stop recording", "Record on/off"], seen: [0, 1]},
@@ -49,12 +50,12 @@ function teParamName(a, v){ // "Send 9" -> "Send → MON F"; every other paramet
 
 /* ---- the fields ---- */
 function teOptRow(label, tip, inp){ return `<div class="prow"><span title="${esc(tip || label)}">${esc(label)}</span>${inp}</div>`; }
-function teOptSel(key, opts, cur){ // opts = [[json value or "" = nothing stored, label]]; a stored value that is not in the list is kept and shown
+function teOptSel(key, opts, cur, tip){ // opts = [[json value or "" = nothing stored, label]]; a stored value that is not in the list is kept and shown
   const c = cur === undefined ? "" : JSON.stringify(cur); if (!opts.some(o => o[0] === c)) opts = [[c, c === "" ? "(nothing stored)" : "code " + c]].concat(opts);
-  return `<select data-ow="${esc(key)}" data-ot="j">${opts.map(o => `<option value="${esc(o[0])}"${o[0] === c ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
+  return `<select data-ow="${esc(key)}" data-ot="j"${tip ? ` title="${esc(tip)}"` : ""}>${opts.map(o => `<option value="${esc(o[0])}"${o[0] === c ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
 }
 function teOptNum(key, cur, ph, ty){ return `<input type="number" step="${ty == "int" ? "1" : "any"}" data-ow="${esc(key)}" data-ot="${ty || "n"}" value="${typeof cur == "number" && isFinite(cur) ? cur : ""}" placeholder="${esc(cur === null || cur === -Infinity ? "−∞ (silent)" : ph || "nothing stored")}">`; }
-function teOptFields(a, r){ // -> {rows: [html], unknown: [names]}
+function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names]}
   const p = a.p || {}, x = a.x || {}, rows = [], unknown = [], codes = {};
   const adj = teSIsAdjust(r) ? (typeof p.Action == "number" ? p.Action : 0) : null;   // 0 = the control's own value
   teOptPs(r).forEach(q => {
@@ -63,7 +64,11 @@ function teOptFields(a, r){ // -> {rows: [html], unknown: [names]}
     if (/^Type or Action/.test(fk)){ const d = teDirOf(a, r);
       if (!d.key){ unknown.push(q.name + " (" + vals.join(" / ") + "; nothing stored = " + vals[0] + ")"); return; }
       const seen = (d.d && d.d.seen) || [0], lik = c => seen.indexOf(c) < 0 && d.code !== c ? " (likely)" : "";
-      rows.push(teOptRow(q.name, tip, teOptSel(d.key, [[p[d.key] === undefined ? "" : "0", vals[0]], ["1", vals[1] + lik(1)], ["2", vals[2] + lik(2)], ["3", TE_FOLLOW + lik(3)]], p[d.key]))); return; }
+      const gb = g == null ? null : String(g).split("#")[0], fo = d.d && d.d.follow;
+      const f3 = !fo || gb === null || fo.indexOf(gb) >= 0, bad3 = d.code === 3 && !f3;   // follows the button: offered for its gestures; stored with another one = kept and marked
+      const o = [[p[d.key] === undefined ? "" : "0", vals[0]], ["1", vals[1] + lik(1)], ["2", vals[2] + lik(2)]];
+      if (f3 || bad3) o.push(["3", (bad3 ? "⚠ " : "") + TE_FOLLOW + lik(3)]);
+      rows.push(teOptRow(q.name, tip, teOptSel(d.key, o, p[d.key], bad3 ? "Loopy shows no option ticked for this gesture" : ""))); return; }
     if (/^Action \(int: 1=assign/.test(fk)){
       const w = {assign: "set to a value", nudge: "nudge (add / subtract)", toggle: "toggle", save: "save the current value", restore: "restore the saved value"}, n = ["assign", "nudge", "toggle", "save", "restore"];
       rows.push(teOptRow("Action", tip, teOptSel("Action", [[p.Action === undefined ? "" : "0", "use the control's value"]].concat(vals.map(v => [String(n.indexOf(v) + 1), w[v] || v])), p.Action))); return; }
@@ -107,9 +112,9 @@ function teOptFields(a, r){ // -> {rows: [html], unknown: [names]}
   });
   return {rows, unknown: unknown.filter((v, i) => unknown.indexOf(v) == i)};
 }
-function teOptionsHtml(a, r){
+function teOptionsHtml(a, r, g){
   if (!r) return "";
-  const f = teOptFields(a, r); if (!f.rows.length && !f.unknown.length) return "";
+  const f = teOptFields(a, r, g); if (!f.rows.length && !f.unknown.length) return "";
   return `<div class="opts">` + f.rows.join("") + (f.unknown.length ? `<div class="hint ounk" title="Loopy has these settings, but where and how it stores them in the file is not known yet. What the file holds stays as it is.">Only on the iPad: ${esc(f.unknown.join(" · "))}</div>` : "") + `</div>`;
 }
 /* one field -> the draft action. -> false when nothing may be written (empty or unreadable number) */
@@ -129,7 +134,8 @@ function teOptWrite(a, key, ty, f){
 /* ---- Switch Control Profile (2026-12-16): "Switch to" = Subject (one project profile), "Switch off" = Parameters.List ----
    Loopy's own files: Subject = the target, List = the profiles of the set, the target normally in it too. So List = the ticked profiles + the target,
    sorted by name. Changing one field never changes the other (the ticked profiles stay when the target changes). An action without a List gets none
-   until something is ticked. Context, Action and the timing are never touched. */
+   until something is ticked. Action and the timing are never touched. Context is 1 as soon as the target is a project profile (as Loopy writes it;
+   without it Loopy reads the target as a global profile); an action nobody edits keeps what it has. */
 const teProfOpen = {};   // which "Switch off" lists are open (the card is drawn again after every change)
 const teProfCmp = (x, y) => x < y ? -1 : x > y ? 1 : 0;
 function teProfState(a){
@@ -137,10 +143,12 @@ function teProfState(a){
   return {to, has, off: l.filter(n => n !== to)};   // ticked = the List without the target
 }
 function teProfAll(a){ const s = teProfState(a); return (RT.profiles || []).concat(s.off.filter(n => (RT.profiles || []).indexOf(n) < 0)); }   // Select all: every project profile (names not in the project stay as they are)
+function teProfCtx(a){ if (a && a.act == "Switch Control Profile" && (RT.profiles || []).indexOf(String(a.subj || "")) >= 0){ a.p = a.p || {}; a.p.Context = 1; } }
 function teProfSet(a, patch){
   const s = teProfState(a), to = "to" in patch ? String(patch.to || "") : s.to, off = "off" in patch ? patch.off : s.off;
   a.subj = to; a.p = a.p || {};
   if (off.length || s.has){ const set = new Set(off.filter(n => n !== to)); if (to) set.add(to); a.p.List = [...set].sort(teProfCmp); }
+  teProfCtx(a);
 }
 function teProfHtml(a, key){
   const s = teProfState(a), proj = (RT.profiles || []).slice(), extra = s.off.filter(n => proj.indexOf(n) < 0);

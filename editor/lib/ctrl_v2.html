@@ -5,20 +5,17 @@
 <body class="t-select wshapes">
 <div id="app">
  <div class="bar">
-  <b>Controllers</b><span class="hint"><span id="srcName"></span> · Apply = all changes of this page into the Changes list (same as Apply to draft in the top row)</span>
+  <b>Controllers</b><span class="hint"><span id="srcName"></span></span>
   <span class="sep"></span>Page <span class="tabs" id="pageTabs"></span>
   <span class="sep"></span>
   <button id="layoutBtn">⇄ Side by side</button>
   <button id="undoBtn" disabled>↶ Undo</button>
-  <span class="sep"></span>
-  <span class="hint" id="chg">no changes</span>
-  <button id="applyBtn" disabled class="primary" title="Move every change of this page (mappings, shapes, numbers, banks, global profiles) into the Changes list. Nothing goes into a file yet.">Apply…</button>
  </div>
  <div class="bar">
-  Controller <span class="tabs" id="devTabs"></span>
+  Controller <span class="tabs" id="devTabs"><select id="devSel"></select> <select id="portSel" style="display:none" title="MIDI port"></select> <button id="ctlAdd">Add…</button> <button id="ctlRem">Remove</button></span>
   <span class="sep"></span>
-  <span class="dd" id="viewDD"><button id="viewBtn" title="Tick the profiles to show on the photo and the page. The edited profile is always shown.">View profiles ▾</button><div id="viewPanel"></div></span>
-  Edit profile <select id="profSel" title="The one profile that Map, Automap and Remove change"></select> <span id="profWhy" class="hint"></span>
+  <span class="dd" id="viewDD"><button id="viewBtn" title="Tick the profiles to show on the photo and the page. The active profile is always shown.">View profiles ▾</button><div id="viewPanel"></div></span>
+  Active profile <select id="profSel" title="The one profile that Map, Automap and Remove change"></select>
   <span class="sep"></span>
   <span class="profops" id="profOps">
    <button id="pNew" title="Make a new, empty controller profile (a draft until you save to the project file)">New…</button>
@@ -32,7 +29,7 @@
   <button id="csvBtn" title="Write the mappings of the profiles you tick into a CSV file next to the project file">Export as CSV…</button>
   <button id="closeBtn" title="Back to the editor (Esc)">✕ Close</button>
  </div>
- <div class="bar" id="openForm" style="display:none">Open another global profile: <input id="ofPath" size="60" placeholder="path of a *.lpcontrolprofile folder or .zip"> <button id="ofOk" class="primary">Open</button> <button id="ofNo">Cancel</button> <span id="ofErr" class="hint" style="color:#ff8a80"></span></div>
+ <div class="bar" id="openForm" style="display:none">Open another global profile: <input id="ofPath" size="60" placeholder="path of a *.lpcontrolprofile folder or .zip"> <button id="ofBrowse">Browse…</button> <button id="ofFolder">Folder…</button> <button id="ofOk" class="primary">Open</button> <button id="ofNo">Cancel</button> <span id="ofErr" class="hint" style="color:#ff8a80"></span></div>
  <div class="bar" id="profForm" style="display:none"><span id="pfLabel"></span> <input id="pfName" maxlength="60" size="26"> <span id="pfDevs"></span>
   <button id="pfOk" class="primary">OK</button> <button id="pfNo">Cancel</button> <span id="pfErr" class="hint" style="color:#ff8a80"></span></div>
  <div id="prompt"><span class="big" id="promptTxt"></span><span class="hint" id="promptSub" style="color:#bfeee8"></span><span style="flex:1"></span><button id="promptGo" class="primary" style="display:none">Map</button><button id="promptCancel">Cancel (Esc)</button></div>
@@ -46,6 +43,7 @@
     <div id="page"></div>
     <div class="legend" id="wLegend">
      <label><input type="checkbox" data-hide="wh-map" checked><i style="background:#1a3a18;border:2px solid var(--mapb)"></i>mapped in a viewed profile</label>
+     <label><input type="checkbox" data-hide="wh-glob" checked><i style="background:#10283f;border:2px solid var(--glob)"></i>global profile</label>
      <label><input type="checkbox" data-hide="wh-un" checked><i style="background:var(--un);border:2px solid var(--unb)"></i>not mapped</label>
      <label><input type="checkbox" data-hide="wh-other" checked><i style="border:3px dotted var(--other)"></i>only in a profile that is not viewed</label>
      <span class="hint">· untick = hide that overlay</span>
@@ -62,7 +60,7 @@
      <button id="autoMapBtn" disabled title="Map the selected controls to the selected widgets in order (left→right, top→bottom)">⚡ Automap</button>
      <span class="sep" style="width:1px;height:20px;background:var(--line)"></span>
      <button id="editBtn" title="Fix the photo and the shapes">✎ Edit shapes</button>
-     <button id="setsBtn" title="Shift / Bank buttons: a button that switches the controller to another set of MIDI numbers. Click the button on the photo first, then make it a Shift / Bank button.">⇧ Shift / Bank buttons</button>
+     <button id="setsBtn">Edit Shift/Bank Buttons</button>
      <span class="layer" id="layerInfo"></span>
     </div>
     <div class="ptitle" id="editRow">
@@ -85,6 +83,7 @@
     <div class="hint" id="ctrlHint"></div>
     <div class="legend" id="cLegend">
      <label><input type="checkbox" data-hide="ch-map" checked><i style="background:var(--map);border:2px solid var(--mapb)"></i>mapped → this page / action</label>
+     <label><input type="checkbox" data-hide="ch-glob" checked><i style="background:rgba(74,168,255,.30);border:2px solid var(--glob)"></i>global profile</label>
      <label><input type="checkbox" data-hide="ch-far" checked><i style="background:rgba(124,255,107,.13);border:2px dashed var(--mapb)"></i>→ widget on another page</label>
      <label><input type="checkbox" data-hide="ch-gone" checked><i style="background:var(--gone);border:2px solid var(--goneb)"></i>→ invalid target</label>
      <label><input type="checkbox" data-hide="ch-un" checked><i style="background:var(--un);border:2px solid var(--unb)"></i>not mapped</label>
@@ -96,10 +95,14 @@
   <div id="side"></div>
  </div>
 </div>
-<div id="leaveDlg" class="dlg" style="display:none"><div class="box"><b>Leave Controllers?</b><p id="leaveTxt"></p>
- <div class="row"><button id="leaveApply" class="primary">Apply and close</button><button id="leaveDiscard">Discard and close</button><button id="leaveStay">Stay</button></div></div></div>
 <div id="csvDlg" class="dlg" style="display:none"><div class="box"><b>Export as CSV</b><p class="hint">Tick the profiles. One file is written next to the project file; nothing is overwritten.</p>
- <div id="csvList"></div><p class="hint" id="csvNote"></p><div class="row"><button id="csvAll">Select all</button><button id="csvNone">Select none</button><span style="flex:1"></span><button id="csvGo" class="primary">Export selected</button><button id="csvNo">Close</button></div><p id="csvRes" class="hint"></p></div></div>
+ <div id="csvList"></div><p class="hint" id="csvNote"></p><div class="row"><button id="csvAll">Select all</button><button id="csvNone">Select none</button><span style="flex:1"></span><button id="csvGo" class="primary">Export</button><button id="csvNo">Cancel</button></div><p id="csvRes" class="hint"></p></div></div>
+<div id="ctlDlg" class="dlg" style="display:none"><div class="box"><b>Add controller</b>
+ <div id="ctlList" class="row" style="flex-wrap:wrap"></div><p class="hint" id="ctlErr" style="color:#ff8a80"></p>
+ <div class="row" id="ctlAsk" style="display:none"><span id="ctlAskTxt"></span><button id="ctlReplace" class="primary">Replace</button><button id="ctlKeep">Keep</button></div>
+ <div class="row"><button id="ctlBrowse">Browse…</button><span style="flex:1"></span><button id="ctlNo">Cancel</button></div></div></div>
+<div id="clashDlg" class="dlg" style="display:none"><div class="box"><b id="clashTxt"></b>
+ <div class="row"><button id="clashKeep" class="primary">Keep both</button><button id="clashDel">Remove from other profile</button><button id="clashNo">Cancel</button></div></div></div>
 <div id="marq"></div>
 <div id="cmenu"></div>
 <div id="toast"></div>

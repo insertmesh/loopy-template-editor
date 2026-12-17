@@ -448,7 +448,7 @@ function frMenuScope(it){ return (mode=="setup" && sel.size>1 && sel.has(it.uid)
   b.title = "Find every action that uses one target and replace that target (Ctrl+H)";
   b.textContent = "Find & replace";
   b.onclick = ()=>frOpen(null);
-  ap.parentNode.insertBefore(b, ap);
+  window.teToolsAdd(b, 10);
 })();
 /* Ctrl+H from anywhere (capture: never reaches the canvas shortcuts) */
 addEventListener("keydown", e=>{
@@ -785,7 +785,7 @@ function rpStage(){
   b.title = "Replace every instance of one plugin with another plugin that is already in this project, in place (each slot keeps its ID)";
   b.textContent = "Retire a plugin…";
   b.onclick = ()=>rpOpen();
-  ap.parentNode.insertBefore(b, ap); })();
+  window.teToolsAdd(b, 11); })();
 ''' + '\n</script>\n</body>')
 
 # ---- 06.4 patches
@@ -801,7 +801,7 @@ rep('const D = window.LP_DATA;', 'const D = window.LP_DATA;\nconst HW = window.L
 rep('  return {edits, actions, added, deleted, mixer: mixerPayload()};',
     '  return {edits, actions, added, deleted, mixer: mixerPayload(), hw: hwPayload()};')
 rep('let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}};',
-    'let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}, hw:{}, hwd:{}, midiBindings:{}, hwBindMode:false, midiShowAll:false, midiCtrls:{}};')
+    'let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}, hw:{}, hwd:{}, midiBindings:{}, midiShowAll:false, midiDev:""};')
 rep('E={edits:{},added:[],next:E.next,actions:{},drafts:{},mx:{p:{},add:{},del:{},order:null,nid:(E.mx||{}).nid||1}};',
     'E={edits:{},added:[],next:E.next,actions:{},drafts:{},hw:{},hwd:{},mx:{p:{},add:{},del:{},order:null,nid:(E.mx||{}).nid||1}};')
 rep('const draftCount = ()=>Object.keys(E.drafts||{}).length;',
@@ -1010,8 +1010,6 @@ rep(' and into the bindings file (touch / hardware actions). Everything else (au
 # Implemented as overrides appended after every other patch, so nothing above has to change.
 rep('<div id="tabs"><button data-t="w" class="on">Widget</button><button data-t="a">Actions</button><button data-t="m">Mixer</button><button data-t="c">Changes</button></div>',
     '<div id="tabs"><button data-t="w" class="on">Widget</button><button data-t="a">Actions</button><button data-t="i">MIDI</button><button data-t="m">Mixer</button><button data-t="c">Changes</button></div>')
-rep('    <span style="margin-left:auto">Show APC knob layer:</span>\n    <div class="seg" id="layers"></div>\n  </div>',
-    '    <span style="margin-left:auto">Show APC knob layer:</span>\n    <div class="seg" id="layers"></div>\n    <label><input type="checkbox" id="showhw"> Controller map</label><div id="hw"></div>\n  </div>')
 rep('  if (tab=="m") return renderMixPanel(P);',
     '  if (tab=="i") return renderMidi(P);\n  if (tab=="m") return renderMixPanel(P);')
 rep('</style>', (pathlib.Path(__file__).parent / 'mio_css.css').read_text(encoding='utf-8-sig') + '</style>')
@@ -1092,8 +1090,8 @@ rep('\n</script>\n</body>', LOAD_SAVE_JS + '\n</script>\n</body')
 # byte-exact row keys of app/docs/file-format/create-path.md §3. TE.projId / TE.seqId are added by editor_server.py because
 # refs owners must be real file ids - the writer cannot resolve a type name to an id.
 # a) state: new pages and new colours live in E (undoable), alongside E.added (widgets and clips)
-rep('let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}, hw:{}, hwd:{}, midiBindings:{}, hwBindMode:false, midiShowAll:false, midiCtrls:{}};',
-    'let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}, hw:{}, hwd:{}, midiBindings:{}, hwBindMode:false, midiShowAll:false, midiCtrls:{}, '
+rep('let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}, hw:{}, hwd:{}, midiBindings:{}, midiShowAll:false, midiDev:""};',
+    'let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}, hw:{}, hwd:{}, midiBindings:{}, midiShowAll:false, midiDev:"", '
     'newPages:[], newColours:[], pageMode:"blank", clipColour:null, palCursor:null};')
 # b) palette strip (v06.5/v06.9 design): setup mode only, left of the canvas, not part of the canvas
 rep('</style>', r'''#pal{position:absolute;left:0;top:0;bottom:0;width:88px;display:none;flex-direction:column;gap:2px;padding:8px 6px;overflow-y:auto;overflow-x:hidden;border-right:1px solid #1a1a20;background:#0b0b10;z-index:5}
@@ -1295,7 +1293,7 @@ function tePageMenu(i, e){
 function teRenderPageBar(){
   const pb = document.getElementById("pagebar"); if (!pb) return;
   pb.innerHTML = "";
-  D.pages.forEach((p,i)=>{
+  (typeof tePgOrder=="function" ? tePgOrder() : D.pages.map((p,i)=>i)).forEach(i=>{ const p = D.pages[i];
     const b = document.createElement("button"); b.innerHTML = (p.icon||ICON[i]||(i+1))+"<i></i>";
     b.title = p.name; b.dataset.pg = i; b.onclick = ()=>show(i);
     b.oncontextmenu = e=>{ e.preventDefault(); tePageMenu(i,e); }; pb.appendChild(b);
@@ -1770,6 +1768,7 @@ rep('</style>', '#pagebar button.pgdel{opacity:.45;outline:2px dashed #ff4a5a;ou
     '#pgdelbanner{position:absolute;left:50%;top:6px;transform:translateX(-50%);z-index:20;background:#3a0d12;border:1px solid #ff4a5a;'
     'color:#ffd0d4;border-radius:6px;padding:5px 12px;font-size:13px;pointer-events:none;white-space:nowrap}\n</style>')
 rep('\n</script>\n</body', '\n' + (_lib / 'page_delete.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+rep('\n</script>\n</body', '\n' + (_lib / 'page_order.js').read_text(encoding='utf-8') + '\n</script>\n</body')   # build 5 (10): page order
 
 # ---- 27_copy_widgets (Samuel 2026-12-09): Ctrl+C / Ctrl+V = copy / paste WHOLE widgets (actions + clip colour group,
 # no controller mappings), also as right-click items; the action-only copy options are right-click only now.
@@ -1814,7 +1813,7 @@ rep('• Fader / balance / send dial: drag (Shift = fine), double-click = reset.
 # before the 2026-11-29 archive (no surviving copy); rebuilt from that spec and 06_bulk\headless_06.js, which
 # tests frKind / frShown against this page. Show filters (Target kind, Page), Clear filters, Select all / none
 # shown, live "N ticked", name-first preview (raw ids in the tooltip), right-click on ONE widget scopes to it.
-# Not rebuilt: the small effect colour swatches.
+# The effect colour swatches (frSw) were added back 2026-12-17.
 rep('function frNewSubj(subj, find, repl){', r"""/* 06.7 (rebuilt 25_fixes): the Show filters */
 function frKind(tok){                 // classifies by the page's own OTYPE (id -> broad type; "color" = colour)
   const s = String(tok==null?"":tok).trim();
@@ -1849,10 +1848,16 @@ rep('''  FR.rows.forEach((r,i)=>{ const it = r.hw ? null : itemByUid(r.uid), w =
   SH.forEach(({r, i})=>{ const it = r.hw ? null : itemByUid(r.uid), w = r.hw''')
 rep('''      + '<td style="padding:3px;color:#9cf">'+esc(r.old)+' -> '+esc(frNewSubj(r.old, FR.find, FR.repl)||r.old)+'</td>\'''',
     '''      + '<td style="padding:3px;color:#9cf" title="'+esc(r.old+' -> '+(frNewSubj(r.old, FR.find, FR.repl)||r.old))+'">'+frCell(r)+'</td>\'''')
-rep('function frNewSubj(subj, find, repl){', r"""function frCell(r){                  // 06.7 name-first: the changed target by name; other targets in the same action only counted
-  const h = frMatch(r.old, FR.find); if (!h) return esc(hwName(r.old));
+rep('function frNewSubj(subj, find, repl){', r"""function frSw(tok){                  // an effect target: one small square per colour group it sits on (an input / instrument shows the colours it plays into)
+  const m = String(tok==null?"":tok).trim().match(/^#(\d+)/); if (!m || frKind(tok)!="effect") return "";
+  const ids = [];
+  fxOwners(m[1]).forEach(x=>{ const o = mo(x[0]); if (!o) return; (o.t=="Group" ? [x[0]] : (o.targets||[])).forEach(g=>{ const c = mo(g); if (c && c.t=="Group" && !ids.includes(String(g))) ids.push(String(g)); }); });
+  return ids.map(g=>'<i class="sq" style="background:'+esc(mo(g).color||"#888")+'" title="'+esc(mxName(g))+'"></i>').join("")+(ids.length?" ":"");
+}
+function frCell(r){                  // 06.7 name-first: the changed target by name; other targets in the same action only counted
+  const h = frMatch(r.old, FR.find); if (!h) return frSw(r.old)+esc(hwName(r.old));
   const nt = h.whole ? FR.repl : FR.repl + h.suffix, more = String(r.old).split(",").filter(x=>x.trim()).length - 1;
-  return esc(hwName(h.token))+' → '+esc(hwName(nt))+(more>0 ? ' <span style="color:var(--dim)">(+'+more+' other target'+(more==1?'':'s')+' in this action)</span>' : '');
+  return frSw(h.token)+esc(hwName(h.token))+' → '+frSw(nt)+esc(hwName(nt))+(more>0 ? ' <span style="color:var(--dim)">(+'+more+' other target'+(more==1?'':'s')+' in this action)</span>' : '');
 }
 function frNewSubj(subj, find, repl){""")
 rep('''  box.querySelectorAll("[data-fr]").forEach(c=>c.onchange=''',
@@ -1868,36 +1873,8 @@ rep('tick:new Set(), hw:false};', 'tick:new Set(), hw:false, fkind:"all", fpage:
 rep('function frMenuScope(it){ return (mode=="setup" && sel.size>1 && sel.has(it.uid)) ? [...sel].map(String) : null; }',
     'function frMenuScope(it){ if (mode=="setup" && sel.size>1 && sel.has(it.uid)) return [...sel].map(String); return it && it.uid!=null ? [String(it.uid)] : null; }  // 06.7: one widget -> that widget')
 
-# ---- 25_fixes (7) controller map strip: cells wrap into a grid (one 317 px column made the strip ~1900 px tall and
-# pushed the bottom bar over the top bar at 1600x950; the 42vh limit itself was dead because of a BOM in mio_css.css)
-rep('</style>', '#hw .hwbox{flex:1 1 460px}\n#hw .hg{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}\n#hw .hc b{font-weight:600;color:#fff}\n</style>')
-# ---- 25_fixes (8) APC knob layer: say why everything is dimmed when this page maps nothing in that layer
-rep('<div class="seg" id="layers"></div>\n    <label><input type="checkbox" id="showhw">',
-    '<div class="seg" id="layers"></div>\n    <span id="layernote" style="color:#e6b450"></span>\n    <label><input type="checkbox" id="showhw">')
-rep('''function markLayer(){
-  document.body.classList.toggle("dim", !!layer);
-  document.querySelectorAll("#canvas .w").forEach(el=>{
-    const it = el._it; if(!it) return;
-    const hit = layer && (it.midi||[]).some(m=> m.includes(layer+" layer") || (layer=="SHIFT" && m.includes("SHIFT held")));
-    el.classList.toggle("layerhit", !!hit);
-  });
-}''', '''function markLayer(){
-  document.body.classList.toggle("dim", !!layer);
-  let hits = 0;
-  document.querySelectorAll("#canvas .w").forEach(el=>{
-    const it = el._it; if(!it) return;
-    // 25_fixes: a binding string carries the trigger, e.g. "r:b030#0002"; the layer is its suffix (hw_set.py:
-    // #0001 Shift, #0002/4/6/8 = encoder bank VOL/SEND/PAN/DEVICE). The old "VOLUME layer" text never occurs.
-    const q = {SHIFT:"0001", VOLUME:"0002", SEND:"0004", PAN:"0006", DEVICE:"0008"}[layer];
-    const hit = layer && (it.midi||[]).some(m=> (q && new RegExp("#"+q+"\\\\b").test(m)) || m.includes(layer+" layer") || (layer=="SHIFT" && m.includes("SHIFT held")));
-    if (hit) hits++;
-    el.classList.toggle("layerhit", !!hit);
-  });
-  const ln = document.getElementById("layernote");   // 25_fixes: say why everything is dimmed
-  if (ln) ln.textContent = (layer && !hits) ? "No widget on this page is mapped in the "+layer+" layer." : "";
-}''')
 # ---- 25_fixes (7a) page bar (right icon column): in Play mode the hidden side panel left the bar in the panel's
-# 0 px grid column, and at ~950 px height its centred icons spilled over the top bar and the knob-layer label.
+# 0 px grid column, and at ~950 px height its centred icons spilled over the top bar.
 rep('</style>', '#pagebar{grid-column:3;justify-content:safe center;overflow-y:auto;overflow-x:hidden;gap:clamp(6px,2.2vh,26px);padding:4px 0}\n</style>')
 # ---- 25_fixes (7b) Shift / encoder-bank / hold / turn triggers read as words too ("CC 48 · VOLUME bank", "note 25 · Shift")
 rep('function hwTrig(t){                   // raw MIDI trigger -> readable',
@@ -1966,7 +1943,7 @@ rep('<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</butto
 rep('  P.querySelector("#delall").onclick = ()=>clearActions([uid]);\n', '')
 rep('</style>', (_lib / 'action_collapse.css').read_text(encoding='utf-8') + '</style>')
 # 2026-12-14: the option fields in words (send names, directions, ramps ...) replace the old locked fields
-rep('${midi}${manualOptions(a,r)}', '${midi}${teOptionsHtml(a,r)}')
+rep('${midi}${manualOptions(a,r)}', '${midi}${teOptionsHtml(a,r,B.g)}')
 rep('    on("[data-k]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.k, ty=f.dataset.ty;',
     '    on("[data-ow]","onchange", f=>upd(b=>{ teOptWrite(b.a[i], f.dataset.ow, f.dataset.ot, f); }));\n'
     '    on("[data-k]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.k, ty=f.dataset.ty;')
@@ -1976,7 +1953,8 @@ rep('\n</script>\n</body', '\n' + (_lib / 'action_collapse_page.js').read_text(e
 # ---- 2026-12-14 draft flow: ONE sequence on every page (edit -> Apply to draft -> Changes -> Save project / Save new version / Save as new project).
 # Top row: one central "Apply to draft (N)" button on every view; the three save buttons; no Save session / Load session; no "Apply all drafts" button.
 rep('<button class="tb" id="applyall" style="display:none;border-color:var(--act);color:var(--act)" title="Make every action draft active in the editor">Apply all drafts</button>',
-    '<button class="tb" id="teapply" disabled title="Move the edits you made since the last apply into the Changes list">Apply to draft (0)</button>')
+    '<button class="tb" id="teapply" disabled title="Move the edits you made since the last apply into the Changes list">Apply to draft (0)</button>'
+    '<button class="tb" id="tecancel" disabled title="Nothing to cancel">Cancel draft</button>')
 rep('<button class="tb primary" id="apply" title="Save the applied changes into this project file (templates in RELEASE are archived first; other files get no copy)">Save to project file…</button>',
     '<button class="tb primary" id="apply" title="Overwrite this project file. An archive copy of the current file is made first.">Save project</button>'
     '<button class="tb" id="tesavever" title="Save as the next version: the new file opens, the current file moves to the archive folder">Save new version</button>')
@@ -2018,7 +1996,6 @@ for _a, _b in [("edits are instant · Ctrl+Z", "edits show at once · Apply to d
                ("Apply to make it active (Changes tab → Apply all drafts), or Discard / Ctrl+Z to undo.", "Apply to draft (top row) puts it in the Changes list; Discard or Ctrl+Z undoes it."),
                ("Apply the drafts to make them active (Changes tab → Apply all drafts).", "Apply to draft (top row) puts them in the Changes list."),
                ('Apply them (Actions tab or \\"Apply all drafts\\"), then save.', 'Use Apply to draft (top row), then save.'),
-               ("come back as pending changes and go through the same Apply.", "come back as edits and go through the same Apply to draft."),
                ("addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts);", "addItem(`Apply to draft (${teNotAppliedN()})`, ()=>teApplyAll());")]:
     assert out.count(_a) >= 1, _a[:50]
     out = out.replace(_a, _b)
@@ -2050,17 +2027,16 @@ cut_between('function mxAddColour(name, color, quiet){', 'function mxAddBus(name
 """)
 
 # ---- round 1, item 2: the mixer's "Hardware input" entry makes a PLACEHOLDER input (written; on the iPad: tap it, choose Replace)
-rep('[["🎤 Hardware input", ()=>mxAddStrip("HardwareAudioSource")]', '[["🎤 Hardware input (placeholder)", ()=>mxAddStrip("HardwareAudioSource")]')
+# (the menu entry keeps its plain name "🎤 Hardware input")
 rep('Object.assign(base, {t, name:"Input "+(mxStrips(t).length+1), inputGain:1,', 'Object.assign(base, {t, name:"Input "+(mxStrips(t).length+1), placeholder:true, inputGain:1,')
-rep('mxSelect(id); toast("Added "+TNAME[t]+" "+(obj.name||""), "Set it up in the panel (Mixer tab). Ctrl+Z = undo."); return id;',
-    'mxSelect(id); toast("Added "+TNAME[t]+(obj.placeholder?" (placeholder)":"")+" "+(obj.name||""), obj.placeholder ? "Placeholder: on the iPad, tap it and choose Replace to connect a real input. Not confirmed on the iPad yet. Ctrl+Z = undo." : "Set it up in the panel (Mixer tab). Ctrl+Z = undo."); return id;')
+# (the "Added ..." toast stays as it was before)
 rep('    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div>',
-    '    if (o.placeholder) h += `<div class="warn">⚠ Placeholder input. It is saved with the input channel setting of an input that is already in this project. On the iPad, tap it and choose <b>Replace</b> to connect a real input. Not confirmed on the iPad yet.</div>`;\n    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div>')
+    '    if (o.placeholder) h += `<div class="hint">New input. If it is silent, replace it on the iPad: everything that targets it stays connected.</div>`;\n    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div>')
 
 # ---- round 1, item 7: Setup | iPad preview instead of Play (lib/ipad_preview_geometry.js + lib/ipad_preview_page.js)
 rep('<div class="seg" id="mode"><button data-m="play" class="on">▶ Play</button><button data-m="setup">✥ Setup</button></div>',
     '<div class="seg" id="mode"><button data-m="setup" class="on" title="Edit the page">✥ Setup</button><button data-m="preview" title="Read-only view of this page as Loopy shows it on an iPad (approximate)">▭ iPad preview</button></div>')
-rep('let cur = 0, layer = null, playing = false, t0 = performance.now(), mode = "play", tab = "w";', 'let cur = 0, layer = null, mode = "setup", tab = "w";')
+rep('let cur = 0, playing = false, t0 = performance.now(), mode = "play", tab = "w";', 'let cur = 0, mode = "setup", tab = "w";')
 rep('  mode = m; document.body.classList.toggle("setup", m=="setup");', '  mode = m; document.body.classList.toggle("setup", m=="setup"); document.body.classList.toggle("preview", m=="preview");')
 rep('  if (m=="play") sel.clear();', '  if (m!="setup") sel.clear();')
 # the fake play behaviour is removed: clips do not record / play / stop, buttons do not toggle, faders and pads do not move, nothing is animated
@@ -2099,8 +2075,77 @@ rep("""out.push('<option value="'+i+'">'+esc(o.name)+(o.builtin?" (built-in)":""
     """out.push('<option value="'+i+'">'+esc(o.name+fxLetter(i))+(o.builtin?" (built-in)":"")+(o.comp===cur?" (current)":"")+' · '+esc(plWhere(i))+'</option>'); });""")
 rep('\n</script>\n</body', '\n' + (_lib / 'plugin_letters_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
+# ---- build 5 (13): a friendly plugin name (library_meta "names") shows wherever the editor shows an effect's name; the project file keeps its own name
+rep('const fxName = fid => { const f=mo(fid); return f ? f.name : "#"+fid; };',
+    'const fxName = fid => { const f=mo(fid); return f ? ((typeof plFriendly=="function" && plFriendly(fid)) || f.name) : "#"+fid; };')
+rep('const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==f.name)', 'const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==fxName(fid))')
+rep('<select data-newfx>${[...new Set(allFx().map(fxName))].sort().map(n=>`<option ${n==nm?"selected":""}>${esc(n)}</option>`).join("")}</select>',
+    '<select data-newfx>${[...new Map(allFx().map(id=>[mo(id).name, fxName(id)])).entries()].sort((a,b)=>a[1]<b[1]?-1:a[1]>b[1]?1:0).map(([raw,fr])=>`<option value="${esc(raw)}"${fr==nm?" selected":""}>${esc(fr)}</option>`).join("")}</select>')
+
+# ---- build 5 (11): stepped dial settings (Perform actions on change / Apply on release / Title size), written through edit["flags"]
+rep('if ("feedback" in e && b.kind!="track") o.feedback = !!e.feedback;', 'if ("feedback" in e && b.kind!="track") o.feedback = !!e.feedback; if (e.dial && b.kind=="steppeddial") o.flags = e.dial;')
+rep("""cleanEdits = function(){ for (const uid in E.edits){ const b = rawOf(uid), e = E.edits[uid]; if (!b) continue;""",
+"""cleanEdits = function(){ for (const uid in E.edits){ const b = rawOf(uid), e = E.edits[uid]; if (!b) continue;
+    if (e.dial){ if (b.kind!="steppeddial") delete e.dial; else { for (const k in e.dial) if (!b.isNew && e.dial[k]===(b.dial||{})[k]) delete e.dial[k]; if (!Object.keys(e.dial).length) delete e.dial; } }""")
+rep("""    if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback ·""",
+"""    if (e.dial) out.push({uid, page:b.page, cls:"fix", fix:"dial", t:`Stepped dial · "${b.label||""}" #${b.id}`, s:Object.keys(e.dial).map(k=>({performActionsOnChange:"perform actions on change",applyOnRelease:"apply on release",titleSize:"title size"}[k]||k)+" "+(typeof e.dial[k]=="boolean"?(e.dial[k]?"on":"off"):e.dial[k])).join(" · ")});
+    if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback ·""")
+rep("""  if (it.kind=="button"){ const fb = !!it.feedback, tg = !!it.toggle;""",
+"""  if (it.kind=="steppeddial" && !it.isNew){ const k = [...P.querySelectorAll(".k")].find(x=>/Position and size/.test(x.textContent)), dv = Object.assign({}, it.dial||{}, (E.edits[it.uid]||{}).dial||{});
+    if (k){ k.insertAdjacentHTML("beforebegin", `<div class="hint"><label><input type="checkbox" id="dpa" ${dv.performActionsOnChange?"checked":""}> Perform actions on change</label><br><label><input type="checkbox" id="dar" ${dv.applyOnRelease?"checked":""}> Apply on release</label><br><label>Title size <input type="number" id="dts" min="1" max="99" step="1" style="width:56px" value="${dv.titleSize===undefined?"":dv.titleSize}"></label></div>`);
+      const setDial = patch => setField(it.uid, {dial:Object.assign({}, (E.edits[it.uid]||{}).dial||{}, patch)});
+      P.querySelector("#dpa").onchange = e=>setDial({performActionsOnChange:e.target.checked}); P.querySelector("#dar").onchange = e=>setDial({applyOnRelease:e.target.checked});
+      P.querySelector("#dts").onchange = e=>{ const n = parseInt(e.target.value, 10); if (n>0) setDial({titleSize:n}); }; } }
+  if (it.kind=="button"){ const fb = !!it.feedback, tg = !!it.toggle;""")
+
+
 # ---- round 1 (2026-12-15): new bus / hardware input placeholder / sends are written (lib/mixer_new_page.js)
 rep('\n</script>\n</body', '\n' + (_lib / 'mixer_new_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- build 5 (Part D): show / hide icons. The eye state, Hide all and "every new item starts hidden" live in lib/visibility_page.js
+rep('function mxNew(obj){ const x = mxE();', 'function mxNew(obj){ if (["HardwareAudioSource","PluginAudioSource","Effect","PluginMIDISource"].includes(obj.t)) obj = Object.assign({}, obj, {hidden:true}); const x = mxE();')
+rep('title="Solo">S</button></div>`;', 'title="Solo">S</button>${mxEyeHTML(id)}</div>`;')
+rep('${tip}">${esc(fx.name)}${fxLetter(f)}${ow>1?', '${tip}">${mxEyeHTML(f)}${esc(fx.name)}${fxLetter(f)}${ow>1?')
+rep('    const m = t.closest("[data-mute]"); if (m){', '    const ey = t.closest("[data-eye]"); if (ey){ e.stopPropagation(); return mxEyeToggle(ey.dataset.eye); }\n    const m = t.closest("[data-mute]"); if (m){')
+rep('    const fx = e.target.closest("[data-fx]"); if (fx){ const f=fx.dataset.fx; return mxSet(f, {on:!mo(f).on}', '    if (e.target.closest("[data-eye]")) return;\n    const fx = e.target.closest("[data-fx]"); if (fx){ const f=fx.dataset.fx; return mxSet(f, {on:!mo(f).on}')
+rep('<button class="tb tbs" id="mxadd">＋ Add ▾</button>', '<button class="tb tbs" id="mxadd">＋ Add ▾</button><button class="tb tbs" id="mxhideall">Hide all</button>')
+# the right-click entries show (and toggle) the same state as the eye
+rep('"Show / Hide button in layout"+(o.hidden?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(id,{hidden:!o.hidden},[(o.hidden?"Show":"Hide")+',
+    '"Show / Hide button in layout"+(mxHiddenOf(id)?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(id,{hidden:!mxHiddenOf(id)},[(mxHiddenOf(id)?"Show":"Hide")+')
+rep('[(f.hidden?"Show":"Hide")+" button in layout"+(f.hidden?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(fid,{hidden:!f.hidden},[(f.hidden?"Show":"Hide")+',
+    '[(mxHiddenOf(fid)?"Show":"Hide")+" button in layout"+(mxHiddenOf(fid)?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(fid,{hidden:!mxHiddenOf(fid)},[(mxHiddenOf(fid)?"Show":"Hide")+')
+# the payload carries the state of every new item of the four kinds
+rep('add[id] = Object.assign({t:"Effect", on:o.on!==false}, o.hidden===false ? {hidden:false} : {}, s); }', 'add[id] = Object.assign({t:"Effect", on:o.on!==false, hidden:o.hidden!==false}, s); }')
+rep('add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, targets:(o.targets||[]).filter(g=>MO[g])};', 'add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, hidden:o.hidden!==false, targets:(o.targets||[]).filter(g=>MO[g])};')
+rep('add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, dest: d.group', 'add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, hidden:o.hidden!==false, dest: d.group')
+rep('\n</script>\n</body', '\n' + (_lib / 'visibility_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- build 5 (Part C, PL-18): the top bar is two rows. The groups are built here, from the finished bar, so every id and handler stays.
+import re as _re
+_a = out.index('<div id="top">'); _b = out.index('\n  </div>\n  <div id="main">', _a)
+_blk = out[_a + len('<div id="top">'):_b]
+_parts = {}
+def _take(key, pat):
+    global _blk
+    m = _re.search(pat, _blk, _re.S)
+    assert m and key not in _parts, "top bar: " + key
+    _parts[key] = m.group(0); _blk = _blk[:m.start()] + _blk[m.end():]
+_take("brand", r'<div class="brand">.*?</div>')
+_take("mode", r'<div class="seg" id="mode">.*?</button></div>')
+_take("where", r'<div id="where">.*?</span></div>')
+_take("tefile", r'<span class="chip" id="tefile"[^>]*>.*?</span>')
+_take("clipchip", r'<span class="chip" id="clipchip"[^>]*></span>')
+_take("recent", r'<select class="tb" id="recent".*?</select>')
+for _i in ("undo", "redo", "teapply", "tecancel", "chgbtn", "teovl", "tebkbtn", "tesavebtn", "csvact", "btnload", "apply", "tesavever", "btnsaveas", "board"):
+    _take(_i, r'<button [^>]*id="' + _i + r'"[^>]*>.*?</button>')
+assert not _blk.strip(), "top bar: leftover " + _blk.strip()[:80]
+_p = _parts
+_new = ('\n    <div id="tbr1">' + _p["brand"] + _p["mode"] + _p["tefile"] + _p["where"] + _p["clipchip"] + _p["teovl"] + _p["tebkbtn"] + _p["tesavebtn"] + '</div>'
+        '\n    <div id="tbr2"><div class="tbg" id="tbl">' + _p["undo"] + _p["redo"] + _p["btnload"] + _p["recent"] +
+        '<div id="tools"><button class="tb" id="toolsbtn">Tools \u25be</button><div id="toolsmenu">' + _p["board"].replace('id="board"', 'id="board" data-rank="30"') + _p["csvact"].replace('id="csvact"', 'id="csvact" data-rank="40"') + '</div></div></div>'
+        '<div class="tbg" id="tbr"><div class="tbg">' + _p["chgbtn"] + _p["teapply"] + _p["tecancel"] + '</div><div class="tbg" id="tbsave">' + _p["apply"] + _p["tesavever"] + _p["btnsaveas"] + '</div></div></div>\n  ')
+out = out[:_a + len('<div id="top">')] + _new + out[_b:]
+rep('\n  <div id="main">', '\n  <script>\n' + (_lib / 'topbar_tools.js').read_text(encoding='utf-8') + '\n  </script>\n  <div id="main">')
 
 (here / "editor_core.template.html").write_text(out, encoding="utf-8")
 print("ok", len(out))

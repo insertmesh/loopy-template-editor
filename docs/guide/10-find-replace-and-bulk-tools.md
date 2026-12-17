@@ -10,7 +10,7 @@ Change many actions at once, swap one plugin for another everywhere, and list ev
 
 Changes the **target** of every action that uses it. Example: every button that mutes the colour "Keys" should now mute "Pads".
 
-Open it with **Find & replace** in the top bar, **Ctrl+H**, or right-click a widget → **Find & replace a target…** (then it looks only at that widget, or at all selected widgets when you right-click one of several).
+Open it with **Find & replace** in the **Tools ▾** menu, **Ctrl+H**, or right-click a widget → **Find & replace a target…** (then it looks only at that widget, or at all selected widgets when you right-click one of several).
 
 ![Find & replace](../images/bulk/find-replace.png)
 
@@ -18,7 +18,7 @@ Open it with **Find & replace** in the top bar, **Ctrl+H**, or right-click a wid
 2. **Replace with:** pick the new target.
 3. **Where:** the **whole project**, or **only the N selected widget(s)** (when you selected widgets first).
 4. Tick **include hardware bindings** to change controller mappings that use the same target too.
-5. Check the preview list. Each row names the old and the new target in words (hover for the raw IDs).
+5. Check the preview list. Each row names the old and the new target in words (hover for the raw IDs). Small squares in front of an effect show the colours it sits on.
    - **Show** filters the list: by kind of target (effects, widgets, clips, buses, inputs, MIDI sources, colours, other) and by **page**. **Clear filters** appears when the filters hide every row.
    - **Select all shown** / **Select none shown** tick or untick only the rows you see. The count says how many are ticked, and how many of those the filters hide.
    - Untick the rows you want to keep as they are.
@@ -34,7 +34,7 @@ Replaces **every instance** of one plugin with another plugin that is **already 
 
 ![Retire a plugin](../images/bulk/retire-plugin.png)
 
-1. Click **Retire a plugin…** in the top bar.
+1. Click **Retire a plugin…** in the **Tools ▾** menu.
 2. **1 · Plugin to retire:** pick the old plugin. The list says how many slots it has and how many on-screen actions use it.
 3. **2 · Replacement:** pick the new plugin. It must already be in this project with its settings stored in the file.
 4. If the replacement exists more than once, **Plugin state from** chooses whose settings are copied.

@@ -125,11 +125,11 @@ applyAllDrafts = function(){
 };
 
 /* ---------- discard the not-applied edits (back to the applied state) ---------- */
-function teDiscardPending(){
+function teDiscardPending(quiet){
   commit(()=>{ const keep = {ap: E.ap, apTs: E.apTs, apOld: E.apOld, next: E.next};
     const A = teCloneState(teAP()); Object.keys(E).forEach(k=>delete E[k]); Object.assign(E, A); E.next = Math.max(keep.next || 1, A.next || 1);
     E.drafts = {}; E.hwd = {}; if (keep.ap){ E.ap = keep.ap; E.apTs = keep.apTs; E.apOld = keep.apOld; } });
-  toast("Not-applied edits discarded", "Ctrl+Z = undo");
+  if (quiet !== true) toast("Not-applied edits discarded", "Ctrl+Z = undo");
 }
 
 /* ---------- ghost pages (a page that exists only in D.pages after an undo / removal) ---------- */
@@ -166,6 +166,7 @@ function teRemoveData(X, c){
   teWith(X, ()=>{
     const uid = String(c.uid);
     if (uid.indexOf("__dg") === 0){ const id = uid.slice(4); E.deletedGroups = (E.deletedGroups || []).filter(x=>String((x && x.id) || x) !== id); }
+    else if (uid === "__po"){ delete E.pageOrder; }
     else if (uid.indexOf("__ds") === 0){ const s = uid.slice(4); E.deletedScenes = (E.deletedScenes || []).filter(x=>String(x.sid) !== s); }
     else if (c.rev == "num"){ const s = uid.slice(4), i = s.indexOf("\u0000"), dev = s.slice(0, i), id = s.slice(i + 1), d = (E.ctrlNums || {})[dev];
       if (d){ if (id === "#offsets"){ delete d.offs; delete d.offsOld; } else if (id === "#banks"){ delete d.banks; delete d.banksOld; } else if (d.c) delete d.c[id];
@@ -182,7 +183,7 @@ function teRemoveData(X, c){
     else if (c.rev == "act"){ delete E.actions[uid]; }
     else if (c.cls == "fix"){   // 2026-12-15: an "On/off" or "leftover trigger IDs" entry removes only its own switch, never the move / rename of the same widget
       if (c.fix == "orphans") delete E.orphans;
-      else { const x = E.edits[uid]; if (x){ if (c.fix == "toggle") delete x.toggle; else delete x.feedback; if (!Object.keys(x).length) delete E.edits[uid]; } } }
+      else { const x = E.edits[uid]; if (x){ if (c.fix == "toggle") delete x.toggle; else if (c.fix == "dial") delete x.dial; else delete x.feedback; if (!Object.keys(x).length) delete E.edits[uid]; } } }
     else if ((E.newPages || []).some(p=>p.uid === uid)){
       const idx = D.pages.findIndex(p=>p.uid === uid);
       E.newPages = E.newPages.filter(p=>p.uid !== uid);
@@ -303,9 +304,10 @@ changeText = function(){
 function teUpdateTopDf(){
   const d = tePendingDiff(), b = document.getElementById("teapply"); if (!b) return;
   b.textContent = "Apply to draft (" + d.n + ")"; b.disabled = !d.n; b.classList.toggle("hot", d.n > 0);
+  const cb = document.getElementById("tecancel"); if (cb){ cb.disabled = !d.n; cb.title = d.n ? "Drop the " + d.n + " edit(s) that are not applied yet" : "Nothing to cancel"; }
   b.title = d.n ? "Move the " + d.n + " edit(s) you made since the last apply into the Changes list" : "Nothing to apply: everything you did is already in the Changes list";
   const dirty = new Set(d.entries.map(c=>c.page)), pb = document.getElementById("pagebar");
-  if (pb) [...pb.children].forEach((x, j)=>{ x.classList.toggle("dirty", dirty.has(j)); }); const mb = document.getElementById("mxbtn"); if (mb) mb.classList.toggle("dirty", dirty.has(99));
+  if (pb) [...pb.children].forEach((x, k)=>{ const j = x.dataset.pg === undefined ? k : +x.dataset.pg; x.classList.toggle("dirty", dirty.has(j)); }); const mb = document.getElementById("mxbtn"); if (mb) mb.classList.toggle("dirty", dirty.has(99));
   const N = document.getElementById("chgn"); if (N){ N.textContent = String(teAppliedCount()); N.classList.toggle("hot", teAppliedCount() > 0 || d.n > 0); }
 }
 const _teDfTop = updateTop;
@@ -314,8 +316,9 @@ const _teDfAfter = afterChange;
 afterChange = function(){ teDf.memo = null; teDf.cov = null; _teDfAfter.apply(this, arguments); teGhostSync(); };
 (function(){
   const b = document.getElementById("teapply"); if (b) b.onclick = ()=>teApplyAll();
+  const cb = document.getElementById("tecancel"); if (cb) cb.onclick = ()=>{ if (tePendingDiff().n) teDiscardPending(true); };
   const st = document.createElement("style");
-  st.textContent = "#teapply{border-color:var(--act);color:var(--act)}#teapply.hot{background:var(--act);color:#000;font-weight:600}#teapply:disabled{opacity:.45;cursor:default}" +
+  st.textContent = "#teapply{border-color:var(--act);color:var(--act)}#teapply.hot{background:var(--act);color:#000;font-weight:600}#teapply:disabled,#tecancel:disabled{opacity:.45;cursor:default}" +
     ".chg .allp{color:#ffcf7a}.chg .tb.r{font-size:12px}";
   document.head.appendChild(st);
 })();

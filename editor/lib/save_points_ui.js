@@ -50,5 +50,5 @@ function spConfirm(keep){
   b.textContent = "Save points (" + (TE.savePoints||[]).length + ")…";
   b.title = "Loopy's save points inside this file: list them, trim to the newest N, or remove all (template building)";
   b.onclick = openSavePoints;
-  sa.insertAdjacentElement("afterend", b);
+  window.teToolsAdd(b, 20);
 })();

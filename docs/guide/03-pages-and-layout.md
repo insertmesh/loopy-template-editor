@@ -50,6 +50,9 @@ In Setup the screen has four parts:
 
 The label above the selection (for example `x 2 · y 1.25 · 0.5 × 1`) shows the position and size while you work.
 
+### Stepped dial
+With one stepped dial selected, the Widget tab shows its three settings with the values in the file: **Perform actions on change**, **Apply on release** and **Title size**. Changing them is an edit like any other (Apply to draft, then save).
+
 ### About the grid
 When nothing is selected, the Widget tab names the page and its grid, for example `grid 5 × 3 units`. The editor shows the page grid; it does not change it.
 
@@ -110,6 +113,7 @@ Right-click a page button:
 
 - **Rename…** asks for the new name.
 - **Duplicate this page** makes a copy of it.
+- **Move up** / **Move down** change the order of the page buttons (greyed at the ends). It works for saved and new pages, shows as **Page order** in the Changes list and one **Ctrl+Z** undoes it. The save reorders only the page list of the project. Global controller profiles name widgets by page *position*, so after a move check them on the Controllers page (the Changes entry names the ones that are affected). Needs a check on the iPad.
 - **＋ New clip on this page** adds a clip there.
 - **🗑 Delete page…** deletes the page (see below).
 

@@ -52,7 +52,7 @@ With several chips selected, the panel offers **All → pre-fader**, **All → p
 - **Used in this file** shows each instance and the strips it is on.
 - A yellow bar warns when the project holds plugins the library doesn't know yet. **Capture from this file** adds them (see [Refresh](#refresh-the-library)).
 - **Instruments in this file (copyable)** lists the project's AUv3 instruments. You can copy them even when they are not in the library.
-- If a maker shows as a code with "?", select the plugin, type the maker's name and click **Save maker**.
+- Select a plugin to change its **maker** (type the name, **Save maker**: it applies to every plugin with that code; empty = back to unknown) and to give it a **friendly name** (**Save name**; empty = the original name). The friendly name shows wherever the editor shows the plugin's name and is never written into the project file.
 
 ### Add an effect to one strip
 1. Click the effect in the Library.

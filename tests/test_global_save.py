@@ -308,9 +308,9 @@ try:
     except ValueError:
         gone = True                                  # not JSON: a 404 page
     ck("old /globals page and its save op are gone", gone)
-    ck("the leave dialog and the CSV dialog are in the page; Save mappings and List view are not",
-       all(x in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8") for x in ('id="leaveDlg"', 'id="csvDlg"', 'id="csvBtn"'))
-       and not any(x in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8") for x in ('id="saveBtn"', 'id="listBtn"')))
+    ck("the CSV dialog is in the page; the leave dialog, Apply, Save mappings and List view are not",
+       all(x in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8") for x in ('id="csvDlg"', 'id="csvBtn"'))
+       and not any(x in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8") for x in ('id="leaveDlg"', 'id="applyBtn"', 'id="saveBtn"', 'id="listBtn"')))
     ck("the generated page has no Hardware bindings button", "hwOpen" not in (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text(encoding="utf-8"))
 finally:
     srvr.shutdown()

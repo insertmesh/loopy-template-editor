@@ -5,7 +5,7 @@ Works on a temporary copy; the source file is never written. Everything is check
 The v2 view sends the same "set" entries as R3 (lib\hw_set.py); these tests cover the new uses:
 A) Remap: remove + add on several controls in ONE push   B) Automap: 8 new knob mappings in one push
 C) grid / slicer cells (Press#n)   D) widget action Toggle   E) encoder-set triggers (#000N)
-F) Save shapes (app\controllers\*_view.json) on a temporary copy of that file.
+F) Save shapes (app\controllers\*.tecontroller) on a temporary copy of that file.
 G) page <-> profile links: link, re-link, unlink, remove dead links, refusals.
 """
 import hashlib
@@ -21,6 +21,8 @@ sys.path.insert(0, str(HERE.parent / "editor" / "lib"))
 import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 import ctrl_view  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ctl_testlib as TL  # noqa: E402
 
 SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "samples" / "TE_Demo.lpproj"   # 25_fixes: neutral demo file in the repo
 fails, total = [], 0
@@ -159,37 +161,37 @@ try:
     real_dir = ctrl_view.CONTROLLER_DIR
     sdir = tmp / "controllers"
     shutil.copytree(real_dir, sdir, ignore=shutil.ignore_patterns("images"))
-    real_sha = {f.name: sha(f) for f in real_dir.glob("*_view.json")}
+    real_sha = {f.name: sha(f) for f in real_dir.glob("*.tecontroller")}
     ctrl_view.CONTROLLER_DIR = sdir
     try:
         dev_name = "APC Key 25 mk2 Control"
-        view = json.loads(ctrl_view.view_file(dev_name).read_text(encoding="utf-8"))
+        view = TL.dview(dev_name)
         shapes = view["shapes"]
         shapes["knob_1"] = dict(shapes["knob_1"], x=shapes["knob_1"]["x"] + 1)
         shapes["my_new"] = {"x": 10, "y": 10, "w": 5, "h": 5, "type": "button"}
         res = ctrl_view.save_shapes(dev_name, shapes, {"x": 0, "y": 0, "w": 90, "h": 100})
-        back = json.loads(ctrl_view.view_file(dev_name).read_text(encoding="utf-8"))
+        back = TL.dview(dev_name)
         ck("shapes saved", res["ok"] and back["shapes"]["my_new"]["w"] == 5 and back["crop"]["w"] == 90)
         ck("everything else in the shapes file kept", all(back[k] == view[k] for k in view if k not in ("shapes", "crop")))
-        ck("backup written", (sdir / "apc_key25_mk2_view.bak.json").is_file())
+        ck("backup written", (sdir / "apc_key25_mk2.bak.tecontroller").is_file())
         for label, bad in [("unknown shape type", {"a": {"x": 1, "y": 1, "w": 1, "h": 1, "type": "blob"}}),
                            ("not a number", {"a": {"x": "1", "y": 1, "w": 1, "h": 1, "type": "button"}}),
                            ("odd id", {"a/../b": {"x": 1, "y": 1, "w": 1, "h": 1, "type": "button"}}),
                            ("no shapes", {})]:
-            frozen = sha(ctrl_view.view_file(dev_name))
+            frozen = sha(TL.dpath(dev_name))
             try:
                 ctrl_view.save_shapes(dev_name, bad)
                 refused = False
             except ValueError:
                 refused = True
-            ck("refused: " + label, refused and sha(ctrl_view.view_file(dev_name)) == frozen)
+            ck("refused: " + label, refused and sha(TL.dpath(dev_name)) == frozen)
         # deleted shapes: hidden in the view file, the control (and its numbers) stays in <key>.json
         dev_file = sdir / "apc_key25_mk2.json"
         dev_sha0 = sha(dev_file)
-        shapes = json.loads(ctrl_view.view_file(dev_name).read_text(encoding="utf-8"))["shapes"]
+        shapes = TL.dview(dev_name)["shapes"]
         gone = ["pad_0", "pad_1", "knob_1"]
         res = ctrl_view.save_shapes(dev_name, shapes, None, gone + ["no_such_shape"])
-        back = json.loads(ctrl_view.view_file(dev_name).read_text(encoding="utf-8"))
+        back = TL.dview(dev_name)
         ck("hidden: the deleted shapes' ids are stored under 'hidden' (unknown ids dropped, sorted)", back.get("hidden") == sorted(gone) and res["hidden"] == sorted(gone))
         ck("hidden: the shapes keep their place in 'shapes' (Restore needs them)", all(g in back["shapes"] and back["shapes"][g] == shapes[g] for g in gone))
         ck("hidden: the control file (MIDI numbers, mappings) is not touched", sha(dev_file) == dev_sha0)
@@ -199,9 +201,9 @@ try:
         ck("hidden: every control is still listed with its number (nothing is removed from the device file)",
            {c["id"] for c in fd["pictures"][dev_name]["controls"]} >= set(gone))
         ctrl_view.save_shapes(dev_name, shapes, None)
-        ck("hidden: saving without the list (older page) keeps it", json.loads(ctrl_view.view_file(dev_name).read_text(encoding="utf-8")).get("hidden") == sorted(gone))
+        ck("hidden: saving without the list (older page) keeps it", TL.dview(dev_name).get("hidden") == sorted(gone))
         ctrl_view.save_numbers_batch([{"device": dev_name, "controls": [{"id": "pad_0", "type": "note", "number": 99, "channel": 1}], "offsets": None}])
-        ck("hidden: saving numbers afterwards keeps the list and the shapes", json.loads(ctrl_view.view_file(dev_name).read_text(encoding="utf-8")).get("hidden") == sorted(gone))
+        ck("hidden: saving numbers afterwards keeps the list and the shapes", TL.dview(dev_name).get("hidden") == sorted(gone))
         try:
             ctrl_view.save_shapes(dev_name, shapes, None, "pad_0")
             refused = False
@@ -209,9 +211,9 @@ try:
             refused = True
         ck("hidden: a list that is not a list of ids is refused", refused)
         ctrl_view.save_shapes(dev_name, shapes, None, [])
-        ck("hidden: Restore + save (empty list) removes the key", "hidden" not in json.loads(ctrl_view.view_file(dev_name).read_text(encoding="utf-8")))
+        ck("hidden: Restore + save (empty list) removes the key", "hidden" not in TL.dview(dev_name))
         ck("image names: plain file names only",
-           ctrl_view.image_path("../x.jpg") is None and ctrl_view.image_path("a/b.jpg") is None)
+           ctrl_view.image_bytes("../x.jpg") is None and ctrl_view.image_bytes("a/b.jpg") is None)
     finally:
         ctrl_view.CONTROLLER_DIR = real_dir
     ck("the real shapes files were not touched", all(sha(real_dir / n) == h for n, h in real_sha.items()))
@@ -272,7 +274,7 @@ try:
 
     print("H) controller views: MPD232 banks, APC layers unchanged")
     import re as _re
-    mv = json.loads((real_dir / "mpd232_view.json").read_text(encoding="utf-8"))
+    mv = TL.view(real_dir, "mpd232")
     bank_ids = [k["id"] for b in mv.get("banks", []) for k in b["keys"]]
     ck("MPD232 view has 7 bank shapes (4 pad + 3 control)",
        bank_ids == ["pad_bank_a", "pad_bank_b", "pad_bank_c", "pad_bank_d", "ctrl_bank_a", "ctrl_bank_b", "ctrl_bank_c"]
@@ -282,21 +284,22 @@ try:
        _re.match(mv["banks"][0]["ids"], "pad_16") and _re.match(mv["banks"][1]["ids"], "fader_8") and not _re.match(mv["banks"][0]["ids"], "knob_1"))
     ck("bank buttons are no longer can't-map entries", not {n["id"] for n in mv["nomap"]} & {"pad_bank", "ctrl_bank"})
     ck("every bank shape id is used once (the user may add or delete other shapes)", len(bank_ids) == len(set(bank_ids)))
-    av = json.loads((real_dir / "apc_key25_mk2_view.json").read_text(encoding="utf-8"))
-    ck("APC view: one shift layerKey + 4 setKeys, no banks block",
-       av["layers"]["layerKey"]["id"] == "shift" and len(av["layers"]["setKeys"]) == 4 and "banks" not in av)
+    av = TL.view(real_dir, "apc_key25_mk2")
+    ck("APC view: the Shift layer and the 4 encoder sets are banks of the same format as every other (no special 'layers' block)",
+       "layers" not in av and [b["name"] for b in av["banks"]] == ["Shift", "Set"] and av["banks"][0]["keys"][1]["id"] == "shift" and len(av["banks"][1]["keys"]) == 4
+       and [k["q"] for k in av["banks"][1]["keys"]] == ["0002", "0004", "0006", "0008"] and av["banks"][0]["keys"][1]["q"] == "0001")
     print("I) Save numbers (MIDI type / number / channel, bank offsets) on a copy of the controllers folder")
-    all_real = {f.name: sha(f) for f in real_dir.glob("*.json")}
+    all_real = {f.name: sha(f) for f in real_dir.glob("*.tecontroller")}
     ndir = tmp / "controllers_n"
     shutil.copytree(real_dir, ndir, ignore=shutil.ignore_patterns("images"))
     ctrl_view.CONTROLLER_DIR = ndir
     try:
         mp = "Akai MPD232"
-        mfile, vfile = ndir / "mpd232.json", ndir / "mpd232_view.json"
-        before = json.loads(mfile.read_text(encoding="utf-8"))
-        old_text = mfile.read_text(encoding="utf-8")
+        mfile = ndir / "mpd232.tecontroller"
+        before = TL.ctl(ndir, "mpd232")
+        old_text = mfile.read_bytes()
         r = ctrl_view.save_numbers(mp, "pad_2", "cc", 99, 5)
-        after = json.loads(mfile.read_text(encoding="utf-8"))
+        after = TL.ctl(ndir, "mpd232")
         a2 = next(c for c in after["controls"] if c["id"] == "pad_2")
         b2 = next(c for c in before["controls"] if c["id"] == "pad_2")
         ck("number save: valid write", r["ok"] and a2["message"]["type"] == "cc" and a2["message"]["number"] == 99 and a2["message"]["channel"] == 5)
@@ -304,11 +307,10 @@ try:
            a2["message"]["value"] == b2["message"]["value"] and a2["draw"] == b2["draw"]
            and [c for c in after["controls"] if c["id"] != "pad_2"] == [c for c in before["controls"] if c["id"] != "pad_2"]
            and {k: v for k, v in after.items() if k != "controls"} == {k: v for k, v in before.items() if k != "controls"})
-        ck("  ... backup holds the old file byte-identically", (ndir / "mpd232.bak.json").read_text(encoding="utf-8") == old_text)
-        ck("  ... same indent as before (1)", mfile.read_text(encoding="utf-8").startswith('{\n "device"'))
+        ck("  ... backup holds the old file byte-identically", (ndir / "mpd232.bak.tecontroller").read_bytes() == old_text)
         ck("  ... strings '7' / '3' are accepted as numbers", ctrl_view.save_numbers(mp, "pad_2", "note", "7", "3")["ok"])
         ctrl_view.save_numbers(mp, "pad_2", b2["message"]["type"], b2["message"]["number"], b2["message"]["channel"])
-        ck("  ... restoring the old values gives the original file text back", mfile.read_text(encoding="utf-8") == old_text)
+        ck("  ... restoring the old values gives the original data back", TL.ctl(ndir, "mpd232") == before)
         for label, args in [("type pc", ("pc", 5, 1)), ("type empty", ("", 5, 1)), ("number 128", ("cc", 128, 1)), ("number -1", ("cc", -1, 1)),
                             ("number 1.5", ("cc", 1.5, 1)), ("number True", ("cc", True, 1)), ("number text", ("cc", "x", 1)),
                             ("channel 0", ("cc", 5, 0)), ("channel 17", ("cc", 5, 17)), ("channel None", ("cc", 5, None))]:
@@ -320,44 +322,43 @@ try:
                 refused = True
             ck("refused: " + label + ", file unchanged", refused and sha(mfile) == frozen)
         for label, dev, cid in [("unknown device", "Nope 9000", "pad_2"), ("unknown id", mp, "pad_999"), ("id not a string", mp, 5)]:
-            frozen = {f.name: sha(f) for f in ndir.glob("*.json")}
+            frozen = {f.name: sha(f) for f in ndir.glob("*.tecontroller")}
             try:
                 ctrl_view.save_numbers(dev, cid, "cc", 5, 1)
                 refused = False
             except ValueError:
                 refused = True
-            ck("refused: " + label + ", nothing written", refused and frozen == {f.name: sha(f) for f in ndir.glob("*.json")})
+            ck("refused: " + label + ", nothing written", refused and frozen == {f.name: sha(f) for f in ndir.glob("*.tecontroller")})
         # bank offsets
-        vbefore = json.loads(vfile.read_text(encoding="utf-8"))
+        vbefore = TL.view(ndir, "mpd232")
         offs = [[0, 20, 40, 60], [0, 24, 48]]
         r = ctrl_view.save_numbers(mp, "pad_2", b2["message"]["type"], b2["message"]["number"], b2["message"]["channel"], offs)
-        vafter = json.loads(vfile.read_text(encoding="utf-8"))
+        vafter = TL.view(ndir, "mpd232")
         ck("bank offsets written into the view file", r["ok"] and [[k.get("numOffset", 0) for k in b["keys"]] for b in vafter["banks"]] == offs)
         ck("  ... other keys of the view file kept",
            vafter["shapes"] == vbefore["shapes"] and vafter["crop"] == vbefore["crop"] and vafter["nomap"] == vbefore["nomap"]
            and [[(k["id"], k["label"]) for k in b["keys"]] for b in vafter["banks"]] == [[(k["id"], k["label"]) for k in b["keys"]] for b in vbefore["banks"]]
            and [b["ids"] for b in vafter["banks"]] == [b["ids"] for b in vbefore["banks"]])
-        ck("  ... view backup written", (ndir / "mpd232_view.bak.json").is_file())
+        ck("  ... view backup written", (ndir / "mpd232.bak.tecontroller").is_file())
         for label, bad in [("wrong bank count", [[0, 1, 2, 3]]), ("wrong key count", [[0, 1, 2], [0, 24, 48]]),
                            ("offset 200", [[0, 200, 0, 0], [0, 24, 48]]), ("offset text", [[0, "a", 0, 0], [0, 24, 48]]), ("not a list", "x")]:
-            frozen = {f.name: sha(f) for f in ndir.glob("*.json")}
+            frozen = {f.name: sha(f) for f in ndir.glob("*.tecontroller")}
             try:
                 ctrl_view.save_numbers(mp, "pad_2", "note", 36, 1, bad)
                 refused = False
             except ValueError:
                 refused = True
-            ck("refused: bank offsets " + label + ", nothing written", refused and frozen == {f.name: sha(f) for f in ndir.glob("*.json")})
+            ck("refused: bank offsets " + label + ", nothing written", refused and frozen == {f.name: sha(f) for f in ndir.glob("*.tecontroller")})
         try:
             ctrl_view.save_numbers("APC Key 25 mk2 Control", "knob_1", "cc", 5, 1, [[0]])
             refused = False
         except ValueError:
             refused = True
         ck("refused: offsets for a device without banks", refused)
-        apc = ndir / "apc_key25_mk2.json"
-        apc_before = json.loads(apc.read_text(encoding="utf-8"))
+        apc_before = TL.ctl(ndir, "apc_key25_mk2")
         first = apc_before["controls"][0]
         ctrl_view.save_numbers("APC Key 25 mk2 Control", first["id"], "note", 10, 2)
-        apc_after = json.loads(apc.read_text(encoding="utf-8"))
+        apc_after = TL.ctl(ndir, "apc_key25_mk2")
         ck("APC file: only that control changed", apc_after["controls"][0]["message"]["number"] == 10
            and apc_after["controls"][1:] == apc_before["controls"][1:])
         pics = ctrl_view.load_pictures(["APC Key 25 mk2 Control"])["APC Key 25 mk2 Control"]["controls"]
@@ -367,7 +368,7 @@ try:
            [k.get("numOffset", 0) for k in fd["views"][mp]["banks"][0]["keys"]] == offs[0] and mp in fd["pictures"])
     finally:
         ctrl_view.CONTROLLER_DIR = real_dir
-    ck("the real controller files were not touched", all_real == {f.name: sha(f) for f in real_dir.glob("*.json")})
+    ck("the real controller files were not touched", all_real == {f.name: sha(f) for f in real_dir.glob("*.tecontroller")})
 
     print("J) wiring: server routes, editor fields, stale-cache fix, copy / paste")
     srv = (HERE.parent / "editor" / "editor_server.py").read_text(encoding="utf-8")
@@ -376,10 +377,10 @@ try:
     ck("server: payload key 'numbers' allowed; numbers_check before, save_numbers_batch after the project push",
        '"numbers")' in srv and srv.count("nums, num_skipped = numbers_check(req)") == 3 and "ctrl_view.save_numbers_batch(" in srv and "ctrl_view.check_numbers(" in srv)
     ck("server: /ctrl2/data route serves fresh_data", '"/ctrl2/data"' in srv and "ctrl_view.fresh_data(" in srv)
-    ck("JS: type / number / channel fields and an Apply button, no Save numbers button, no fetch of numbers",
-       all(x in js for x in ('id="numType"', 'id="numNum"', 'id="numCh"', 'id="numApply"')) and "numSave" not in js and "saveNumbers" not in js)
+    ck("JS: type / number / channel fields without an own Apply button (b11), no Save numbers button, no fetch of numbers",
+       all(x in js for x in ('id="numType"', 'id="numNum"', 'id="numCh"')) and 'id="numApply"' not in js and "numSave" not in js and "saveNumbers" not in js)
     ck("JS: multi-select editor, natural order, fill up / down, over-127 flag, Shift / Ctrl click and marquee add",
-       all(x in js for x in ('id="mnApply"', "function naturalCmp", "function multiPlan", 'value="up"', 'value="down"', "over 127", "e.ctrlKey||e.metaKey", "add:ev.shiftKey||ev.ctrlKey||ev.metaKey"))
+       all(x in js for x in ('id="multiEd"', "function naturalCmp", "function multiPlan", 'value="up"', 'value="down"', "over 127", "e.ctrlKey||e.metaKey", "add:ev.shiftKey||ev.ctrlKey||ev.metaKey"))
        and "API.stageNumbers(" in js and "multiEditor()" in js and "!ws.length && !st.mode" in js)
     ck("JS: bank offset inputs and duplicate warning", 'data-bk="' in js and "is used by" in js and "stay on the old number" in js)
     ck("JS: multi editor fields are emptied for another selection and after Apply", "st.multiKey!==selKey" in js and js.count("st.multi=null") == 2)
@@ -390,7 +391,7 @@ try:
        all(x in js for x in ('id="mnOrder"', "function pictureSort", "function defaultOrder", "function activeNumPrev", "newnum", "st.orderPicked")))
     ck("JS: Delete deletes shapes in every mode (Backspace only in Edit shapes), not while typing; hidden ids saved and restored",
        'function stageOutsideEdit' in js and 'e.key==="Delete"||e.key==="Backspace"' in js and "!typing" in js and "function deleteSelectedShapes" in js
-       and "function restoreShapes" in js and "function undoShapes" in js and "hidden:[...st.hidden[d.key]]" in js and 'id="restoreBtn"' in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8"))
+       and "function restoreShapes" in js and "function undoStep" in js and "hidden:[...st.hidden[d.key]]" in js and 'id="restoreBtn"' in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8"))
     ck("server: /api/ctrl_shapes passes the hidden list on", 'req.get("hidden")' in srv)
     print("K) numbers in the normal save: payload key, server writes them after the project save, page pending state")
     import threading, http.client, importlib
@@ -398,7 +399,7 @@ try:
     sys.path.insert(0, str(HERE.parent / "editor"))
     es = importlib.import_module("editor_server")
     real_dir = ctrl_view.CONTROLLER_DIR
-    all_real = {f.name: sha(f) for f in real_dir.glob("*.json")}
+    all_real = {f.name: sha(f) for f in real_dir.glob("*.tecontroller")}
     kdir = tmp / "controllers_k"
     shutil.copytree(real_dir, kdir, ignore=shutil.ignore_patterns("images"))
     ctrl_view.CONTROLLER_DIR = kdir
@@ -415,21 +416,21 @@ try:
     def kstate():
         pk = lp_core.read_project(kproj)
         es.STATE["path"], es.STATE["token"], es.STATE["loadId"] = kproj, dict(pk.token), 41
-    kfiles = lambda: {f.name: sha(f) for f in kdir.glob("*.json")}  # noqa: E731
+    kfiles = lambda: {f.name: sha(f) for f in kdir.glob("*.tecontroller")}  # noqa: E731
     try:
         kstate(); pk = lp_core.read_project(kproj)
         ck("a project is open for the in-process server test", pk.build == lp_core.SUPPORTED_BUILD)
         proj0, ctl0 = sha(kproj), kfiles()
         r = post({"loadId": 41, "edits": {}, "actions": {}, "added": [], "deleted": [], "numbers": nums})
-        mnow = json.loads((kdir / "mpd232.json").read_text(encoding="utf-8"))
+        mnow = TL.ctl(kdir, "mpd232")
         ck("numbers-only save works (no 'Nothing to write')", r.get("ok") is True and "Nothing to write" not in json.dumps(r), json.dumps(r)[:200])
         ck("  ... report lines like other save steps", any("Controller numbers written: 16 control(s)" in x for x in r.get("steps", [])) and any("Project file" in x for x in r["steps"]))
         ck("  ... pad_1 / pad_16 written (36 / 51, channel 10) in the temp controllers", [(c["message"]["number"], c["message"]["channel"]) for c in mnow["controls"] if c["id"] in ("pad_1", "pad_16")] == [(36, 10), (51, 10)])
-        ck("  ... the .lpproj itself is untouched, the old controller file kept as *.bak.json", sha(kproj) == proj0 and (kdir / "mpd232.bak.json").is_file())
+        ck("  ... the .lpproj itself is untouched, the old controller file kept as *.bak.json", sha(kproj) == proj0 and (kdir / "mpd232.bak.tecontroller").is_file())
         ck("  ... numbers-only save does not move the project's loadId", es.STATE["loadId"] == 41)
         # project change + numbers: numbers are written after the project push
         shutil.copytree(real_dir, tmp / "ctl_reset", ignore=shutil.ignore_patterns("images"), dirs_exist_ok=True)
-        for f in (tmp / "ctl_reset").glob("*.json"):
+        for f in (tmp / "ctl_reset").glob("*.tecontroller"):
             shutil.copy2(f, kdir / f.name)
         kstate(); proj0, ctl0 = sha(kproj), kfiles()
         key2 = next(k for k in sorted(pk.hw) if k[0] == "01-Clips" and "APC" in k[1])
@@ -439,9 +440,9 @@ try:
         ck("project change + numbers: both written, steps list project steps and the numbers line",
            r.get("ok") is True and sha(kproj) != proj0 and any("Controller numbers written" in x for x in r["steps"]) and any("Build check" in x for x in r["steps"]), json.dumps(r)[:200])
         ck("  ... loadId moves on (the page must reload after a project write)", es.STATE["loadId"] == 42 and r.get("loadId") == 42)
-        ck("  ... the controller file really has the numbers", json.loads((kdir / "mpd232.json").read_text(encoding="utf-8"))["controls"][1]["message"]["number"] == 37)
+        ck("  ... the controller file really has the numbers", TL.ctl(kdir, "mpd232")["controls"][1]["message"]["number"] == 37)
         # a failed project save writes no numbers
-        for f in (tmp / "ctl_reset").glob("*.json"):
+        for f in (tmp / "ctl_reset").glob("*.tecontroller"):
             shutil.copy2(f, kdir / f.name)
         kstate(); proj0, ctl0 = sha(kproj), kfiles()
         # a save that STOPS as a whole (the project file changed on disk since it was loaded) writes no numbers either
@@ -456,24 +457,24 @@ try:
         ck("one bad project item is skipped + listed, the save succeeds, numbers are written",
            r.get("ok") is True and r.get("nothing") is True and len(r.get("skipped", [])) == 1 and any("Controller numbers written" in x for x in r["steps"])
            and sha(kproj) == proj0 and kfiles() != ctl0, json.dumps(r)[:300])
-        for f in (tmp / "ctl_reset").glob("*.json"):
+        for f in (tmp / "ctl_reset").glob("*.tecontroller"):
             shutil.copy2(f, kdir / f.name)
         kstate(); ctl0 = kfiles()
         bad_nums = [{"device": mp, "controls": [{"id": "pad_1", "type": "note", "number": 36, "channel": 10}, {"id": "pad_2", "type": "note", "number": 200, "channel": 10}], "offsets": None}]
         r = post({"loadId": 41, "hw": [good], "numbers": bad_nums})
-        mnow = json.loads((kdir / "mpd232.json").read_text(encoding="utf-8"))
+        mnow = TL.ctl(kdir, "mpd232")
         pm = {c["id"]: c["message"]["number"] for c in mnow["controls"] if c["id"] in ("pad_1", "pad_2")}
         ck("one bad number (200) is skipped + listed: the project change and the good number are written",
            r.get("ok") is True and any("pad_2" in s["what"] and s["kind"] == "error" for s in r.get("skipped", []))
            and pm["pad_1"] == 36 and pm["pad_2"] != 200, json.dumps(r)[:300])
-        for f in (tmp / "ctl_reset").glob("*.json"):
+        for f in (tmp / "ctl_reset").glob("*.tecontroller"):
             shutil.copy2(f, kdir / f.name)
         kstate(); proj0, ctl0 = sha(kproj), kfiles()
         r = post({"loadId": 41, "numbers": [{"device": mp, "controls": [{"id": "pad_1", "type": "note", "number": 36, "channel": 10}], "offsets": None},
                                             {"device": "Nope 9000", "controls": [{"id": "x", "type": "cc", "number": 1, "channel": 1}], "offsets": None}]})
         ck("an unknown device is skipped + listed, the other device's numbers are written", r.get("ok") is True
            and any("Nope 9000" in s["what"] for s in r.get("skipped", [])) and kfiles() != ctl0, json.dumps(r)[:300])
-        for f in (tmp / "ctl_reset").glob("*.json"):
+        for f in (tmp / "ctl_reset").glob("*.tecontroller"):
             shutil.copy2(f, kdir / f.name)
         kstate(); ctl0 = kfiles()
         r = post({"loadId": 999, "numbers": nums})
@@ -487,7 +488,7 @@ try:
         ck("the same controller listed twice is refused", dup and kfiles() == ctl0)
         # bank offsets travel in the same entry
         r = post({"loadId": 41, "numbers": [{"device": mp, "controls": [], "offsets": [[0, 17, 33, 49], [0, 25, 49]]}]})
-        vv = json.loads((kdir / "mpd232_view.json").read_text(encoding="utf-8"))
+        vv = TL.view(kdir, "mpd232")
         ck("offsets-only entry writes the view file", r.get("ok") is True and [k.get("numOffset", 0) for k in vv["banks"][0]["keys"]] == [0, 17, 33, 49])
         # save as: the numbers are validated before the native dialog would open
         # Save as: the numbers are checked before the (native) dialog; here the dialog is answered with "cancelled"
@@ -497,7 +498,7 @@ try:
     finally:
         srvr.shutdown(); srvr.server_close()
         ctrl_view.CONTROLLER_DIR = real_dir
-    ck("the real controller files were not touched (hashes before / after)", all_real == {f.name: sha(f) for f in real_dir.glob("*.json")})
+    ck("the real controller files were not touched (hashes before / after)", all_real == {f.name: sha(f) for f in real_dir.glob("*.tecontroller")})
 
     print("L) page side: payload key, changes list, session, undo, discard, Controllers view (node, stubbed DOM)")
     page = (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text(encoding="utf-8")

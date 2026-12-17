@@ -90,6 +90,28 @@ def subject_name(subject, objs):
     return ""
 
 
+# Words the user sees for stored values (the stored values themselves never change).
+TIMING_WORDS = {"Simultaneous": "With last", "Sequential": "After last", "Next Trigger": "Next trigger"}
+# Mute actions: "Type" measured on the iPad: 0 = toggle, 1 = UNMUTE, 2 = MUTE, 3 = follows the button.
+MUTE_IDS = ("Mute", "Group Mute", "Audio Source Mute", "MIDI Source Mute", "Audio Bus Mute")
+MUTE_WORDS = ("Toggle mute", "Unmute", "Mute", "Mute on/off")
+
+
+def timing_word(t):
+    return TIMING_WORDS.get(t, t or "")
+
+
+def mute_word(ident, params):
+    """'Unmute' / 'Mute' / 'Toggle mute' / 'Mute on/off' for a mute action, '' for any other action or a code that is not known."""
+    if ident not in MUTE_IDS:
+        return ""
+    p = params or {}
+    code = p.get("Type", p.get("Action", 0))
+    if isinstance(code, bool) or not isinstance(code, int):
+        return ""
+    return MUTE_WORDS[code] if 0 <= code < len(MUTE_WORDS) else ""
+
+
 def jdump(x):
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"), default=str) if x else ""
 

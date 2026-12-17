@@ -99,6 +99,30 @@ def _strip_refs(raw, key, drop):
     return out
 
 
+def _reorder_refs(raw, key, order):
+    """Put the references of raw's "key":[...] list in the order of `order` (a list of ids; an id that is not in the list is
+    skipped, a reference that is not named stays after the named ones in its old order). Byte-exact text edit.
+    Returns the new bytes, or None when the order does not change."""
+    tag = ('"%s":[' % key).encode()
+    n = raw.count(tag)
+    if n != 1:
+        raise HardStop(f"{key} found {n} times in one object (expected 1)")
+    i = raw.index(tag)
+    j = raw.index(b"]", i)
+    body = raw[i + len(tag):j].decode("utf-8")
+    items = RE_REF.findall(body)
+    if ",".join(items) != body:
+        raise HardStop(f"{key} list has an unexpected layout")
+    by_id = {int(re.search(r"(\d+)\}$", x).group(1)): x for x in items}
+    first = [by_id[o] for o in order if o in by_id]
+    new = first + [x for x in items if x not in first]
+    if new == items:
+        return None
+    out = raw[:i + len(tag)] + ",".join(new).encode() + raw[j:]
+    json.loads(out)
+    return out
+
+
 def _append_refs(raw, key, nids):
     """Append {"_type":"Effect","_value":n} refs to the END of raw's "key":[...] list (byte-exact text edit)."""
     tag = ('"%s":[' % key).encode()
@@ -1118,6 +1142,7 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
                 note += f", own instance id {nid_}"
             seq += 1
             pl.sql_new[seq] = ("Effect", raw)
+            pl.hidden_expect[seq] = a.get("hidden") is not False
             pl.mx_added[str(prov)] = seq
             pl.mx_lines.append(f"#{seq} Effect added from {src_txt}{note}")
             continue
@@ -1145,6 +1170,8 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
             for k in ("preFaderEffects", "postFaderEffects"):
                 if k in js:
                     raw = _set_field(raw, k, "[]")
+        # visibility: a new strip is hidden in Loopy's layout unless it was turned on (the copied row's own value is not taken over)
+        raw = _set_field(raw, "hidden", "false" if a.get("hidden") is False else "true")
         if isinstance(a.get("name"), str) and a["name"].strip():
             raw = _set_field(raw, "moduleName", lp_core.json_str(a["name"].strip()[:100]))
         note = ""
@@ -1154,6 +1181,7 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
         seq += 1
         nid = seq
         pl.sql_new[nid] = (t, raw)
+        pl.hidden_expect[nid] = a.get("hidden") is not False
         pl.mx_strips[str(prov)] = nid
         # a strip is a copy of a row Loopy wrote; its required keys are that row's keys (Build 725 instrument
         # rows carry no monitor / inputMuted / monitorThroughTargets, which REQUIRED_KEYS lists)
@@ -1288,7 +1316,9 @@ def _mx_resources(p, pl):
 
 # ------------------------------------------------------------------ plan (everything computed before any write)
 class Plan:
-    pass
+    def __init__(self):
+        self.hidden_expect = {}   # new id -> the hidden state it must read back with
+
 
 
 def _sp_plan(p, pl, sp):
@@ -1625,14 +1655,16 @@ def make_plan(p, payload):
         raw = json.dumps(js, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         json.loads(raw)
         pl.sql_new[nid] = (typ, raw)
+        if typ == "HardwareAudioSource" and "hidden" in js:
+            pl.hidden_expect[nid] = bool(js["hidden"])
         uid = c.get("uid")
         if uid is not None:
             if str(uid) in pl.obj_ids or str(uid) in pl.uid2id:
                 raise PushError(f"create: duplicate uid {uid!r}")
             pl.obj_ids[str(uid)] = nid
         pl.obj_lines.append(f"#{nid} {typ} created ({len(raw)} bytes)")
-        if c.get("placeholder") is True and typ == "HardwareAudioSource":   # round 1: yellow warning, in the save window before and after the save
-            pl.warnings.append(f"Hardware input '{js.get('title') or ''}' is a placeholder: on the iPad, tap it and choose Replace to connect a real input.")
+        if c.get("placeholder") is True and typ == "HardwareAudioSource":   # a plain information line (no warning), in the save window before and after the save
+            pl.notes.append(f"New hardware input '{js.get('title') or ''}' created. If it is silent, replace it on the iPad: everything that targets it stays connected.")
     pl.seq_new = seq
 
     def _typ_of(oid):
@@ -1795,6 +1827,31 @@ def make_plan(p, payload):
             pl.sql_deleted.add(sid)
             pl.lines.append(f"#{sid} Scene \"{O[sid][1].get('title') or ''}\" (page) deleted with its {len(refs(O[sid][1].get('widgets')))} widget(s)"
                             + ("" if sid in refs(project.get("scenes")) else " - it was hidden (not in the project's page list)"))
+
+    # --- build 5 (10): page order. payload["pageOrder"] = page ids (a new page: its uid) in the wanted order. Only Project.scenes
+    # changes (the order of that list is the order of the page buttons); pages are not renumbered anywhere else. An id that is
+    # not (or no longer) a page of this save is skipped.
+    if payload.get("pageOrder"):
+        want_ids = []
+        for v in payload["pageOrder"]:
+            try:
+                want_ids.append(_owner(v))
+            except (Gone, PushError):
+                continue
+        proj_id1 = next(i for i, (t, _) in O.items() if t == "Project")
+        rawp = pl.sql_changed.get(proj_id1, p.raw[proj_id1])
+        new = _reorder_refs(rawp, "scenes", want_ids)
+        if new is not None:
+            pl.sql_changed[proj_id1] = new
+            pairs = _ref_pairs(json.loads(new).get("scenes"))
+            if (proj_id1, "scenes") in pl.obj_ref_expect:
+                op0, want0, _old = pl.obj_ref_expect[(proj_id1, "scenes")]
+                pl.obj_ref_expect[(proj_id1, "scenes")] = (op0, want0, pairs)
+            names = []
+            for x in pairs or []:
+                sd = pl.sql_new[x[1]][1] if x[1] in pl.sql_new else None
+                names.append((O[x[1]][1].get("title") if x[1] in O else (json.loads(sd).get("title") if sd else None)) or f"#{x[1]}")
+            pl.lines.append("Page order: " + " | ".join(str(n) for n in names))
 
     # --- actions (Internal profile) + clean-up of deleted ids in every profile
     pl.profiles = {}
@@ -2034,6 +2091,8 @@ def make_plan(p, payload):
                     a0 = dict(acts[0]) if acts else {}
                     bd = {"Actions": [dict(_link_action(to), **{k: v for k, v in a0.items() if k not in ("Subject", "Identifier")})],
                           "Trigger": trig}
+                    if a0 and a0.get("Subject") != to:      # a retargeted link is an edited action: Context 1 (project profile), as Loopy writes it
+                        bd["Actions"][0]["Parameters"] = dict(a0.get("Parameters") or {}, Context=1)
                     if not lp_plist.strict_equal(bd, b):
                         newb[i], keep[i] = bd, None
                         act_lines.append(f"page link: page {scene} -> {to}")
@@ -3248,6 +3307,12 @@ def validate(src, new, p, pl):
                     b_ = ref(d_.get("bus"))
                     if b_ not in objs or objs[b_][0] != "AudioBus":
                         problems.append(f"new send #{nid_} does not point at a bus")
+        # visibility: every new hardware input / instrument / MIDI plugin / effect carries the hidden state it was given
+        for oid, want in pl.hidden_expect.items():
+            if oid not in objs:
+                continue
+            if objs[oid][1].get("hidden") is not want:
+                problems.append(f"new #{oid} ({objs[oid][0]}): hidden read back as {objs[oid][1].get('hidden')!r}, expected {want!r}")
         # mixer (06.2 slice 3): every patched field reads back, the id and the object type are unchanged,
         # and a plugin swap changes nothing but the plugin identity
         for oid, (typ, todo) in pl.mx_patched.items():

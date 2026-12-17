@@ -187,8 +187,8 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "mute",
-      "unmute"
+      "unmute",
+      "mute"
      ],
      "file_key": "Type or Action (int; meaning [U])"
     },
@@ -1153,8 +1153,8 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "mute",
-      "unmute"
+      "unmute",
+      "mute"
      ],
      "file_key": "Type or Action (int; meaning [U])"
     }
@@ -1547,8 +1547,8 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "mute",
-      "unmute"
+      "unmute",
+      "mute"
      ],
      "file_key": "Type or Action (int; meaning [U])"
     },
@@ -1858,8 +1858,8 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "mute",
-      "unmute"
+      "unmute",
+      "mute"
      ],
      "file_key": "Type or Action (int; meaning [U])"
     },
@@ -2194,8 +2194,8 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "mute",
-      "unmute"
+      "unmute",
+      "mute"
      ],
      "file_key": "Type or Action (int; meaning [U])"
     },

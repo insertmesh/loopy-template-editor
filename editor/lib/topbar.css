@@ -6,3 +6,16 @@
 #top > *{flex-shrink:0}
 #top #where{flex:1 1 160px;min-width:120px}
 #top .brand small{display:none}
+
+/* build 5, Part C (PL-18): two rows. Row 1 = modes and information; row 2 = tools on the left, draft and save buttons on the right. */
+#top{display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:6px;padding:7px 14px;min-height:0}
+#top > *{flex-shrink:1}
+#tbr1,#tbr2{display:flex;align-items:center;flex-wrap:wrap;column-gap:10px;row-gap:6px;min-width:0}
+#tbr1 #where{flex:1 1 160px;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tbr2 .tbg{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+#tbr2 #tbr{margin-left:auto;display:flex;flex-wrap:wrap;column-gap:26px;row-gap:6px;justify-content:flex-end}
+#tools{position:relative;display:inline-block}
+#toolsmenu{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:9650;flex-direction:column;gap:6px;padding:8px;background:#08080b;border:1px solid #3a3a44;border-radius:8px;min-width:200px}
+#tools.open #toolsmenu{display:flex}
+#toolsmenu .tb{display:block;width:100%;text-align:left}
+#tools.open #toolsbtn{border-color:#777}

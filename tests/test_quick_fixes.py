@@ -111,8 +111,8 @@ try:
 
     print("3) Controllers page: profile controls")
     h2 = rd(LIB / "ctrl_v2.html")
-    ck("buttons New / Copy / Rename / Delete sit in the bar with the 'Edit profile' selector",
-       re.search(r'Edit profile <select id="profSel"[^>]*>.*?id="profOps".*?id="pNew".*?id="pCopy".*?id="pRen".*?id="pDel"', h2, re.S) is not None)
+    ck("buttons New / Copy / Rename / Delete sit in the bar with the 'Active profile' selector",
+       re.search(r'Active profile <select id="profSel"[^>]*>.*?id="profOps".*?id="pNew".*?id="pCopy".*?id="pRen".*?id="pDel"', h2, re.S) is not None)
     ck("the old list view button and page are gone (step 2)", 'id="listBtn"' not in h2 and "openList" not in rd(LIB / "ctrl_v2.js") and "openList" not in rd(LIB / "ctrl_view.js"))
     cv = rd(LIB / "ctrl_view.js")
     ck("one implementation: the Controllers page calls doProfileOp / doProfileNew through CTRL_API.profileOps",

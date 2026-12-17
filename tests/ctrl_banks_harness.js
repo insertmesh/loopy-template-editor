@@ -57,7 +57,7 @@ function openFrame(o){
   const views = mkViews(o.fileBanks || OLD_BANKS);
   const els = {}, docL = {}, made = [];
   const mk = id => { const e = {id, value: "", innerHTML: "", textContent: "", dataset: {}, style: {}, checked: true, disabled: false, children: [], className: "",
-    classList: {add(){}, remove(){}, toggle(){}, contains(){ return false; }}, addEventListener(){}, appendChild(){}, remove(){}, setAttribute(){}, insertAdjacentHTML(){}, focus(){}, click(){},
+    classList: {add(){}, remove(){}, toggle(){}, contains(){ return false; }}, addEventListener(t, f){ (e._L = e._L || {}); (e._L[t] = e._L[t] || []).push(f); }, appendChild(){}, remove(){}, setAttribute(){}, insertAdjacentHTML(){}, focus(){}, click(){},
     querySelector(){ return null; }, querySelectorAll(){ return []; }, closest(){ return null; }, getBoundingClientRect(){ return {left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100}; },
     getContext(){ return {}; }, options: [], selectedOptions: [{text: ""}], parentNode: null, offsetWidth: 100, offsetHeight: 100, clientWidth: 100, clientHeight: 100};
     if (id === "toast") Object.defineProperty(e, "textContent", {get(){ return this._t || ""; }, set(v){ this._t = v; toasts.push(v); }});
@@ -85,16 +85,16 @@ const reset = () => { P("E = {edits:{}, added:[], actions:{}, drafts:{}, hw:{}, 
 const clickEl = (fr, dataC) => (fr.docL.click || []).forEach(f => f({target: {closest: () => ({dataset: {c: dataC}})}, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false}));
 const sel = (fr, ids) => fr.F(`st.sel.c.clear(); ${JSON.stringify(ids)}.forEach(i=>st.sel.c.add(i));`);
 const form = (fr, o) => { ["mnType", "mnCh", "mnStart", "mnDir", "mnStep", "mnOrder"].forEach(id => fr.$(id).value = ""); fr.$("mnDir").value = "up"; fr.$("mnStep").value = "1"; Object.entries(o).forEach(([k, v]) => fr.$(k).value = v); };
-/* the setup wizard, driven step by step: pick the buttons by clicking on the photo, name them, kind, controls (+ "only together with"), Done */
+/* a set made straight in the banks block (the panel only makes Shift buttons; this keeps the Bank / gated shapes that older files hold under test) */
 const wiz = (fr, o) => {
-  fr.F("startSetNew()"); o.btns.forEach(id => clickEl(fr, id));
-  fr.F("wizNext()");                                                                                   // 1 -> 2
-  Object.entries(o.names || {}).forEach(([id, n]) => fr.F(`st.setEd.names[${JSON.stringify(id)}]=${JSON.stringify(n)}`));
-  fr.$("wgName").value = o.group; fr.F("wizNext()");                                                  // 2 -> 3
-  if (o.kind) fr.F(`st.setEd.kind=${JSON.stringify(o.kind)}`);
-  fr.F("wizNext()");                                                                                   // 3 -> 4
-  sel(fr, o.members); fr.$("seReq").value = o.req || ""; fr.F("wizNext()");                           // Done
+  const keys = o.btns.map((id, i) => { const k = {id, label: (o.names || {})[id] || id}; if (o.kind === "shift" || i > 0) k.ownOnly = true; return k; });
+  const b = {name: o.group, kind: o.kind, keys: o.kind === "shift" ? [{label: "Normal"}].concat(keys) : keys, members: o.members}; if (o.req) b.requires = o.req;
+  fr.F(`(()=>{ const nb=bankJson(dev()); nb.push(${JSON.stringify(b)}); commitBanks(nb,"x"); ${JSON.stringify(o.btns)}.forEach(id=>{ const S=st.shapes[dev().key][id]; if (S) S.custom=false; }); })()`);
 };
+/* the Edit Shift/Bank Buttons panel, driven by its own functions and photo clicks */
+const sid = fr => fr.$("side").innerHTML;
+const sideClick = (fr, se) => (fr.$("side")._L && fr.$("side")._L.click || []).forEach(f => f({target: {closest: () => ({dataset: {se}})}}));
+const typeName = (fr, id, v) => { fr.$(id).value = v; fr.F("setNames()"); };
 const msg = (fr, id) => fr.F(`(c=>c&&c.kind+" "+c.num+" ch"+c.ch)(ctrlById(${JSON.stringify(id)}))`);
 
 /* 1. old files: no new fields, same triggers as before */
@@ -112,23 +112,35 @@ ck("own message wins: knob_2 = note 100 ch5 (type, number and channel)", msg(fr,
 ck("own message with a number only: the offset's channel stays", msg(fr, "knob_1~bB") === "cc 60 ch2", msg(fr, "knob_1~bB"));
 ck("duplicate check sees the own numbers", fr.F(`numEntries({}, null, -1).some(e=>e.id==="knob_2" && e.kind==="note" && e.num===100 && e.ch===5)`));
 
-/* 3. make a Shift button */
+/* 3. Edit Shift/Bank Buttons: the panel steps */
 reset(); fr = openFrame();
 sel(fr, ["shift_btn"]); fr.F("renderSide()");
-ck("a selected button on the photo offers 'Make this a Shift / Bank button'", fr.$("side").innerHTML.includes("Make this a Shift / Bank button"));
-fr.F("startSetNew(true)");
-ck("the wizard opens at step 1 with the selected button already picked, a count and the on-screen note comes later", fr.$("side").innerHTML.includes("Step 1 of 4") && fr.$("side").innerHTML.includes("<b>1</b> button picked") && fr.F(`st.setEd.btns.join()`) === "shift_btn", fr.$("side").innerHTML.slice(0, 300));
-fr.F("wizNext()"); fr.$("wgName").value = "Pad shift"; fr.F(`st.setEd.names.shift_btn="Shift"`);
-ck("step 2 asks for the names (one field per button + the set)", fr.$("side").innerHTML.includes("Step 2 of 4") && fr.$("side").innerHTML.includes('data-wn="shift_btn"') && fr.$("side").innerHTML.includes('id="wgName"'));
-fr.F("wizNext()");
-ck("step 3: Shift or Bank; one button preselects Shift", fr.$("side").innerHTML.includes("Step 3 of 4") && /value="shift" checked/.test(fr.$("side").innerHTML));
-fr.F("wizNext()"); sel(fr, ["pad_1", "pad_2", "pad_3", "pad_4"]); fr.F("renderSide()");
-ck("step 4 shows the count of selected controls and the note about other MIDI numbers", fr.$("side").innerHTML.includes("Step 4 of 4") && fr.$("side").innerHTML.includes("<b>4</b> controls selected") && fr.$("side").innerHTML.includes("Loopy can't tell the two sets apart"));
-fr.F("wizBack()"); ck("Back goes to step 3 and keeps what was typed", fr.F(`st.setEd.step`) === 3 && fr.F(`st.setEd.names.shift_btn`) === "Shift"); fr.F("wizNext()");
-fr.F("wizNext()");
+ck("3 a selected button offers no 'Make this a Shift / Bank button' any more", !fr.$("side").innerHTML.includes("Make this a Shift / Bank button") && !fr.$("side").innerHTML.includes("Shift / Bank button"));
+fr.F("$('setsBtn').onclick()");
+ck("3 step 1: the panel opens with the list of existing primary buttons (none here) and the photo hint", sid(fr).includes("1. Primary button") && sid(fr).includes("or click a new one on the photo.") && fr.F(`setPrimaries().length`) === 2, sid(fr).slice(0, 400));
+ck("3 step 1 lists the existing buttons with Remove", /data-se="rm:kb_a"/.test(sid(fr)) && /data-se="usep:kb_b"/.test(sid(fr)));
+clickEl(fr, "shift_btn");
+ck("3 a click on a free button on the photo starts a new one: step 2, name box empty, no Shift/Bank type choice", sid(fr).includes("2. Name") && /id="seName"[^>]*value=""/.test(sid(fr)) && !/Bank<|type="radio"/.test(sid(fr)), sid(fr).slice(0, 300));
+sideClick(fr, "next");
+ck("3 step 2 without a name does not go on", fr.F(`st.setEd.step`) === 2 && sid(fr).includes("Give it a name."));
+typeName(fr, "seName", "Shift"); sideClick(fr, "next");
+ck("3 step 3: Secondary function with Yes and No", sid(fr).includes("3. Secondary function") && sid(fr).includes('data-se="yes"') && sid(fr).includes('data-se="no"'));
+sideClick(fr, "no");
+ck("3 No: step 5 with a count, nothing asked about MIDI numbers", sid(fr).includes("5. Active controls: Shift") && /<b>0<\/b> selected/.test(sid(fr)) && !/number|channel/i.test(sid(fr)));
+clickEl(fr, "pad_1"); clickEl(fr, "pad_2"); clickEl(fr, "pad_3"); clickEl(fr, "pad_4"); clickEl(fr, "pad_4");
+ck("3 step 5: a click selects, a second click takes it away", fr.F(`[...st.sel.c].join()`) === "pad_1,pad_2,pad_3" && /<b>3<\/b> selected/.test(sid(fr)), fr.F(`[...st.sel.c].join()`));
+(fr.docL.click || []).forEach(f => f({target: {closest: () => ({dataset: {c: "pad_4"}})}, shiftKey: true, ctrlKey: false, metaKey: false, altKey: false}));
+ck("3 step 5: Shift-click adds", fr.F(`[...st.sel.c].join()`) === "pad_1,pad_2,pad_3,pad_4");
+ck("3 step 5: the Done button closes the setup", sid(fr).includes(">Done<"));
+sideClick(fr, "next");
 let pd = pend();
+ck("3 Done: a pending banks block with the new button, the old bank untouched, no set type asked (always a Shift key)", pd.banks && pd.banks.length === 2 && pd.banks[0].name === "Knob bank" && pd.banks[1].name === "Shift" && pd.banks[1].kind === "shift", JSON.stringify(pd.banks));
+ck("3 the panel is closed after Done and the shapes are not selected", !fr.F(`st.setEd`) && fr.F(`st.sel.c.size`) === 0);
+ck("3 the new key: Normal + the button (own numbers only), the 4 controls", pd.banks[1].keys.length === 2 && pd.banks[1].keys[1].id === "shift_btn" && pd.banks[1].keys[1].ownOnly === true && pd.banks[1].members.join() === "pad_1,pad_2,pad_3,pad_4", JSON.stringify(pd.banks[1]));
+reset(); fr = openFrame();
+wiz(fr, {btns: ["shift_btn"], names: {shift_btn: "Shift"}, group: "Pad shift", kind: "shift", members: ["pad_1", "pad_2", "pad_3", "pad_4"]});
+pd = pend();
 ck("create: a pending banks block with the new set, the old bank untouched", pd.banks && pd.banks.length === 2 && pd.banks[0].name === "Knob bank" && pd.banks[1].name === "Pad shift" && pd.banks[1].kind === "shift", JSON.stringify(pd.banks));
-ck("create: the set has Normal (no button) and the Shift key with the chosen button (own numbers only), 4 members", pd.banks[1].keys.length === 2 && pd.banks[1].keys[0].id === undefined && pd.banks[1].keys[1].id === "shift_btn" && pd.banks[1].keys[1].label === "Shift" && pd.banks[1].keys[1].ownOnly === true && pd.banks[1].members.join() === "pad_1,pad_2,pad_3,pad_4", JSON.stringify(pd.banks[1]));
 ck("create: the file's old block is kept as the baseline (banksOld)", pd.banksOld && pd.banksOld.length === 1);
 ck("create: the button is a function key now, no longer a can't-map shape", fr.F(`fnKeys().some(f=>f.id==="shift_btn" && f.shift)`) && fr.F(`isKeyId("shift_btn")`));
 /* 4. pressing the button shows the other set */
@@ -139,7 +151,7 @@ ck("pressing the button on the photo shows the Shift set: pad 1 is a copy of the
 ck("... the other pads (not in the set) stay as they are", msg(fr, "pad_5") === "note 40 ch1");
 /* 5. own message for one control in the shifted set */
 sel(fr, ["pad_1~bShift"]); fr.F("renderSide()");
-ck("the control editor offers an own message in this set", fr.$("side").innerHTML.includes("Own message in Pad shift Shift") && fr.$("side").innerHTML.includes('id="ownApply"'));
+ck("the control editor offers an own message in this set", fr.$("side").innerHTML.includes("Own message in Pad shift Shift") && !fr.$("side").innerHTML.includes('id="ownApply"'));
 fr.doc._own = {dataset: {cid: "pad_1~bShift"}};
 fr.$("ownType").value = "cc"; fr.$("ownNum").value = "20"; fr.$("ownCh").value = "3"; fr.F("applyOwn(false)");
 pd = pend(); const k1 = pd.banks[1].keys[1];
@@ -166,7 +178,7 @@ sel(fr, ["pad_1~bShift", "pad_2~bShift", "pad_3~bShift", "pad_4~bShift"]); fr.F(
 ck("mass editor offers 'own numbers in the shown set'", fr.$("side").innerHTML.includes('id="mnScope"') && fr.$("side").innerHTML.includes("numbers of “Shift”"));
 fr.F(`st.multiScope="own"`); fr.F("renderSide()");
 form(fr, {mnType: "note", mnStart: "60", mnCh: "4", mnDir: "up"}); fr.F("multiPreview()");
-ck("mass own: Apply enabled, 4 controls", fr.$("mnApply").disabled === false && fr.$("mnApply").textContent !== "x");
+ck("mass own: the plan is valid for 4 controls (no Apply button)", !fr.F(`multiPlan(multiForm()).error`) && fr.F(`multiPlan(multiForm()).rows.length`) === 4 && !fr.$("side").innerHTML.includes('id="mnApply"'));
 fr.F("applyMulti()");
 pd = pend(); let o2 = pd.banks[1].keys[1].own;
 ck("mass own: pad_1..pad_4 = note 60..63 on channel 4 in the Shift key (the type equals the shared one, so it is not stored); plain controls not touched", ["pad_1", "pad_2", "pad_3", "pad_4"].every((id, i) => o2[id] && o2[id].number === 60 + i && o2[id].channel === 4 && o2[id].type === undefined) && Object.keys(pd.c || {}).length === 0, JSON.stringify(o2));
@@ -203,13 +215,9 @@ ck("a mapping on the own message belongs to the Shift copy: shown as mapped", fr
 fr.F(`st.bank[dev().key][1]=0`);
 ck("... and the plain pad_1 has its own mapping (note 36), not the Shift one", fr.F(`ctrlState(ctrlById("pad_1")).mine.length`) === 1);
 fr.F(`st.bank[dev().key][1]=1`);
-fr.F(`startSetRemove(1, null)`); fr.F("setRemoveGo()");
-const side = fr.$("side").innerHTML;
-ck("remove: a review comes first, it says how many mappings stop matching and that they are NOT deleted", side.includes("Check before this is applied") && side.includes("1 mapping") && side.includes("not deleted") && side.includes("profile P"), side.slice(0, 600));
-ck("remove: nothing is changed before the user confirms", pend().banks.length === 2 && fr.F(`dev().banks.length`) === 2);
 const nbefore = fr.F(`binds.length`);
-fr.F("setReviewOk()");
-ck("remove confirmed: the set and its own numbers are gone from the pending block; the mapping rows are untouched", fr.F(`dev().banks.length`) === 1 && Object.keys(pend()).length === 0 && fr.F(`binds.length`) === nbefore, JSON.stringify(pend()));
+fr.F(`setRemove("shift_btn")`);
+ck("remove: the set and its own numbers are gone from the pending block; the mapping rows are untouched (nothing deleted)", fr.F(`dev().banks.length`) === 1 && Object.keys(pend()).length === 0 && fr.F(`binds.length`) === nbefore, JSON.stringify(pend()));
 ck("... the button is an ordinary shape again (can't-map entry visible)", fr.F(`isKeyId("shift_btn")`) === false);
 P("undo()");
 ck("undo brings the set back into the pending changes", (pend().banks || []).length === 2);
@@ -229,20 +237,51 @@ reset(); fr = openFrame();
 wiz(fr, {btns: ["shift_btn", "spare"], names: {shift_btn: "A", spare: "B"}, group: "Pad bank", kind: "bank", members: ["pad_1", "pad_2"]});
 pd = pend();
 ck("Bank kind: two buttons in one set; A is the plain set, B has own numbers only", pd.banks && pd.banks.length === 2 && pd.banks[1].name === "Pad bank" && pd.banks[1].keys.map(k => k.id + ":" + k.label + ":" + !!k.ownOnly).join() === "shift_btn:A:false,spare:B:true" && pd.banks[1].kind === "bank", JSON.stringify(pd.banks && pd.banks[1]));
-fr.F(`startSetEdit(1)`);
-ck("change: the dialog starts with the group's controls selected", fr.F(`[...st.sel.c].join()`) === "pad_1,pad_2" && fr.$("side").innerHTML.includes('value="Pad bank"'));
-fr.$("seGroup").value = "Pads"; fr.F("setSync()"); fr.F(`st.setEd.labels[1]="Second"`); sel(fr, ["pad_1", "pad_2", "pad_3"]); fr.F("setSave()");
+/* 14b. use an existing button: its name and its controls are there, rename it, change the controls */
+fr.F("$('setsBtn').onclick()"); sideClick(fr, "usep:shift_btn");
+ck("14b click a listed button: step 2 with its name", sid(fr).includes("2. Name") && /id="seName"[^>]*value="A"/.test(sid(fr)), sid(fr).slice(0, 200));
+typeName(fr, "seName", "Alt"); sideClick(fr, "next"); sideClick(fr, "no");
+ck("14b step 5 starts with its controls selected", fr.F(`[...st.sel.c].join()`) === "pad_1,pad_2" && sid(fr).includes("5. Active controls: Alt"), fr.F(`[...st.sel.c].join()`));
+clickEl(fr, "pad_3"); sideClick(fr, "next");
 pd = pend();
-ck("change / rename: group renamed, button renamed, a third control joined", pd.banks[1].name === "Pads" && pd.banks[1].keys[1].label === "Second" && pd.banks[1].members.join() === "pad_1,pad_2,pad_3", JSON.stringify(pd.banks[1]));
-fr.F(`st.setEd=null; st.bank[dev().key][1]=1; renderAll(); startSetEdit(1)`);
-ck("change while the second bank is shown: the group's controls are still selected", fr.F(`plainIdsOfSel().join()`) === "pad_1,pad_2,pad_3", fr.F(`[...st.sel.c].join()`));
-fr.F("setSave()");
-ck("... and applying it unchanged keeps the group's controls", pend().banks[1].members.join() === "pad_1,pad_2,pad_3" && !fr.F(`st.setEd`));
-fr.F(`st.bank[dev().key][1]=0; renderAll()`);
-// a control that already belongs to the group "Pads" can not be taken by another set
-  fr.F(`st.shapes[dev().key].extra = {x:40,y:60,w:8,h:10,type:"button"}`);
-  wiz(fr, {btns: ["extra"], names: {extra: "Alt"}, group: "Other", kind: "shift", members: ["pad_1", "pad_6"]});
-ck("a control cannot be switched by two sets: refused with the set's name, nothing staged", fr.F(`st.setEd.err`).includes("Pads") && pend().banks[1].name === "Pads" && pend().banks.length === 2, fr.F(`st.setEd.err`));
+ck("14b renamed and a third control joined; the other key of the bank is kept", pd.banks[1].keys[0].label === "Alt" && pd.banks[1].keys[1].label === "B" && pd.banks[1].members.join() === "pad_1,pad_2,pad_3", JSON.stringify(pd.banks[1]));
+/* 15. a secondary button: only its own controls switch, the primary's go back to normal, a second click returns, another bank replaces */
+reset(); fr = openFrame();
+fr.F(`st.shapes[dev().key].extra = {x:40,y:60,w:8,h:10,type:"button"}`);
+wiz(fr, {btns: ["shift_btn"], names: {shift_btn: "Shift"}, group: "Shift", kind: "shift", members: ["pad_1", "pad_2", "pad_3", "pad_4"]});
+fr.F("$('setsBtn').onclick()"); sideClick(fr, "usep:shift_btn"); typeName(fr, "seName", "Shift"); sideClick(fr, "next"); sideClick(fr, "yes");
+ck("15 step 4: Secondary button with the hint and no secondary yet", sid(fr).includes("4. Secondary button") && sid(fr).includes("or click a new one on the photo, then name it.") && fr.F(`setSecondaries("shift_btn").length`) === 0);
+clickEl(fr, "spare"); typeName(fr, "seSName", "Alt");
+ck("15 a click on the photo gives a name box", /id="seSName"/.test(sid(fr)));
+sideClick(fr, "next");
+ck("15 step 5 comes once, for the secondary only: nothing selected yet, Done", sid(fr).includes("5. Active controls: Alt") && sid(fr).includes(">Done<") && fr.F(`st.sel.c.size`) === 0);
+clickEl(fr, "pad_3"); clickEl(fr, "pad_5"); sideClick(fr, "next");
+pd = pend();
+ck("15 the secondary is a bank that needs the primary, with its own controls", pd.banks.length === 3 && pd.banks[2].name === "Alt" && pd.banks[2].requires === "shift_btn" && pd.banks[2].members.join() === "pad_3,pad_5" && pd.banks[2].keys[1].id === "spare", JSON.stringify(pd.banks));
+ck("15 the primary's own controls were not asked and not changed", pd.banks[1].members.join() === "pad_1,pad_2,pad_3,pad_4", JSON.stringify(pd.banks[1]));
+fr.F("$('setsBtn').onclick()"); sideClick(fr, "usep:shift_btn"); sideClick(fr, "next"); sideClick(fr, "yes"); sideClick(fr, "uses:spare");
+ck("15 step 2 / 4 for an existing button: its name is in the box (Alt) and stays when Next is pressed", /id="seSName"[^>]*value="Alt"/.test(sid(fr)) && (sideClick(fr, "next"), sid(fr).includes("5. Active controls: Alt")), sid(fr).slice(0, 200));
+fr.F("st.setEd=null; st.sel.c.clear()");
+const cls = id => { const l = fr.made.filter(e => e.dataset && e.dataset.c === id); return l.length ? l[l.length - 1].className : ""; };
+const bk = () => fr.F(`st.bank[dev().key].join()`);
+toasts.length = 0; clickEl(fr, "spare");
+ck("15 the secondary does nothing while the primary is off, and says nothing", bk() === "0,0,0" && toasts.length === 0, toasts.join("|"));
+clickEl(fr, "shift_btn"); fr.F("renderAll()");
+ck("15 the primary alone switches only its own controls (pad_1..4), not the secondary's pad_5", fr.F(`controls().filter(c=>c.bank>0).map(c=>c.id).join()`) === "pad_1~bShift,pad_2~bShift,pad_3~bShift,pad_4~bShift" && fr.F(`ctrlById("pad_5").id`) === "pad_5");
+ck("15 the controls it switches carry the own colour class", /\bswc\b/.test(cls("pad_1~bShift")) && !/\bswc\b/.test(cls("pad_5")), cls("pad_1~bShift"));
+clickEl(fr, "spare"); fr.F("renderAll()");
+ck("15 the secondary while the primary is active: only its controls switch, the primary's go back to normal", fr.F(`controls().filter(c=>c.bank>0).map(c=>c.id).join()`) === "pad_3~bAlt,pad_5~bAlt" && fr.F(`ctrlById("pad_1")&&ctrlById("pad_1").id`) === "pad_1", fr.F(`controls().filter(c=>c.bank>0).map(c=>c.id).join()`));
+ck("15 both buttons are lit while the secondary is active", fr.F(`fnKeys().filter(f=>f.on).map(f=>f.id).join()`) === "kb_a,shift_btn,spare", fr.F(`fnKeys().filter(f=>f.on).map(f=>f.id).join()`));
+clickEl(fr, "spare"); fr.F("renderAll()");
+ck("15 a second click on the secondary returns its controls to normal; the primary's switch again", fr.F(`controls().filter(c=>c.bank>0).map(c=>c.id).join()`) === "pad_1~bShift,pad_2~bShift,pad_3~bShift,pad_4~bShift");
+clickEl(fr, "shift_btn"); fr.F("renderAll()");
+ck("15 a second click on the primary returns its controls to normal", fr.F(`controls().filter(c=>c.bank>0).length`) === 0 && bk() === "0,0,0");
+wiz(fr, {btns: ["extra"], names: {extra: "Other"}, group: "Other", kind: "shift", members: ["pad_1", "pad_2"]});
+clickEl(fr, "shift_btn"); clickEl(fr, "extra"); fr.F("renderAll()");
+ck("15 another bank for the same controls replaces the current one", bk() === "0,0,0,1" && fr.F(`controls().filter(c=>c.bank>0).map(c=>c.id).join()`) === "pad_1~bOther,pad_2~bOther", bk() + " " + fr.F(`controls().filter(c=>c.bank>0).map(c=>c.id).join()`));
+/* 15b. Remove: the function goes, the secondary of a removed primary with it; the mappings stay */
+fr.F(`setRemove("shift_btn")`);
+ck("15b Remove takes the primary and its secondary away, other buttons stay, nothing else is touched", fr.F(`dev().banks.map(b=>b.name).join()`) === "Knob bank,Other" && fr.F(`isKeyId("spare")`) === false && fr.F(`isKeyId("extra")`) === true);
 /* 16. three buttons in ONE set (a Bank), picked in one go; the state names are shown on the photo */
 reset(); fr = openFrame({mapped: [{trig: "902400"}]});
 wiz(fr, {btns: ["shift_btn", "spare", "pad_8"], names: {shift_btn: "A", spare: "B", pad_8: "C"}, group: "Pad bank", kind: "bank", members: ["pad_1", "pad_2", "pad_3", "pad_4"]});
@@ -267,9 +306,9 @@ wiz(fr, {btns: ["shift_btn"], names: {shift_btn: "Shift"}, group: "Shift pads", 
 wiz(fr, {btns: ["spare", "pad_8"], names: {spare: "B1", pad_8: "B2"}, group: "Other pads", kind: "bank", members: ["pad_5", "pad_6"]});
 ck("two independent sets (indices 1 and 2 after the old knob bank), each with its own members", pend().banks.length === 3 && pend().banks[1].members.join() === "pad_1,pad_2,pad_3,pad_4" && pend().banks[2].members.join() === "pad_5,pad_6");
 fr.F("renderAll()");
-ck("the lone Shift button shows its set's state (Normal) next to its name", /fn">Shift<i>Normal<\/i>/.test(drawn("shift_btn")), drawn("shift_btn"));
+ck("the lone Shift button shows its name once, inside the shape", /fn">Shift<\/span>$/.test(drawn("shift_btn")) && !/<i>/.test(drawn("shift_btn")), drawn("shift_btn"));
 clickEl(fr, "shift_btn"); fr.F("renderAll()");
-ck("... after a click the same button shows Shift as the state (the name follows the state)", /fn">Shift<i>Shift<\/i>/.test(drawn("shift_btn")) && fr.F(`fnKeys().find(f=>f.id==="shift_btn").on`), drawn("shift_btn"));
+ck("... after a click the name is still shown once and the button is lit", /fn">Shift<\/span>$/.test(drawn("shift_btn")) && fr.F(`fnKeys().find(f=>f.id==="shift_btn").on`), drawn("shift_btn"));
 ck("... the other set did not move (A is still on), and its pads are the plain pads", fr.F(`st.bank[dev().key][2]`) === 0 && fr.F(`ctrlById("pad_5").id`) === "pad_5");
 clickEl(fr, "pad_8");
 ck("a click on a button of the second set changes only that set; the Shift set stays on", fr.F(`st.bank[dev().key][2]`) === 1 && fr.F(`st.bank[dev().key][1]`) === 1 && fr.F(`ctrlById("pad_5~bB2")&&ctrlById("pad_5~bB2").noNum`) === true && fr.F(`ctrlById("pad_1~bShift")&&ctrlById("pad_1~bShift").noNum`) === true);
@@ -281,10 +320,10 @@ wiz(fr, {btns: ["shift_btn"], names: {shift_btn: "Shift"}, group: "Shift pads", 
 wiz(fr, {btns: ["spare", "pad_8"], names: {spare: "X", pad_8: "Y"}, group: "Gated", kind: "bank", members: ["pad_5", "pad_6"], req: "shift_btn"});
 ck("the gated set stores 'requires' = the Shift button", pend().banks[2].requires === "shift_btn" && fr.F(`dev().banks[2].requires`) === "shift_btn", JSON.stringify(pend().banks[2]));
 toasts.length = 0; clickEl(fr, "pad_8");
-ck("with Shift off a click on the gated button does not switch, and says why", fr.F(`st.bank[dev().key][2]`) === 0 && toasts.some(t => /must be on first/.test(t)), toasts.join("|"));
+ck("with Shift off a click on the gated button does not switch, and says nothing", fr.F(`st.bank[dev().key][2]`) === 0 && toasts.length === 0, toasts.join("|"));
 clickEl(fr, "shift_btn"); clickEl(fr, "pad_8");
 ck("with Shift on the same click switches the gated set (Y is on)", fr.F(`st.bank[dev().key][2]`) === 1 && fr.F(`fnKeys().find(f=>f.id==="pad_8").on`) === true);
-ck("... the shift pads AND the gated pads show their other states together (combined)", fr.F(`ctrlById("pad_1~bShift")&&ctrlById("pad_5~bY")`) !== undefined && fr.F(`!!ctrlById("pad_1~bShift") && !!ctrlById("pad_5~bY")`));
+ck("... the gated set's controls show their state and the Shift pads go back to normal (the button on top replaces the one under it)", fr.F(`!ctrlById("pad_1~bShift") && !!ctrlById("pad_1") && !!ctrlById("pad_5~bY")`));
 clickEl(fr, "shift_btn");
 ck("Shift off again: the gated set shows its plain state (the choice is kept, not lost)", fr.F(`effBank(dev(),2)`) === 0 && fr.F(`!!ctrlById("pad_5")`) && fr.F(`st.bank[dev().key][2]`) === 1 && fr.F(`ctrlById("pad_5~bY")`) === undefined);
 clickEl(fr, "shift_btn");
@@ -321,31 +360,23 @@ ck("... now they have numbers and can be mapped", fr.F(`ctrlById("pad_1~bShift")
 ck("... the plain pad 1 keeps its own mapping (note 36), the new mapping is on note 60 only", fr.F(`ctrlBinds(ctrlById("pad_1~bShift")).length`) === 1);
 ck("a number typed for ONE control works too (own editor), the other three still have none", (() => { fr.F(`(()=>{ const nb=bankJson(dev()); delete nb[1].keys[1].own.pad_2; commitBanks(nb,""); })()`); return fr.F(`ctrlById("pad_2~bShift").noNum`) === true && fr.F(`ctrlById("pad_3~bShift").noNum`) === false; })());
 
-/* 20. (build 3 step 4 part 0) the page's own Apply covers numbers, Shift / Bank sets and shapes; Discard drops them as one undoable step */
-reset(); P("window.CTRL_API.outMark(true)"); fr = openFrame();
-ck("20a nothing changed yet: Apply is grey and says 'no changes'", fr.F(`outList().length`) === 0 && (fr.F("renderBars()"), fr.$("applyBtn").disabled === true) && /no changes/.test(fr.$("chg").innerHTML), fr.$("chg").innerHTML);
+/* 20. numbers, Shift / Bank sets and shapes count at once as pending changes of the editor (no Apply button on this page) */
+reset(); fr = openFrame();
+const html2 = fs.readFileSync(path.join(libDir, "ctrl_v2.html"), "utf8");
+ck("20a the page has no Apply button, change counter or leave dialog", !/id="applyBtn"|id="chg"|id="leaveDlg"/.test(html2));
+ck("20a nothing changed yet: nothing pending", Object.keys(pend()).length === 0);
 wiz(fr, {btns: ["shift_btn"], names: {shift_btn: "Shift"}, group: "Pad shift", kind: "shift", members: ["pad_1", "pad_2"]});
 fr.F("renderBars()");
-ck("20a a new Shift set lights up Apply and the count in the bar", fr.F(`outList().length`) === 1 && fr.$("applyBtn").disabled === false && /1 change/.test(fr.$("chg").innerHTML) && /Pad shift/.test(fr.F(`outList().join()`)), fr.$("chg").innerHTML + fr.F(`outList().join()`));
+ck("20a a new Shift set is pending in the editor at once", (pend().banks || []).length === 2);
 P(`window.CTRL_API.stageNumbers(${JSON.stringify(DEV)}, [{id:"pad_3", label:"Pad 3", type:"note", number:99, channel:1, old:{type:"note", number:38, channel:1}}])`);
 fr.F("renderBars()");
-ck("20a a changed MIDI number counts too (2 changes)", fr.F(`outList().length`) === 2 && /2 changes/.test(fr.$("chg").innerHTML) && /MIDI number/.test(fr.F(`outList().join()`)), fr.F(`outList().join()`));
-fr.$("applyBtn").onclick();
-ck("20a Apply opens the list with both changes and one Apply button", fr.F(`st.applyView`) === true && fr.$("side").innerHTML.includes("Pad shift") && fr.$("side").innerHTML.includes("MIDI number") && fr.$("side").innerHTML.includes("Apply 2"), fr.$("side").innerHTML.slice(0, 300));
-fr.F("st.applyView=false");
+ck("20a a changed MIDI number is pending too", pend().c && pend().c.pad_3 && pend().c.pad_3.number === 99);
 fr.F("closeView()");
-ck("20a closing asks Apply / Discard / Stay: the question names the changes", fr.$("leaveDlg").style.display === "flex" && /2 number \/ Shift \/ Bank \/ shape changes are not applied yet/.test(fr.$("leaveTxt").textContent), fr.$("leaveTxt").textContent);
-const undoN = P("undoS.length");
-fr.$("leaveDiscard").onclick();
-ck("20a Discard drops numbers and the set together, as ONE undo step", Object.keys(pend()).length === 0 && P("undoS.length") === undoN + 1 && fr.F(`outList().length`) === 0, JSON.stringify(pend()));
-P("undo()");
-ck("20a ... Undo brings both back", (pend().banks || []).length === 2 && pend().c && pend().c.pad_3 && pend().c.pad_3.number === 99);
-P("window.CTRL_API.outMark(false)");
+ck("20a closing asks nothing: both changes stay pending", (pend().banks || []).length === 2 && pend().c.pad_3.number === 99);
 reset(); P("window.CTRL_API.outMark(true)"); P(`window.CTRL_API.stageNumbers(${JSON.stringify(DEV)}, [{id:"pad_3", label:"Pad 3", type:"note", number:99, channel:1, old:{type:"note", number:38, channel:1}}])`);
 P("window.CTRL_API.outMark(true)");
 ck("20a a change made BEFORE the page was opened is not counted (and not discarded)", P("window.CTRL_API.outList().length") === 0 && P("window.CTRL_API.outDiscard()") === 0 && pend().c.pad_3.number === 99);
 P("window.CTRL_API.outMark(false)");
-ck("20a texts on this page say 'Apply, then save' (no 'Apply to draft' except the guide of the top row)", !/Apply to draft/.test(fs.readFileSync(path.join(libDir, "ctrl_v2.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter(l => !/Saving<\/h4>/.test(l)).join("\n")));
 /* 20b a state without own numbers: the "Change" field defaults to the shown state */
 reset(); fr = openFrame();
 wiz(fr, {btns: ["shift_btn"], names: {shift_btn: "FX"}, group: "FX set", kind: "shift", members: ["pad_1", "pad_2", "pad_3"]});
@@ -363,22 +394,9 @@ fr.F(`st.bank[dev().key][1]=0`); sel(fr, ["pad_1", "pad_2"]); fr.F("renderSide()
 ck("20b plain state shown: no Change field, plain numbers", fr.F(`curScope()`) === "plain" && !fr.$("side").innerHTML.includes('id="mnScope"'));
 clickEl(fr, "shift_btn"); sel(fr, ["pad_1~bFX"]); fr.F("renderSide()");
 ck("20b one selected control of a shown state: the plain editor says what it changes (real names), the own editor comes first", /Changes “Normal”, not the shown “FX”/.test(fr.$("side").innerHTML) && fr.$("side").innerHTML.indexOf("Own message in") < fr.$("side").innerHTML.indexOf("MIDI message</h4>") && !/bank A/.test(fr.$("side").innerHTML), fr.$("side").innerHTML.slice(0, 200));
-/* 20c wizard step 4: a plain click adds / takes away a control */
-reset(); fr = openFrame();
-fr.F("startSetNew()"); clickEl(fr, "shift_btn"); fr.F("wizNext()"); fr.$("wgName").value = "G"; fr.F("wizNext()"); fr.F("wizNext()");
-ck("20c step 4 is open", fr.F(`st.setEd.step`) === 4);
-clickEl(fr, "pad_1"); clickEl(fr, "pad_2");
-ck("20c plain clicks add controls one by one (no Shift key)", fr.F(`[...st.sel.c].join()`) === "pad_1,pad_2" && /<b>2<\/b> controls selected/.test(fr.$("side").innerHTML), fr.F(`[...st.sel.c].join()`));
-clickEl(fr, "pad_1");
-ck("20c a plain click on a selected control takes it away", fr.F(`[...st.sel.c].join()`) === "pad_2");
-(fr.docL.click || []).forEach(f => f({target: {closest: () => ({dataset: {c: "pad_3"}})}, shiftKey: true, ctrlKey: false, metaKey: false, altKey: false}));
-ck("20c Shift-click still adds", fr.F(`[...st.sel.c].join()`) === "pad_2,pad_3");
-ck("20c step 4 text says click to add or take away", /click to add or take away/.test(fr.$("side").innerHTML));
-fr.F("wizNext()");
-ck("20c Done makes the set from the clicked controls", pend().banks && pend().banks[1].members.join() === "pad_2,pad_3", JSON.stringify(pend().banks));
-fr.F(`st.sel.c.clear()`); clickEl(fr, "pad_5");
-ck("20c outside step 4 a plain click still only selects one control", fr.F(`[...st.sel.c].join()`) === "pad_5"); clickEl(fr, "pad_6");
-ck("... and replaces the selection", fr.F(`[...st.sel.c].join()`) === "pad_6");
+/* 20c the colour of step 5 and of an active button is its own */
+{ const css = fs.readFileSync(path.join(libDir, "ctrl_v2.css"), "utf8"), col = {}; (css.match(/\.s\.(pick5|swc)\{[^}]*\}/g) || []).forEach(r => { col[r.slice(3, r.indexOf("{"))] = (r.match(/#[0-9a-f]{6}/i) || [""])[0]; });
+  ck("20c step 5 and an active button share one colour, a violet that no other state of the photo uses", col.pick5 && col.pick5 === col.swc && !new RegExp(col.pick5.slice(1), "i").test(css.replace(/\.s\.(pick5|swc)\{[^}]*\}/g, "")), JSON.stringify(col)); }
 /* 20d the row above the photo is always there */
 const css = fs.readFileSync(path.join(libDir, "ctrl_v2.css"), "utf8");
 ck("20d the set-info row has its own reserved line (the photo does not move when the first set is made)", /#layerInfo\{[^}]*flex:0 0 100%[^}]*min-height/.test(css));

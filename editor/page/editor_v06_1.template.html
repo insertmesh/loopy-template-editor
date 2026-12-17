@@ -265,8 +265,6 @@ body.setup .w{cursor:move;transition:none}
 .pall{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0;font-size:12px}
 .pall label{display:flex;align-items:center;gap:4px;cursor:pointer}
 body.noflags .flagdot{display:none}
-.w.layerhit{outline:3px dashed #fff;outline-offset:2px}
-body.dim .w:not(.layerhit){opacity:.25}
 .knob.stepped span{top:38%;bottom:auto;color:#fff;font-weight:600}
 .knob .sv{position:absolute;bottom:-4px;left:0;right:0;font-style:normal;font-size:var(--fs,12px);color:#fff}
 /* editor marks */
@@ -333,7 +331,7 @@ select.spguess{font-style:italic;color:#bbb !important}
     <span class="chip" id="clipchip" style="display:none" title="Actions on the clipboard. Right-click widgets → Paste actions (Ctrl+V)"></span>
     <button class="tb" id="applyall" style="display:none;border-color:var(--act);color:var(--act)" title="Make every action draft active in the editor">Apply all drafts</button>
     <button class="tb" id="chgbtn">Changes<span class="n" id="chgn">0</span></button>
-    <button class="tb" id="sheet" title="Bulk action edits stay in the Google Sheet">Actions Sheet ↗</button>
+    <button class="tb" id="csvact" title="Write every action of this project into a CSV file next to the project file">Export actions (CSV)…</button>
     <button class="tb primary" id="apply" title="Write all applied changes into the .lpproj (backup first)">Push to project…</button>
     <button class="tb" id="board" title="Write the current layout as a static preview HTML (idea board card preview)">Save as mockup ↗</button>
   </div>
@@ -365,8 +363,6 @@ select.spguess{font-style:italic;color:#bbb !important}
       <span><i class="dot" style="background:var(--nostate)"></i>no on/off state</span>
     </span>
     <span id="shint">Setup: click = select · Shift/Ctrl+click or drag a box = several · drag = move (snap 0.25, hold Alt = free) · white corner = resize (Shift = keep proportions) · arrows = nudge · Ctrl+D duplicate · Ctrl+C / Ctrl+V copy / smart-paste actions · Del delete · M mixer · Ctrl+Z / Ctrl+Y</span>
-    <span style="margin-left:auto">Show APC knob layer:</span>
-    <div class="seg" id="layers"></div>
   </div>
 </div>
 <div id="tip"></div>
@@ -384,7 +380,7 @@ const FLAGT = {ghost:"GHOST",dup:"DUPLICATE",label:"LABEL ERROR",target:"WRONG T
 const ICON = ["🎤","🎹","🎚️","🥁","🎼","🛠️","🧩"];
 const KINDNAME = {button:"Button",buttongrid:"Button grid",slider:"Slider",steppeddial:"Stepped dial",xypad:"XY pad",clipslicer:"Clip slicer",text:"Text",track:"Track / clip"};
 const SNAP = 0.25, FILE = "LP8x5_v0.5_export.lpproj", NEXT_ID = 10534;
-let cur = 0, layer = null, playing = false, t0 = performance.now(), mode = "play", tab = "w";
+let cur = 0, playing = false, t0 = performance.now(), mode = "play", tab = "w";
 const state = {}; // play-mode state per widget
 
 /* ---------- edit model: originals stay untouched, edits sit on top ---------- */
@@ -471,12 +467,6 @@ function pageBar(){
     const b = document.createElement("button"); b.innerHTML = ICON[i]+"<i></i>"; b.title = p.name;
     b.onclick = ()=>show(i); pb.appendChild(b);
   });
-  const seg = document.getElementById("layers");
-  ["off","VOLUME","PAN","SEND","DEVICE","SHIFT"].forEach(l=>{
-    const b=document.createElement("button"); b.textContent=l; if(l=="off") b.className="on";
-    b.onclick=()=>{layer = l=="off"?null:l; [...seg.children].forEach(x=>x.classList.toggle("on",x==b)); markLayer();};
-    seg.appendChild(b);
-  });
   document.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
   document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{ tab=b.dataset.t; if (tab=="m" && !mxOpen) mxToggle(true); renderPanel(); });
   document.getElementById("mxbtn").onclick = ()=>mxToggle();
@@ -500,7 +490,7 @@ function updateTop(){
   document.getElementById("undo").disabled = !undoS.length;
   document.getElementById("redo").disabled = !redoS.length;
   const dirty = new Set(changes().map(c=>c.page));
-  [...document.getElementById("pagebar").children].forEach((b,j)=>{ b.classList.toggle("on",j==cur); b.classList.toggle("dirty",dirty.has(j)); }); document.getElementById("mxbtn").classList.toggle("dirty",dirty.has(99));
+  [...document.getElementById("pagebar").children].forEach((b,k)=>{ const j = b.dataset.pg===undefined ? k : +b.dataset.pg; b.classList.toggle("on",j==cur); b.classList.toggle("dirty",dirty.has(j)); }); document.getElementById("mxbtn").classList.toggle("dirty",dirty.has(99));
 }
 
 /* ---------- render ---------- */
@@ -534,7 +524,7 @@ function render(){
     cv.appendChild(el);
   });
   const L = document.createElement("div"); L.id = "sel"; cv.appendChild(L);
-  markLayer(); drawSel();
+  drawSel();
 }
 function groupBox(){ // union of the selected frames: [x,y,w,h]
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
@@ -842,8 +832,7 @@ function renderPanel(){
   if (!items.length){
     const p=D.pages[cur], [mx,my]=DIMS[cur];
     P.innerHTML = `<h4>${esc(p.name)}</h4><div class="sub">Page ${p.n} · profile ${esc(p.profile)} · ${itemsOf(cur).length} widgets · grid ${fmt(mx)} × ${fmt(my)} units</div>
-      <div class="hint">Nothing selected.<br>• Click a widget to select it.<br>• Shift+click or drag a box on empty space to select several.<br>• Drag to move (snaps to 0.25 units; hold Alt for free).<br>• Drag the white corner to resize.<br>• Right-click a widget for the menu.</div>
-      <div class="k">Edited in the Google Sheet, not here</div><div class="hint">Actions per gesture, targets, Send MIDI. Button <b>Actions Sheet ↗</b> (top bar).</div>`;
+      <div class="hint">Nothing selected.<br>• Click a widget to select it.<br>• Shift+click or drag a box on empty space to select several.<br>• Drag to move (snaps to 0.25 units; hold Alt for free).<br>• Drag the white corner to resize.<br>• Right-click a widget for the menu.</div>`;
     return;
   }
   if (items.length>1){
@@ -874,7 +863,7 @@ function renderPanel(){
     <div class="k">Position and size (grid units)</div>
     <div class="xywh"><div><label>X</label><input type="number" step="0.25" min="0" id="fx" value="${fmt(x)}"></div><div><label>Y</label><input type="number" step="0.25" min="0" id="fy" value="${fmt(y)}"></div>
       <div><label>W</label><input type="number" step="0.25" min="0.25" id="fw" value="${fmt(w)}"></div><div><label>H</label><input type="number" step="0.25" min="0.25" id="fh" value="${fmt(h)}"></div></div>
-    <div class="k">Linked (edited in the Sheet)</div>
+    <div class="k">Linked</div>
     <div class="hint">${(it.gestures||[]).length} touch action(s) · ${(it.midi||[]).length} hardware binding(s)</div>
     <div class="hint" style="margin-top:4px"><a href="#" id="goact" style="color:var(--act)">Edit actions →</a></div>
     <div class="acts"><button class="tb" id="bsnap" title="Every edge to the nearest 0.25">Snap to grid (G)</button><button class="tb" id="bdup">Duplicate (Ctrl+D)</button><button class="tb" id="bdel">Delete (Del)</button>${changed?'<button class="tb" id="brev">Revert</button>':""}</div>`;
@@ -1115,7 +1104,7 @@ function actionCard(it, B, a, i, n){
     ${targetUI(it,B,a,i,r)}
     ${midi}${manualOptions(a,r)}
     ${rawN?`<details class="raw"><summary>Raw values in the file (${rawN})</summary>${paramRows(a)}</details>`:""}
-    <label>Timing</label><select data-f="t">${ACT.timings.map(t=>`<option ${t==a.t?"selected":""}>${t}</option>`).join("")}</select>
+    <label>Timing</label><select data-f="t">${ACT.timings.map(t=>`<option value="${esc(t)}" ${t==a.t?"selected":""}>${esc(teTimWord(t))}</option>`).join("")}</select>
   </div>`;
 }
 function makeActionR(r){
@@ -1125,6 +1114,7 @@ function makeActionR(r){
   const a = {n:0, act:id, rname:r.name, t:"Sequential", p, o:{}};
   const okSubj = c.subjects.find(s=>!isGhost(s) && kindOf({subj:s}, r)==k);
   a.subj = okSubj || defaultSubj(k);
+  teProfCtx(a);
   return a;
 }
 function defaultAction(kind, g){
@@ -1178,7 +1168,7 @@ function renderActions(P){
     on("[data-f]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.f;
       if (k=="act"){ const r=RA.find(x=>x.name==f.value); if(!r) return; const na=makeActionR(r); na.t=a.t; b.a[i]=na; openPick=null; }
       else a[k] = f.value; }));
-    on("[data-tk]","onchange", f=>upd(b=>{ b.a[i].subj = defaultSubj(f.value); openPick = f.value=="clip_specific" ? pickKey : null; pickPage=-1; }));
+    on("[data-tk]","onchange", f=>upd(b=>{ b.a[i].subj = defaultSubj(f.value); teProfCtx(b.a[i]); openPick = f.value=="clip_specific" ? pickKey : null; pickPage=-1; }));
     on("[data-subj]","onchange", f=>upd(b=>{ b.a[i].subj = f.value; }));
     on("[data-pick]","onclick", ()=>{ openPick = openPick==pickKey ? null : pickKey; renderPanel(); });
     on("[data-pp]","onclick", bt=>{ pickPage = +bt.dataset.pp; renderPanel(); });
@@ -1340,7 +1330,7 @@ function changeText(){
   return ["Template Editor mockup v05 · "+FILE+" · "+C.length+" change(s)"].concat(C.map(c=>`- ${PAGE_NAME(c.page)} · ${c.t}: ${strip(c.s)}`)).join("\n");
 }
 
-/* ---------- Apply (mock) + Sheet ---------- */
+/* ---------- Apply (mock) ---------- */
 function openApply(){
   const C = changes(), CW = C.filter(c=>!c.mx), nEdit=CW.filter(c=>c.cls=="edit").length, nNew=CW.filter(c=>c.cls=="new").length, nDel=CW.filter(c=>c.cls=="del").length;
   const now = new Date(), pad=n=>String(n).padStart(2,"0"), stamp=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
@@ -1351,7 +1341,7 @@ function openApply(){
   const nDr = draftCount();
   B.innerHTML = `<h2>Push to project: ${FILE}</h2>
     ${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply all drafts first</button></div>`:""}
-    <div class="hint">${C.length} change(s) from this editor (${C.length-CW.length} in the mixer) · Google Sheet (Actions tab): <i>no changes</i> (mock)</div>
+    <div class="hint">${C.length} change(s) from this editor (${C.length-CW.length} in the mixer)</div>
     ${(nNew||nDel)?`<div class="warn">⚠ ${nNew} new and ${nDel} deleted widget(s). Creating/deleting widgets is not tested on the iPad yet: the first real Apply with these needs one iPad test file.</div>`:""}
     ${untested?`<div class="warn">⚠ ${untested} action(s) use a gesture/action combination that is not in any real file yet. Loopy may ignore them. Test on the iPad first.</div>`:""}
     ${ghosts?`<div class="warn">⚠ ${ghosts} edited action(s) still point at a deleted target.</div>`:""}
@@ -1387,7 +1377,13 @@ function saveAsMockup(){
     }).catch(e=>toast("Save failed: " + esc(e && e.message || e)));
 }
 document.getElementById("board").onclick = saveAsMockup;
-document.getElementById("sheet").onclick = ()=>toast("Actions Sheet (Google)", "Optional bulk route: opens the Google Sheet 'LP8x5_v0.5_export' (Actions tab). Edits there come back as pending changes and go through the same Apply.");
+document.getElementById("csvact").onclick = async ()=>{
+  let r; try { const res = await fetch("/api/actions_csv", {method:"POST", headers:{"Content-Type":"application/json","X-TE":"1"}, body:"{}"}); r = await res.json(); } catch (e) { r = {ok:false, error:"The editor server did not answer."}; }
+  if (!r.ok) return toast("Export actions (CSV)", r.error || "The CSV could not be written.");
+  const pend = tePendingN0(), appl = teAppliedN0();
+  toast("Written: "+r.file+" ("+r.rows+" rows) next to the project file.", pend ? "You have changes that are not applied yet. They are not in the file, so they are not in the CSV." : (appl ? "Applied changes are not saved to the project file yet: they are not in the CSV until you save." : ""));
+};
+const tePendingN0 = ()=>{ try { return tePendingDiff().n; } catch (e) { return 0; } }, teAppliedN0 = ()=>{ try { return teAppliedCount(); } catch (e) { return 0; } };
 document.getElementById("chgbtn").onclick = ()=>{ if (mode!="setup") setMode("setup"); tab="c"; renderPanel(); };
 document.getElementById("applyall").onclick = applyAllDrafts;
 document.getElementById("undo").onclick = undo; document.getElementById("redo").onclick = redo;
@@ -1473,14 +1469,6 @@ function moveTip(e){
   if (x+T.offsetWidth>innerWidth-8) x = e.clientX-T.offsetWidth-16;
   if (y+T.offsetHeight>innerHeight-8) y = Math.max(8, innerHeight-T.offsetHeight-8);
   T.style.left=x+"px"; T.style.top=y+"px";
-}
-function markLayer(){
-  document.body.classList.toggle("dim", !!layer);
-  document.querySelectorAll("#canvas .w").forEach(el=>{
-    const it = el._it; if(!it) return;
-    const hit = layer && (it.midi||[]).some(m=> m.includes(layer+" layer") || (layer=="SHIFT" && m.includes("SHIFT held")));
-    el.classList.toggle("layerhit", !!hit);
-  });
 }
 document.getElementById("tips").onchange = e=>document.body.classList.toggle("notips", !e.target.checked);
 document.getElementById("flags").onchange = e=>document.body.classList.toggle("noflags", !e.target.checked);
@@ -2679,7 +2667,7 @@ function renderMulti(P, items){
     const keys = [...new Set(grp.hits.flatMap(x=>Object.keys(x.a.p||{}).filter(q=>q!="Message Is Custom")))];
     const rowsF = [["t","Timing", x=>x.a.t]].concat(keys.map(q=>["p:"+q, q, x=>(x.a.p||{})[q]]));
     rowsF.forEach(([fk, lab, get])=>{ const vals = [...new Set(grp.hits.map(x=>spVal(get(x))))];
-      h += `<label>${esc(lab)}</label><div class="mrow">${vals.length>1?`<span class="mixed">mixed (${vals.length})</span>`:""}<select data-mf="${esc(fk)}">${vals.length>1?`<option value="">— keep each —</option>`:""}${(fk=="t"?[...new Set([...vals, ...ACT.timings])]:vals).map(v=>`<option value="${esc(v)}" ${vals.length==1&&v==vals[0]?"selected":""}>${esc(v)}${vals.length>1&&vals.includes(v)?" · "+grp.hits.filter(x=>spVal(get(x))==v).length+"×":""}</option>`).join("")}</select>${fk!="t"?`<input type="text" data-mv="${esc(fk)}" placeholder="other value" title="Type a value (number, true/false, text or JSON) → Enter = set on all ${k}">`:""}</div>`; });
+      h += `<label>${esc(lab)}</label><div class="mrow">${vals.length>1?`<span class="mixed">mixed (${vals.length})</span>`:""}<select data-mf="${esc(fk)}">${vals.length>1?`<option value="">— keep each —</option>`:""}${(fk=="t"?[...new Set([...vals, ...ACT.timings])]:vals).map(v=>`<option value="${esc(v)}" ${vals.length==1&&v==vals[0]?"selected":""}>${esc(fk=="t"?teTimWord(v):v)}${vals.length>1&&vals.includes(v)?" · "+grp.hits.filter(x=>spVal(get(x))==v).length+"×":""}</option>`).join("")}</select>${fk!="t"?`<input type="text" data-mv="${esc(fk)}" placeholder="other value" title="Type a value (number, true/false, text or JSON) → Enter = set on all ${k}">`:""}</div>`; });
     h += `<div class="acts" style="margin-top:6px"><button class="tb" data-mrm>Remove from ${k==1?esc(grp.hits[0].it.label||"this widget"):"all "+k}</button>${others.length?`<button class="tb" data-madd>Add to the other ${others.length}</button>`:""}</div></div>`;
   });
   h += `<div class="acts" style="margin-top:6px"><button class="tb" id="maddall">＋ Add action to all ${m}</button></div>

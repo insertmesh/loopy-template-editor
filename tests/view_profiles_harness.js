@@ -11,8 +11,9 @@ const DEV = "Test Pad", OTHER = "Other Pad", GPATH = "G:/one.lpcontrolprofile", 
 const shape = (x, y, type) => ({x, y, w: 8, h: 10, type: type || "button"});
 const VIEWS = {[DEV]: {short: "Test pad", img: "x.png", imgW: 1000, imgH: 500, crop: {x: 0, y: 0, w: 100, h: 100},
   shapes: {pad_1: shape(5, 5), pad_2: shape(15, 5), pad_3: shape(25, 5), pad_4: shape(35, 5), knob_1: shape(5, 50, "encoder"), knob_2: shape(15, 50, "encoder"),
-    shift_key: shape(60, 5), set_1: shape(60, 20), set_2: shape(70, 20)}, nomap: [], banks: [],
-  layers: {layerKey: {id: "shift_key", label: "Shift"}, shiftNames: {}, setKeys: [{id: "set_1", label: "Vol", name: "Volume"}, {id: "set_2", label: "Snd", name: "Send"}], shiftIds: "^pad_", setIds: "^knob_"}}};
+    shift_key: shape(60, 5), set_1: shape(60, 20), set_2: shape(70, 20)}, nomap: [],
+      banks: [{name: "Shift", kind: "shift", ids: "^pad_", keys: [{label: "Normal"}, {id: "shift_key", label: "Shift", q: "0001", unmapped: true, names: {}}]},
+    {name: "Set", kind: "bank", requires: "shift_key", ids: "^knob_", keys: [{id: "set_1", label: "Vol", setName: "Volume", q: "0002"}, {id: "set_2", label: "Snd", setName: "Send", q: "0004"}]}]}};
 const PICS = {[DEV]: {controls: [
   {id: "pad_1", label: "Pad 1", kind: "note", num: 36, ch: 1, type: "button"}, {id: "pad_2", label: "Pad 2", kind: "note", num: 37, ch: 1, type: "button"},
   {id: "pad_3", label: "Pad 3", kind: "note", num: 38, ch: 1, type: "button"}, {id: "pad_4", label: "Pad 4", kind: "note", num: 39, ch: 1, type: "button"},
@@ -48,6 +49,7 @@ const PROJ = {P: [prow("90247f", 101, "Rec", "p0"), prow("90257f", 102, "Play", 
 const store = {};                                                     // the browser's local storage, kept between two "opens" of the view
 const lstore = {getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }};
 let pending = {};                                                      // what the editor page holds as pending global edits (E.ctrlGlobals)
+let undoCalls = 0;
 const staged = [];                                                     // every stageGlobal call
 let toasts = [], made = [], docL = {}, stageFor = [];
 
@@ -66,7 +68,7 @@ function openFrame(){
   const parentWin = {};
   const win = {parent: parentWin, addEventListener(){}, innerWidth: 1000, innerHeight: 800};
   parentWin.LP_CTRL = {views: JSON.parse(JSON.stringify(VIEWS)), pictures: JSON.parse(JSON.stringify(PICS)), layout: JSON.parse(JSON.stringify(LAYOUT)), files: [], pageLinks: {}};
-  parentWin.CTRL_API = {profileList: () => [{name: "P"}, {name: "Q"}], devicesOf: () => ({[DEV]: "dev.file"}), effective: (p) => PROJ[p] || [], links: () => ({}), stageLinks(){}, stageFor(...a){ stageFor.push(a); },
+  parentWin.CTRL_API = {profileList: () => [{name: "P"}, {name: "Q"}], devicesOf: () => ({[DEV]: "dev.file"}), effective: (p) => PROJ[p] || [], links: () => ({}), stageLinks(){}, canUndo: () => true, undo(){ undoCalls++; }, batch: fn => fn(), stageFor(...a){ stageFor.push(a); },
     openList(){}, applyAndPush(){}, profileOps: {info: n => ({name: n, source: "x", busy: false, refs: 0, state: "file"}), devices: () => [], create(){}, run(){}}, close(){}, shapes: () => ({}), openGlobals(){}, parseTrig, words: () => "",
     globals: () => JSON.parse(JSON.stringify(pending)),
     stageGlobal(p, g){ staged.push({path: p, g: JSON.parse(JSON.stringify(g))}); if (!g || !(g.edits || []).length) delete pending[p]; else pending[p] = JSON.parse(JSON.stringify(g)); return 1; }};
@@ -98,12 +100,12 @@ e = padEl("pad_3");
 ck("pad 3 (Q only, Q not viewed): nothing drawn on it", !!e && !e.innerHTML.includes("Undo") && !e.innerHTML.includes("mcount"), e && e.innerHTML);
 /* 3. several viewed profiles on pad 1: P (Rec), G One (Rec), after ticking Q (Stop) three */
 e = padEl("pad_1");
-ck("pad 1 is mapped in P and in the ticked global profile: ONE badge with 2, no target name drawn", !!e && (e.innerHTML.match(/class="mcount"/g) || []).length === 1 && />2</.test(e.innerHTML) && !e.innerHTML.includes("Rec</span>") && !/>Rec</.test(e.innerHTML), e && e.innerHTML);
+ck("pad 1 is mapped in P and in the ticked global profile: ONE badge with 2, no target name drawn", !!e && (e.innerHTML.match(/class="mcount( both)?"/g) || []).length === 1 && />2</.test(e.innerHTML) && !e.innerHTML.includes("Rec</span>") && !/>Rec</.test(e.innerHTML), e && e.innerHTML);
 tick("Q", true);
 e = padEl("pad_1");
-ck("tick Q too: the badge says 3, still exactly one badge and no names on top of each other", !!e && (e.innerHTML.match(/class="mcount"/g) || []).length === 1 && />3</.test(e.innerHTML) && !/>(Rec|Stop)</.test(e.innerHTML), e && e.innerHTML);
+ck("tick Q too: the badge says 3, still exactly one badge and no names on top of each other", !!e && (e.innerHTML.match(/class="mcount( both)?"/g) || []).length === 1 && />3</.test(e.innerHTML) && !/>(Rec|Stop)</.test(e.innerHTML), e && e.innerHTML);
 ck("the tooltip lists every profile with its target", ["P:", "Q:", "G One:"].every(t => e.title.includes(t)) && e.title.includes("Rec") && e.title.includes("Stop"), e && e.title);
-ck("pad 3 is used by Q and by an (invalid) global mapping: two profiles, one badge", (padEl("pad_3").innerHTML.match(/class="mcount"/g) || []).length === 1);
+ck("pad 3 is used by Q and by an (invalid) global mapping: two profiles, one badge", (padEl("pad_3").innerHTML.match(/class="mcount( both)?"/g) || []).length === 1);
 tick(G1, false);
 e = padEl("pad_3");
 ck("with the global profile hidden, pad 3 shows Q's target, no badge", !!e && e.innerHTML.includes("Undo btn") && !e.innerHTML.includes("mcount"), e && e.innerHTML);
@@ -112,7 +114,7 @@ tick(G1, true);
 F(`st.page=0; renderAll()`);
 const widHtml = k => { const h = fr.$("page").innerHTML, i = h.indexOf('data-w="' + k + '"'); if (i < 0) return null; const j = h.indexOf('data-w="', i + 5); return h.slice(i, j < 0 ? h.length : j); };
 const w101 = widHtml("101"), w104 = widHtml("104");
-ck("widget Rec is controlled by P and G One: one count badge on the page", !!w101 && (w101.match(/class="mcount"/g) || []).length === 1 && />2</.test(w101), w101);
+ck("widget Rec is controlled by P and G One: one count badge on the page", !!w101 && (w101.match(/class="mcount( both)?"/g) || []).length === 1 && />2</.test(w101), w101);
 ck("widget Undo btn is controlled by Q only: no badge", !!w104 && !w104.includes("mcount"), w104);
 /* 5. the side panel lists every mapping with its profile, a Remove button each, and Move for those outside the edited profile */
 F(`st.sel.c.clear(); st.sel.c.add("pad_1"); renderAll()`);
@@ -121,7 +123,7 @@ ck("side panel of pad 1: the edited mapping and two viewed ones, each with Remov
 ck("... profile names are written on the cards", side.includes("profile Q") && side.includes("G One"));
 ck("... Move to P is offered for the two viewed profiles that are not edited (once enabled for Q, not for the global read-only?)", (side.match(/data-move=/g) || []).length === 2);
 ck("... the fact is said once: one list heading, no extra note or warning line", /Also mapped in other viewed profiles \(2\)/.test(side) && !/3 viewed profiles/.test(side) && !side.includes("Also used by the viewed profile"));
-ck("... the mappings come right under the heading, before MIDI message and Shift / Bank", side.indexOf("data-del=") < side.indexOf("MIDI message") && side.indexOf("MIDI message") < side.indexOf("Make this a Shift"));
+ck("... the mappings come right under the heading, before the MIDI message (the Shift / Bank link is gone with the wizard)", side.indexOf("data-del=") < side.indexOf("MIDI message") && !side.includes("Make this a Shift"));
 /* 6. the warning when mapping */
 F(`st.sel.c.clear(); st.sel.c.add("pad_3"); renderAll()`);
 const nb0 = F("binds.length"), nP0 = F(`binds.filter(b=>b.prof==="P").length`);
@@ -145,35 +147,38 @@ ck("... P is unchanged", F(`binds.filter(b=>b.prof==="P").length`) === nP0 + 2);
 const nG = F(`binds.filter(b=>b.glob).length`);
 F(`removeMap(binds.find(b=>b.glob&&b.trig==="90247f"))`);
 ck("remove in the viewed (not edited) global profile: the row is gone and a del change is recorded", F(`binds.filter(b=>b.glob).length`) === nG - 1 && F(`st.changes.some(c=>c.kind==="del"&&c.b.glob)`));
-fr.$("undoBtn").onclick(); fr.$("undoBtn").onclick();
-ck("Undo brings both back", F(`binds.filter(b=>b.prof==="Q").length`) === nQ && F(`binds.filter(b=>b.glob).length`) === nG);
+const u0 = undoCalls; fr.$("undoBtn").onclick(); fr.$("undoBtn").onclick();
+ck("Undo asks the editor to take a step back each time", undoCalls === u0 + 2);
+pending = {}; fr = openFrame();
 /* 8. move a mapping of a viewed profile into the edited profile */
 const pN = F(`binds.filter(b=>b.prof==="P").length`);
 ck("Move is disabled for a mapping already in the edited profile, with a reason", F(`moveWhyNot(binds.find(b=>b.prof==="P"))`) !== "");
 ck("Move is allowed for a widget mapping in viewed Q", F(`moveWhyNot(binds.find(b=>b.prof==="Q"&&b.trig==="90267f"))`) === "", F(`moveWhyNot(binds.find(b=>b.prof==="Q"&&b.trig==="90267f"))`));
 F(`moveMap(binds.find(b=>b.prof==="Q"&&b.trig==="90267f"))`);
+ck("Move: the control is also mapped in a third viewed profile, so the clash dialog opens first and nothing moved yet", fr.$("clashDlg").style.display === "flex" && F(`binds.filter(b=>b.prof==="P").length`) === pN);
+fr.$("clashKeep").onclick();
 ck("move from viewed project profile Q to the edited P: P has it, Q does not", F(`binds.filter(b=>b.prof==="P").length`) === pN + 1 && F(`binds.some(b=>b.prof==="P"&&b.trig==="90267f"&&b.actions[0].targets[0].id===104)`) && !F(`binds.some(b=>b.prof==="Q"&&b.trig==="90267f")`));
 const gMoved = F(`binds.filter(b=>b.glob&&b.trig==="90257f#0001").length`);
 ck("Move of a mapping with a Shift layer is refused until that layer is shown, with a reason", F(`moveWhyNot(binds.find(b=>b.glob&&b.trig==="90257f#0001"))`) !== "");
-F(`st.layer[${DEVQ}]="shift"`);
+F(`st.bank[${DEVQ}][0]=1`);
 ck("... with the layer shown it is allowed", F(`moveWhyNot(binds.find(b=>b.glob&&b.trig==="90257f#0001"))`) === "", F(`moveWhyNot(binds.find(b=>b.glob&&b.trig==="90257f#0001"))`));
 F(`moveMap(binds.find(b=>b.glob&&b.trig==="90257f#0001"))`);
 ck("move from the viewed global profile to the edited project profile P", F(`binds.filter(b=>b.glob&&b.trig==="90257f#0001").length`) === gMoved - 1 && F(`binds.some(b=>b.prof==="P"&&b.trig==="90257f#0001")`));
 ck("Group Mute (read-only global action) cannot be moved", F(`moveWhyNot(binds.find(b=>b.glob&&b.trig==="90277f"))`) !== "");
-F(`st.layer[${DEVQ}]="base"`);
+F(`st.bank[${DEVQ}][0]=0`);
 /* 9. edit a global profile like a project profile: select it as the edited profile, map, remove, change */
 fr = openFrame(); F(`st.page=0`);
 F(`$("profSel").onchange({target:{value:${JSON.stringify(G1)}}})`);
-ck("choosing a global profile in 'Edit profile' makes it the edited profile", F("isGlob(curProf())") && F("viewedGlob().name") === "G One");
+ck("choosing a global profile in 'Active profile' makes it the edited profile", F("isGlob(curProf())") && F("viewedGlob().name") === "G One");
 ck("the edit dropdown lists project and global profiles in two groups and 'Open another file'", /Project profiles/.test(fr.$("profSel").innerHTML) && /Global profiles/.test(fr.$("profSel").innerHTML) && /Open another file/.test(fr.$("profSel").innerHTML));
 ck("an edited global profile is viewed even if its tick is off", (tick(G1, false), F(`viewedHas(${DEVQ}, ${JSON.stringify(G1)})`)) === true);
 tick(G1, true);
 const nG2 = F("binds.length");
 F(`addMap(ctrlById("pad_2"), "Press", allT["103"], "Press")`);
-F(`addMap(ctrlById("knob_2~k1"), "Turn", allT["105"], "Value")`);
+F(`addMap(ctrlById("knob_2~q0002"), "Turn", allT["105"], "Value")`);
 ck("Map works in the edited global profile", F("binds.length") === nG2 + 2 && F(`binds.filter(b=>b.isNew&&b.glob).length`) === 2);
 F(`removeMap(binds.find(b=>b.glob&&b.trig==="90247f"))`);
-F("doSave()");
+F("flush()");
 const last = staged[staged.length - 1];
 ck("Remove + Map in the global profile are staged for the saved copy (same flow as a project profile)", !!last && last.path === GPATH && last.g.edits.some(x => x.trig === "90247f" && x.remove) && last.g.edits.length === 3, last && JSON.stringify(last.g.edits));
 ck("New is enabled; Copy, Rename and Delete are disabled for a global profile, each with a reason", F(`$("pNew").disabled`) === false && ["pCopy", "pRen", "pDel"].every(i => fr.$(i).disabled === true && fr.$(i).title.length > 10));

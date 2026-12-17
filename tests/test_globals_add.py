@@ -97,6 +97,27 @@ try:
     r = refused(lambda: G.prepare(base, {"size": 1, "sha256": "x"}))
     ck("a profile that changed since the page read it is refused (stale check)", r and "changed on disk" in r, r)
 
+    print("C2) Scene Activate, Undo, Redo, Clock Pause, Group Mute / Parameter / Mixer Solo, in the form found in real files")
+    gnames = sorted({d.get("name") for t, d in p.objs.values() if t == "Group" and d.get("name")})
+    mkA = lambda t, ident, subj=None: [{"trig": t, "actions": [{"make": "action", "id": ident, **({"subj": subj} if subj is not None else {})}]}]
+    def made(edits):
+        plist, _ = G.apply_edits(g, edits, p)
+        return {b["Trigger"]: b["Actions"] for b in plist["Bindings"]}
+    got = made(mkA("90227f", "Undo") + mkA("90237f", "Redo") + mkA("90247f", "Clock Pause") + mkA("90257f", "Scene Activate", "1"))
+    ck("Undo / Redo / Clock Pause: no Subject, empty Parameters, Sequential",
+       all(got[t] == [{"Identifier": i, "Parameters": {}, "Timing": "Sequential"}] for t, i in (("90227f", "Undo"), ("90237f", "Redo"), ("90247f", "Clock Pause"))), got)
+    ck("Scene Activate: the page number from 0 as text", got["90257f"] == [{"Identifier": "Scene Activate", "Parameters": {}, "Subject": "1", "Timing": "Sequential"}], got["90257f"])
+    if gnames:
+        n0 = gnames[0]
+        got = made(mkA("90267f", "Group Mute", "Group " + n0) + mkA("90277f", "Group Parameter", "Group " + n0) + mkA("90287f", "Group Mixer Solo", "Group " + n0))
+        ck("Group Mute: Subject 'Group <name>', empty Parameters", got["90267f"] == [{"Identifier": "Group Mute", "Parameters": {}, "Subject": "Group " + n0, "Timing": "Sequential"}], got["90267f"])
+        ck("Group Parameter: Parameter Balance", got["90277f"][0]["Parameters"] == {"Parameter": "Balance"} and got["90277f"][0]["Subject"] == "Group " + n0)
+        ck("Group Mixer Solo: All Channels false", got["90287f"][0]["Parameters"] == {"All Channels": False})
+        ck("a group the project does not have is refused", refused(lambda: G.apply_edits(g, mkA("90267f", "Group Mute", "Group No Such Group"), p)))
+    ck("a scene the project does not have is refused", refused(lambda: G.apply_edits(g, mkA("90257f", "Scene Activate", str(len(pages))), p)))
+    ck("an action that is not on the list is refused (Clips are not invented)", refused(lambda: G.apply_edits(g, mkA("90257f", "Track Play/Stop", "1"), p)))
+    ck("Undo with a subject is refused", refused(lambda: G.apply_edits(g, mkA("90257f", "Undo", "1"), p)))
+
     print("D) the old Global profiles page is gone")
     ck("no globals.html", not (LIB / "globals.html").exists())
 finally:

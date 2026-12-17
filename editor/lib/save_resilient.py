@@ -30,7 +30,7 @@ from lp_core import PushError, HardStop, Gone, NothingToWrite
 # kinds whose items are wired together by uid and must be written or skipped as one (a new row without the references
 # that hold it is a dead row; a reference to a row that was skipped would dangle)
 STRONG = {"create", "refs", "mx_add", "mx_refs", "mx_p"}
-OPTION_KEYS = ("ghosts", "version", "withClips")
+OPTION_KEYS = ("ghosts", "version", "withClips", "pageOrder")
 
 
 class Item:

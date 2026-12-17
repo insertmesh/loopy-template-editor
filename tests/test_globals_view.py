@@ -123,11 +123,24 @@ try:
         ck("  ... a position that is not in the project resolves to no widget (shown as invalid)", rows["90217f"]["actions"][0]["target"]["id"] is None)
         ck("  ... Group Mute, Undo and Scene Activate are read-only", all(not rows[t]["actions"][0]["editable"] for t in ("90227f", "90237f", "90247f")))
         ck("  ... the Shift and the encoder-set triggers keep their suffix", "90207f#0001" in rows and "r:b030#0002" in rows)
+        picked = []
+        old_pick = es.native_pick
+        es.native_pick = lambda kind, initialdir=None, defaultname="": (picked.append(kind) or str(orig))
+        try:
+            pk = post("/api/globals/pick")
+            pd = post("/api/globals/pickdir")
+            es.native_pick = lambda *a, **k: ""
+            pc = post("/api/globals/pick")
+        finally:
+            es.native_pick = old_pick
+        ck("Browse… opens the file picker and returns the profile it read", picked == ["globals", "globalsdir"] and pk.get("ok") and pk["name"] == "Synth One" and pd.get("ok"), json.dumps(pk)[:120])
+        ck("a cancelled picker changes nothing", pc.get("ok") is False and pc.get("cancelled") is True)
+        ck("the picker offers *.lpcontrolprofile.zip files and, in its own button, a .lpcontrolprofile folder", "*.zip" in es._DIALOG_CODE and "askdirectory" in es._DIALOG_CODE and "lpcontrolprofile.zip" in es._DIALOG_CODE)
         one = post("/api/globals/read", {"path": str(orig)})
         ck("the single read still works (Open another file uses it)", one.get("ok") and one["name"] == "Synth One" and len(one["rows"]) == len(BINDINGS))
         ck("a made-up path is refused", post("/api/globals/read", {"path": str(tmp / "nothing.lpcontrolprofile")}).get("ok") is False)
         st, body = get("/ctrl2")
-        ck("the Controllers page (/ctrl2) answers and carries the View and Edit profile dropdowns", st == 200 and b'id="viewPanel"' in body and b"loadGlobalProfiles" in body)
+        ck("the Controllers page (/ctrl2) answers and carries the View and Active profile dropdowns", st == 200 and b'id="viewPanel"' in body and b"loadGlobalProfiles" in body)
         st, body = get("/globals")
         ck("the old separate Global profiles page is gone (404)", st == 404)
         ck("every profile comes with a token (size + sha256) for the stale check", all(isinstance(i.get("token"), dict) and "sha256" in i["token"] for i in good.values()))
@@ -206,7 +219,7 @@ try:
     guide = HERE.parent / "docs" / "guide"
     g7 = (guide / "07-controllers.md").read_text(encoding="utf-8")
     g8 = (guide / "08-global-profiles.md").read_text(encoding="utf-8")
-    ck("guide 07: global profiles in the Controllers view (View / Edit profile, badge, warning)", "View profiles" in g7 and "Edit profile" in g7 and "warning" in g7.lower())
+    ck("guide 07: global profiles in the Controllers view (View / Active profile, badge, warning)", "View profiles" in g7 and "Active profile" in g7 and "warning" in g7.lower())
     ck("guide 08: overwritten under its own name, old copy in archive, read-only actions", "archive" in g8 and "own name" in g8 and "read-only" in g8.lower() and "Controllers" in g8 and "/globals" not in g8)
     page = (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text(encoding="utf-8")
     ck("the generated editor page still offers the pending global entry (stageGlobal)", "teGlobalStage" in page and "A.stageGlobal" in page)

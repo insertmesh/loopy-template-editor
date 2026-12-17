@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 import ctrl_view
+import decode_actions
 import global_profiles
 import lp_core
 import save_flow
@@ -39,7 +40,8 @@ def _gesture(msg, trig):
 
 
 def _action_words(a):
-    return (a.get("id") or "") + (" · " + a["wa"] if a.get("wa") else "")
+    w = decode_actions.mute_word(a.get("id"), a.get("params"))
+    return (a.get("id") or "") + (" · " + a["wa"] if a.get("wa") else "") + (" · " + w if w else "")
 
 
 def _midi(msg):
@@ -80,7 +82,7 @@ def _global_rows(g, project, pics):
         for a in r["actions"]:
             tg = a.get("target")
             if tg:
-                name = tg["pos"][0].replace("Widget", "") + (" “" + tg["title"] + "”" if tg.get("title") else
+                name = ("Clip" if tg["pos"][0] == "Track" else tg["pos"][0].replace("Widget", "")) + (" “" + tg["title"] + "”" if tg.get("title") else
                        " number %d on page %d" % (tg["pos"][2] + 1, tg["pos"][1] + 1))
                 where = ("page %d %s" % (tg["pos"][1] + 1, tg["page_title"])).strip() if tg.get("page_title") else "page %d" % (tg["pos"][1] + 1)
             else:
@@ -137,17 +139,17 @@ def rows_for(project_path, ids, global_paths):
     return rows
 
 
-def write(project_path, rows, now=None):
+def write(project_path, rows, now=None, columns=None, tag="controllers"):
     """Write the CSV next to the project: <project key>_controllers_<date>_<time>.csv (-2, -3 ... when taken). -> path."""
     project_path = Path(project_path)
     now = now or datetime.now()
     sep = save_flow.windows_list_separator()
     buf = io.StringIO(newline="")
     w = csv.writer(buf, delimiter=sep, quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
-    for r in [COLUMNS] + rows:
+    for r in [columns or COLUMNS] + rows:
         w.writerow([save_flow.csv_cell(c) for c in r])
     data = b"\xef\xbb\xbf" + buf.getvalue().encode("utf-8")
-    base = "%s_controllers_%s" % (save_flow.project_key(project_path.stem), now.strftime("%Y-%m-%d_%H%M%S"))
+    base = "%s_%s_%s" % (save_flow.project_key(project_path.stem), tag, now.strftime("%Y-%m-%d_%H%M%S"))
     n = 1
     while True:
         path = project_path.parent / (base + ("" if n == 1 else "-%d" % n) + ".csv")

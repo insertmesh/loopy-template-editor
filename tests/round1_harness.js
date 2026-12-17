@@ -77,7 +77,7 @@ function finish(name, g, extra){
     const c = (P.create || []).find(x=>x.type == "HardwareAudioSource");
     ck("2a a placeholder input is carried as create + refs, marked as a placeholder", !!c && c.placeholder === true && (P.refs || []).some(r=>r.key == "audioSources"), q(P.create));
     ck("2b the safety net lists nothing as not written", out.input_placeholder.cov.length === 0 && out.input_placeholder.unw === 0, q(out.input_placeholder));
-    ck("2c the Changes list says it is a placeholder", R(`changes().some(c=>/placeholder/.test(c.t))`));
+    ck("2c the Changes list says a new input was created", R(`changes().some(c=>/New hardware input/.test(c.t) && /created/.test(c.s))`));
     out._ph = {name: "R2 Input"};
   }
   { const g = loadPage(), R = g.R;      // a button and an action aimed at the new input and at the new bus, same save

@@ -276,7 +276,7 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   // the page may not name a controller model / a widget kind in generic wording of the new flow
   const src = fs.readFileSync(path.join(outDir, "draft_flow_page.js"), "utf8");
   ck("G4 the new flow's own wording is general: no 'pad', no controller model name", !/\bpads?\b/i.test(src.replace(/\/\*[\s\S]*?\*\//g, "")) && !/APC|MPD|nano|Launchpad|Circuit/i.test(src));
-  ck("G5 top bar: Apply to draft (N) is in the top row (visible on every page and view), before the Changes button", /<div id="top">[\s\S]*?id="teapply"[\s\S]*?id="chgbtn"[\s\S]*?<div id="main">/.test(fs.readFileSync(pageFile, "utf8")));
+  ck("G5 top bar (build 5, Part C): Changes, Apply to draft (N), Cancel draft and the three save buttons are in the second row of the top bar (visible on every page and view), in that order", /<div id="top">[\s\S]*?<div id="tbr2">[\s\S]*?id="chgbtn"[\s\S]*?id="teapply"[\s\S]*?id="tecancel"[\s\S]*?id="apply"[\s\S]*?id="tesavever"[\s\S]*?id="btnsaveas"[\s\S]*?<div id="main">/.test(fs.readFileSync(pageFile, "utf8")));
 
   /* ===== H. local Apply buttons, hardware drafts, new items, save points, library ===== */
   pg = loadPage(); ({R, J} = pg);
@@ -315,6 +315,125 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   ck("H9 otherwise it is removed at once (immediate, not a Changes entry) and the Undo button is offered", pg.fetchLog.some(f => f.url === "/api/plugins/remove" && f.body.key === "k1") && R("changes().length") === 0 && R("PLUGINS_TAB.V.removed.token") === "20260101T000000_k1");
   await R(`PLUGINS_TAB.unremoveLib()`);
   ck("H10 Undo asks the server to put the entry back", pg.fetchLog.some(f => f.url === "/api/plugins/restore" && f.body.token === "20260101T000000_k1"));
+
+  /* ===== I. (build 5) Cancel draft ===== */
+  pg = loadPage(); ({R, J} = pg);
+  R("teUpdateTopDf()");
+  ck("I1 Cancel draft is disabled when Apply to draft is", R("document.getElementById('tecancel').disabled") === true && R("document.getElementById('teapply').disabled") === true);
+  mv(pick.a, 1); R(`commit(()=>setEdit(${JSON.stringify(pick.b)}, {label: "Cancel test"}))`);
+  R("teApplyAll({quiet: true})");
+  mv(pick.c, 2); R(`commit(()=>{ const p = D.pages.find(q=>!q.isNew && q.sid!=null); p.name = "Cancel page"; setEdit(p.sid, {label: "Cancel page"}); })`);
+  R("teUpdateTopDf()");
+  const nApplied = APP(), nPend = N();
+  ck("I2 with edits waiting both buttons are active", nPend >= 2 && R("document.getElementById('tecancel').disabled") === false && R("document.getElementById('teapply').disabled") === false);
+  R("document.getElementById('tecancel').onclick()");
+  ck("I3 Cancel draft drops the not-applied edits of every page and keeps the Changes list", N() === 0 && APP() === nApplied && R(`itemByUid(${JSON.stringify(pick.c)}).frame[0]`) === R(`rawOf(${JSON.stringify(pick.c)}).frame ? rawOf(${JSON.stringify(pick.c)}).frame[0] : itemByUid(${JSON.stringify(pick.c)}).frame[0]`) && R("D.pages.find(q=>!q.isNew && q.sid!=null).name") !== "Cancel page", N() + " " + APP());
+  R("teUpdateTopDf()");
+  ck("I4 afterwards both buttons are disabled again", R("document.getElementById('tecancel').disabled") === true && R("document.getElementById('teapply').disabled") === true);
+  ck("I5 no toast is shown by the button", !/discarded/i.test(pg.toast()), pg.toast());
+  R("teBkNow(true)");
+  { const pgb = loadPage({storage: Object.assign({}, pg.store)}); pgb.timers.forEach(f => f());
+    ck("I5b the session backup after Cancel draft matches: a reload brings back the applied entries and nothing pending", pgb.R("changes().length") === APP() && pgb.R("tePendingDiff().n") === 0, pgb.R("changes().length") + " " + pgb.R("tePendingDiff().n")); }
+  R("undo()");
+  ck("I6 one Ctrl+Z brings the dropped edits back", N() === nPend && APP() === nApplied, N() + " " + APP());
+  R("redo()");
+  ck("I7 redo drops them again", N() === 0);
+
+  /* ===== J. (build 5) MIDI tab: one dropdown of the loaded controllers ===== */
+  pg = loadPage(); ({R, J} = pg);
+  R(`window.LP_CTRL = {devNames: ["Pad Box", "Key Box"]}; HW.length = 0; HW.push({prof: "P", dev: "d1", device: "Pad Box", i: 0, trig: "90247f", acts: [{j: 0, id: "Press", subj: "", params: {}, t: ""}]}, {prof: "P", dev: "d2", device: "Old Box", i: 0, trig: "90257f", acts: [{j: 0, id: "Press", subj: "", params: {}, t: ""}]});
+    const it = itemsOf(cur)[0]; it.midi = ["Pad Box 90247f \u2192 Press   [profile P]", "Old Box 90257f \u2192 Press   [profile P]"]; sel.clear(); sel.add(it.uid); E.midiBindings = {};`);
+  const hP = pg.doc.getElementById("__midi"); R("renderMidi(document.getElementById('__midi'))");
+  let mh = hP.innerHTML;
+  ck("J1 one dropdown lists All controllers, the loaded controllers, and a device only a binding names", /<select id="midi-dev">/.test(mh) && /All controllers/.test(mh) && />Pad Box</.test(mh) && />Key Box</.test(mh) && />Old Box</.test(mh) && !/class="midi-ctrl"/.test(mh));
+  ck("J2 default: the bindings of every controller show", /Pad Box|note 36|90247f|Press/.test(mh) && (mh.match(/data-idx=/g) || []).length === 2, (mh.match(/data-idx=/g) || []).length);
+  R("E.midiDev = 'Old Box'"); R("renderMidi(document.getElementById('__midi'))"); mh = hP.innerHTML;
+  ck("J3 choosing a controller that no longer has a file still shows its mappings", (mh.match(/data-idx=/g) || []).length === 1 && /<option value="Old Box" selected>/.test(mh), (mh.match(/data-idx=/g) || []).length + " " + mh.slice(0, 700));
+  R("E.midiDev = 'Key Box'"); R("renderMidi(document.getElementById('__midi'))"); mh = hP.innerHTML;
+  ck("J4 a controller without mappings shows none", (mh.match(/data-idx=/g) || []).length === 0);
+
+  /* ===== K. (build 5) Export actions (CSV) ===== */
+  pg = loadPage({fetch: async () => ({json: async () => ({ok: true, file: "X_actions_1.csv", rows: 7})})}); ({R, J} = pg);
+  await R(`document.getElementById("csvact").onclick()`);
+  ck("K1 the button asks the server and names the written file", pg.fetchLog.some(f => f.url === "/api/actions_csv" && f.method === "POST") && /X_actions_1\.csv \(7 rows\)/.test(pg.toast()), pg.toast());
+  ck("K2 nothing pending: no note about unsaved changes", !/not in the CSV|not applied/.test(pg.toast()));
+  mv(pick.a, 1);
+  await R(`document.getElementById("csvact").onclick()`);
+  ck("K3 with edits not applied yet the toast says they are not in the CSV (same words as the controller export)", /You have changes that are not applied yet\. They are not in the file, so they are not in the CSV\./.test(pg.toast()), pg.toast());
+  R("teApplyAll({quiet: true})");
+  await R(`document.getElementById("csvact").onclick()`);
+  ck("K4 applied but not saved: says so (same words as the controller export)", /Applied changes are not saved to the project file yet/.test(pg.toast()), pg.toast());
+
+  /* ===== L. (build 5) page order: Move up / Move down ===== */
+  pg = loadPage({fetch: async () => ({json: async () => ({ok: true, items: []})})}); ({R, J} = pg);
+  const np0 = R("D.pages.length");
+  ck("L0 the demo has at least 2 pages", np0 >= 2, np0);
+  const menuItems = i => { R(`window.__mi = null; (function(){ const o = mxMenu; mxMenu = function(e, t, items){ window.__mi = items.map(x=>x==="-"?"-":[x[0], !!x[1], x[2]||""]); }; try { tePageMenu(${i}, {preventDefault(){}, clientX:1, clientY:1}); } finally { mxMenu = o; } })()`); return J("window.__mi") || R("window.__mi"); };
+  let mi0 = menuItems(0), mil = menuItems(np0 - 1);
+  const find = (L, t) => (L || []).find(x => x !== "-" && x[0] === t);
+  ck("L1 the page menu has Move up and Move down", find(mi0, "Move up") && find(mi0, "Move down"), JSON.stringify(mi0));
+  ck("L2 Move up is disabled on the first page, Move down on the last", find(mi0, "Move up")[1] === false && find(mi0, "Move down")[1] === true && find(mil, "Move down")[1] === false && find(mil, "Move up")[1] === true);
+  const nm0 = R("D.pages.map(p=>p.name)");
+  R("tePgMove(0, 1)");
+  ck("L3 Move down swaps the page with the next one in the page order", JSON.stringify(R("tePgOrder()").slice(0, 2)) === "[1,0]");
+  ck("L4 the pages keep their own numbers inside the editor", JSON.stringify(R("D.pages.map(p=>p.name)")) === JSON.stringify(nm0));
+  ck("L5 Changes lists the page order", R("tePendingDiff().items.some(i=>i.e.uid==='__po' && /Page order/.test(i.e.t))"));
+  const po = R("buildPushPayload().pageOrder");
+  ck("L6 the save payload carries the order (page ids, new pages by uid)", Array.isArray(po) && po.length === np0 && String(po[0]) === String(R("D.pages[1].sid")) && String(po[1]) === String(R("D.pages[0].sid")), JSON.stringify(po));
+  R("undo()");
+  ck("L7 one Ctrl+Z undoes the move", R("tePgMoved()") === false && R("buildPushPayload().pageOrder") === undefined);
+  R("redo()"); R("teApplyAll({quiet: true})");
+  ck("L8 the applied order is in the applied entries and survives the diff", R("tePendingDiff().n") === 0 && R("changes().some(c=>c.uid==='__po')"));
+  R("tePgMove(0, -1)");
+  ck("L9 moving back to the file's order removes the entry", R("tePgMoved()") === false || R("E.pageOrder === undefined"), R("JSON.stringify(E.pageOrder)"));
+  R("teAddPage('blank')");
+  R(`tePgMove(D.pages.length - 1, -1)`);
+  const po2 = R("buildPushPayload().pageOrder");
+  ck("L10 a new page can be moved too, named by its uid", Array.isArray(po2) && po2.some(x => typeof x === "string" && /^pg/.test(x)) && R("D.pages[tePgOrder()[tePgOrder().length-2]].isNew"), JSON.stringify(po2));
+
+  R("tePgMove(0, 1)"); R("teApplyAll({quiet: true})");
+  R("teRemoveEntry(changes().find(c=>c.uid==='__po'), [])");
+  ck("L11 removing the Page order entry from Changes puts the pages back in the file's order", R("tePgMoved()") === false && R("E.pageOrder === undefined && !(E.ap && E.ap.pageOrder)"));
+
+
+  /* ---- build 5, Part D: show / hide icons ---- */
+  pg = loadPage(); ({R, J} = pg);
+  const fxs = R("allFx()"), kinds = ["HardwareAudioSource", "PluginAudioSource", "Effect", "PluginMIDISource"];
+  ck("M1 the demo project has effects and hardware inputs to test with", fxs.length >= 3 && R("mxStrips('HardwareAudioSource').length") >= 1);
+  ck("M2 every item of the four kinds is listed once, effects also on collapsed rows and sections (Hide all covers them)",
+     (R("mxSimple = true; mxRowColl.pre = true; mxRowColl.post = true; mxColl.colors = true; 1"), R("mxEyeItems().length") === R("new Set(mxEyeItems()).size") && R("mxEyeItems().filter(i=>mo(i).t==='Effect').length") === fxs.length));
+  R("mxSimple = false; mxRowColl.pre = false; mxRowColl.post = false; mxColl.colors = false");
+  ck("M3 Hide all is disabled when nothing is shown", R("mxEyeItems().every(i=>mxHiddenOf(i))"));
+  const f1 = fxs[0], f2 = fxs[1], hw = R("mxStrips('HardwareAudioSource')[0]");
+  ck("M4 the eye of a hidden item says so", /Hidden on the iPad pages/.test(R(`mxEyeHTML('${f1}')`)) && /class="eye off"/.test(R(`mxEyeHTML('${f1}')`)));
+  const u0 = R("undoS.length");
+  R(`mxEyeToggle('${f1}')`);
+  ck("M5 a click on the eye is one undo step, and the eye shows Shown", R("undoS.length") === u0 + 1 && /Shown on the iPad pages/.test(R(`mxEyeHTML('${f1}')`)) && R(`mxHiddenOf('${f1}')`) === false);
+  ck("M6 the change is listed in Changes with the key hidden / shown", R("changes().concat(tePendingDiff().items.map(i=>i.e)).some(c=>/hidden|shown/i.test(JSON.stringify(c)) && /Show|shown/.test(JSON.stringify(c)))"));
+  R("undo()");
+  ck("M7 Ctrl+Z puts the eye back", R(`mxHiddenOf('${f1}')`) === true);
+  R(`mxEyeToggle('${f1}')`); R(`mxEyeToggle('${f2}')`); R(`mxEyeToggle('${hw}')`);
+  ck("M8 Hide all is enabled when something is shown", R("mxEyeItems().some(i=>!mxHiddenOf(i))"));
+  const u1 = R("undoS.length"); R("mxHideAll()");
+  ck("M9 Hide all hides every shown item, as ONE undo step", R("mxEyeItems().every(i=>mxHiddenOf(i))") && R("undoS.length") === u1 + 1);
+  R("undo()");
+  ck("M10 one Ctrl+Z brings the three back, and only those", R(`[mxHiddenOf('${f1}'), mxHiddenOf('${f2}'), mxHiddenOf('${hw}')].join()`) === "false,false,false" && R("mxEyeItems().filter(i=>!mxHiddenOf(i)).length") === 3);
+  R("mxHideAll()"); const u2 = R("undoS.length"); R("mxHideAll()");
+  ck("M11 Hide all with nothing shown does nothing (no empty undo step)", R("undoS.length") === u2);
+  /* new items: every create path starts hidden */
+  const nh = R(`(function(){ let id; commit(()=>{ id = mxNew({t:'HardwareAudioSource', name:'Input 9', placeholder:true, gain:1, balance:0, muted:false, solo:false, pre:[], post:[], sends:[], inputGain:1, monitor:false, monitorThrough:[], targets:[], outputs:[MASTER], inCfg:{}, muteAtInput:true}); mxOrderEdit().push(id); }); return id; })()`);
+  ck("M13 a new hardware input starts hidden", R(`mxHiddenOf('${nh}')`) === true && /Hidden on the iPad pages/.test(R(`mxEyeHTML('${nh}')`)));
+  ck("M14 ... and its payload says hidden:true", R(`teMxNewParts().create.find(c=>c.type==='HardwareAudioSource').json.hidden`) === true);
+  R(`mxEyeToggle('${nh}')`);
+  ck("M15 turning its eye on before the first save is carried (hidden:false)", R(`teMxNewParts().create.find(c=>c.type==='HardwareAudioSource').json.hidden`) === false);
+  const ne = R(`(function(){ let id; commit(()=>{ id = mxNew({t:'Effect', name:'X', comp:'x', builtin:false, hidden:false, on:true, params:{}}); }); return id; })()`);
+  ck("M16 mxNew starts every item of the four kinds hidden, whatever the caller passed", R(`mo('${ne}').hidden`) === true && R(`mxHiddenOf('${ne}')`) === true);
+  const nm = R(`(function(){ let id; commit(()=>{ id = mxNew({t:'PluginMIDISource', name:'M', gain:1, muted:false, solo:false, dest:[], hidden:false, au:'', lib:'k'}); }); return id; })()`);
+  const ni = R(`(function(){ let id; commit(()=>{ id = mxNew({t:'PluginAudioSource', name:'I', hidden:false, pre:[], post:[], sends:[], targets:[], lib:'k', au:''}); }); return id; })()`);
+  ck("M17 a new MIDI plugin and a new instrument start hidden too", R(`mxHiddenOf('${nm}') && mxHiddenOf('${ni}')`));
+  ck("M18 a new item that is not an input / instrument / effect / MIDI plugin gets no eye", R(`mxEyeHTML('${R("mxStrips('Group')[0]")}')`) === "");
+  R(`mxEyeToggle('${ni}')`);
+  ck("M19 a new instrument's eye can be turned on and the payload says hidden:false (turned off again: hidden:true)", R(`mxHiddenOf('${ni}')`) === false && R(`mxAddPayload().add['${ni}'].hidden`) === false && (R(`mxEyeToggle('${ni}')`), R(`mxAddPayload().add['${ni}'].hidden`) === true));
 
   console.log("TOTAL " + total + " FAILED " + fails);
   process.exit(fails ? 1 : 0);

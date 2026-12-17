@@ -47,8 +47,8 @@ const J = o => JSON.stringify(o);
      /data-acall="1"[^>]*disabled/.test(F("teColBar(U,G,1)")) && !/data-acall="1"[^>]*disabled/.test(F("teColBar(U,G,2)")) && /Remove all/.test(F("teColBar(U,G,2)")));
   const sym = t => F(`teTimSym({t:${J(t)}})`);
   ck("A11 timing symbols: Simultaneous = O, Sequential = return arrow, Next Trigger = right arrow, each with a tooltip",
-     sym("Simultaneous").includes(">O<") && sym("Simultaneous").includes("With last trigger") &&
-     sym("Sequential").includes("\u21A9") && sym("Sequential").includes("After last trigger") &&
+     sym("Simultaneous").includes(">O<") && sym("Simultaneous").includes("With last") &&
+     sym("Sequential").includes("\u21A9") && sym("Sequential").includes("After last") &&
      sym("Next Trigger").includes("\u2192") && sym("Next Trigger").includes("Next trigger"));
   ck("A12 an unknown timing shows '?' and its raw name, it is never invented", sym("Whenever").includes(">?<") && sym("Whenever").includes("Whenever"));
   ck("A13 summary line = action name + target", F(`teActSum({act:"Mute/Unmute", subj:"Group #5", kind:"color_specific"})`) === "Mute/Unmute \u00B7 Colour Pads");
@@ -149,6 +149,7 @@ function parentPage(){
     var E = {edits:{}, added:[], actions:{}, drafts:{}, hw:{}, hwd:{}, mx:{}}; var undoS = [];
     function commit(fn){ undoS.push(JSON.stringify(E)); fn(); }
     function undo(){ E = JSON.parse(undoS.pop()); }
+    var redoS = []; function redo(){}
     function applyHwd(){} function openApply(){}
     var $ = () => null;
   `, ctx);
@@ -259,9 +260,8 @@ ck("C20 reopen leaves the state for the reloaded view", pg.win.CTRL_REOPEN && pg
   f = openFrame(["NEW1"], []);
   ck("D14 a new empty profile cannot be copied, but can be renamed or deleted", f.$("pCopy").disabled && !f.$("pRen").disabled && !f.$("pDel").disabled);
   f = openFrame(["A", "B"], []);
-  f.F(`st.changes.push({status:"new", kind:"add"})`);
   f.$("pCopy").onclick();
-  ck("D15 unsaved mapping changes: the form does not open (the reload would lose them)", f.$("profForm").style.display !== "flex" && f.calls.length === 0);
+  ck("D15 mapping changes are in the editor at once: the form opens, nothing is lost by the reload", f.$("profForm").style.display === "flex" && f.calls.length === 0);
   f = openFrame(["A", "B"], []);
   f.parentWin.CTRL_API.profileOps = undefined; f.F("renderBars()");
   ck("D16 an old parent page without profileOps: no crash", true);

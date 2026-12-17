@@ -19,7 +19,8 @@ the eight group faders on page 2 in order. So: 0-based, counted per widget type,
 This module overwrites a profile only through prepare() + commit() (backup first, checked, swapped in by rename).
 Only these edits are made (everything else in the plist is kept byte for byte through plistlib round-trip):
     retarget a widget action (new position, new widget action) · remove a binding · add a binding (trigger forms as in hw_set)
-Other actions (Scene Activate, Clock Pause, Undo, Group Mute ...) are shown read-only and kept as they are.
+Other actions in the file are shown read-only and kept as they are. A NEW binding may also get one of the actions in MAKE_ACTIONS,
+written in exactly the form found in real profiles (Loopy Pro exports of a nanoKONTROL2 and an APC Key 25 profile).
 """
 import copy
 import plistlib
@@ -34,9 +35,58 @@ RE_POS = re.compile(r"^LP(Button|ButtonGrid|Slider|XYPad|ClipSlicer)Widget:(\d+)
 KIND = {"Button": "ButtonWidget", "ButtonGrid": "ButtonGridWidget", "Slider": "SliderWidget",
         "XYPad": "XYPadWidget", "ClipSlicer": "ClipSlicerWidget"}
 RE_TRIG_OK = hw_set.RE_NEW_TRIGGER
+# A clip is named by position too (2026-12-16, from a Loopy export): Subject = "<page>:<n>", both from 0, n = the place in that page's
+# Scene.tracks list ("0:0" = the first clip of page 1). Here a clip position is ["Track", page, n]. "Track Play/Stop" may be made and
+# retargeted (only its Subject changes); every other clip action ("Track Merge" ...) is shown with the clip's name and kept byte for byte.
+RE_CLIP = re.compile(r"^(\d+):(\d+)$")
+CLIP = "Track"
+CLIP_ACTION = "Track Play/Stop"
+# Actions a global profile may be given besides "Trigger Widget", each in the form seen in real files:
+#   "none"  = no Subject, Parameters {}                         ("Clock Pause", "Undo", "Redo")
+#   "group" = Subject "Group <name>", fixed Parameters          ("Group Mute", "Group Mixer Solo", "Group Parameter")
+#   "scene" = Subject = the 0-based page index as text, Parameters {}   ("Scene Activate")
+MAKE_ACTIONS = {
+    "Clock Pause": ("none", {}),
+    "Undo": ("none", {}),
+    "Redo": ("none", {}),
+    "Group Mute": ("group", {}),
+    "Group Mixer Solo": ("group", {"All Channels": False}),
+    "Group Parameter": ("group", {"Parameter": "Balance"}),
+    "Scene Activate": ("scene", {}),
+}
+
+
+def _made_action(s, project, pages):
+    ident = s.get("id")
+    if ident not in MAKE_ACTIONS:
+        raise PushError(f"global profile: {ident!r} is not an action this editor may create in a global profile")
+    kind, params = MAKE_ACTIONS[ident]
+    act = {"Identifier": ident, "Parameters": dict(params), "Timing": "Sequential"}
+    subj = s.get("subj")
+    if kind == "none":
+        if subj:
+            raise PushError(f"global profile: {ident} has no subject")
+    elif kind == "group":
+        m = re.fullmatch(r"Group (.+)", str(subj or ""))
+        if not m:
+            raise PushError(f"global profile: {ident} needs a group (Group <name>)")
+        if project is not None:
+            names = {d.get("name") for t, d in project.objs.values() if t == "Group"}
+            if m.group(1) not in names:
+                raise PushError(f"global profile: this project has no group {m.group(1)!r}")
+        act["Subject"] = str(subj)
+    else:
+        if not re.fullmatch(r"\d+", str(subj or "")):
+            raise PushError(f"global profile: {ident} needs a page number from 0")
+        if pages is not None and int(subj) >= len(pages):
+            raise PushError(f"global profile: this project has no page {int(subj) + 1}")
+        act["Subject"] = str(int(subj))
+    return act
 
 
 def pos_subject(typ, page, n):
+    if typ == CLIP:
+        return f"{int(page)}:{int(n)}"
     short = typ[:-len("Widget")]
     if typ not in KIND.values():
         raise PushError(f"global profile: {typ} cannot be a target by position")
@@ -88,6 +138,7 @@ def page_map(project):
             t = O[w][0]
             if t in KIND.values():
                 by.setdefault(t, []).append(w)
+        by[CLIP] = [t for t in refs(O[sid][1].get("tracks")) if t in O and O[t][0] == "Track"]   # the clips, in the page's own list order
         pages.append({"sid": sid, "title": O[sid][1].get("title") or "", "by_type": by})
     return pages
 
@@ -95,9 +146,10 @@ def page_map(project):
 def resolve(subject, project=None, pages=None):
     """'LPButtonWidget:0:2' -> {"pos": [type, page, n], "id": widget id | None, "title": ...}; None when not a position."""
     m = RE_POS.match(str(subject or ""))
-    if not m:
+    mc = None if m else RE_CLIP.match(str(subject or ""))
+    if not m and not mc:
         return None
-    typ, page, n = KIND[m.group(1)], int(m.group(2)), int(m.group(3))
+    typ, page, n = (KIND[m.group(1)], int(m.group(2)), int(m.group(3))) if m else (CLIP, int(mc.group(1)), int(mc.group(2)))
     out = {"pos": [typ, page, n], "id": None, "title": "", "page_title": ""}
     if project is not None or pages is not None:
         pages = pages if pages is not None else page_map(project)
@@ -120,15 +172,15 @@ def describe(g, project=None):
         for a in b.get("Actions", []):
             r = resolve(a.get("Subject"), project, pages)
             acts.append({"id": a.get("Identifier", ""), "subj": a.get("Subject") or "",
-                         "wa": (a.get("Parameters") or {}).get("Widget Action", ""),
-                         "editable": bool(a.get("Identifier") == "Trigger Widget" and r), "target": r})
+                         "wa": (a.get("Parameters") or {}).get("Widget Action", ""), "params": (a.get("Parameters") or {}) if str(a.get("Identifier", "")).endswith("Mute") else {},
+                         "editable": bool(r and ((a.get("Identifier") == "Trigger Widget" and r["pos"][0] != CLIP) or (a.get("Identifier") == CLIP_ACTION and r["pos"][0] == CLIP))), "target": r})
         rows.append({"i": i, "trig": b.get("Trigger", ""), "actions": acts})
     return rows
 
 
 def apply_edits(g, edits, project=None):
     """edits = [{"trig": t, "remove": true} | {"trig": t, "actions": [{"keep": j, "pos": [type, page, n], "wa": ..}
-    | {"make": "trigger", "pos": [type, page, n], "wa": ..}]}]. Returns (new plist, lines). Nothing is written."""
+    | {"make": "trigger", "pos": [type, page, n], "wa": ..} | {"make": "action", "id": <MAKE_ACTIONS key>, "subj": ..}]}]. Returns (new plist, lines). Nothing is written."""
     plist = copy.deepcopy(g["plist"])
     binds = plist["Bindings"]
     pages = page_map(project) if project is not None else None
@@ -161,7 +213,13 @@ def apply_edits(g, edits, project=None):
                 if not isinstance(j, int) or not 0 <= j < len(old):
                     raise PushError(f"global profile: {trig}: there is no existing action #{j}")
                 a = copy.deepcopy(old[j])
-                if "pos" in s or "wa" in s:
+                is_clip = a.get("Identifier") == CLIP_ACTION and bool(RE_CLIP.match(str(a.get("Subject") or "")))
+                if is_clip and "pos" in s and "wa" not in s:      # a clip action: only the Subject changes, nothing else is touched
+                    typ, page, n = _pos(s["pos"], pages)
+                    if typ != CLIP:
+                        raise PushError(f"global profile: {trig}: {CLIP_ACTION} needs a clip, not a {typ}")
+                    a["Subject"] = pos_subject(typ, page, n)
+                elif "pos" in s or "wa" in s:
                     if a.get("Identifier") != "Trigger Widget" or not RE_POS.match(str(a.get("Subject") or "")):
                         raise PushError(f"global profile: {trig}: action {a.get('Identifier')!r} has no widget position to change")
                     cur = RE_POS.match(a["Subject"])
@@ -175,9 +233,18 @@ def apply_edits(g, edits, project=None):
                 out.append(a)
             elif s.get("make") == "trigger":
                 typ, page, n = _pos(s.get("pos"), pages)
+                if typ == CLIP:
+                    raise PushError(f"global profile: {trig}: a clip is made with make 'clip'")
                 _check_wa(typ, s.get("wa"))
                 out.append({"Identifier": "Trigger Widget", "Parameters": {"Widget Action": s["wa"]},
                             "Subject": pos_subject(typ, page, n), "Timing": "Sequential"})
+            elif s.get("make") == "clip":
+                typ, page, n = _pos(s.get("pos"), pages)
+                if typ != CLIP:
+                    raise PushError(f"global profile: {trig}: {CLIP_ACTION} needs a clip, not a {typ}")
+                out.append({"Identifier": CLIP_ACTION, "Parameters": {}, "Subject": pos_subject(typ, page, n), "Timing": "Sequential"})
+            elif s.get("make") == "action":
+                out.append(_made_action(s, project, pages))
             else:
                 raise PushError(f"global profile: {trig}: unknown action spec")
         if idx:
@@ -195,7 +262,7 @@ def _pos(pos, pages):
     if not (isinstance(pos, (list, tuple)) and len(pos) == 3):
         raise PushError("global profile: a position is [widget type, page, number]")
     typ, page, n = pos
-    if typ not in KIND.values():
+    if typ not in KIND.values() and typ != CLIP:
         raise PushError(f"global profile: {typ!r} is not a widget type that can be a target")
     if not (isinstance(page, int) and isinstance(n, int) and page >= 0 and n >= 0):
         raise PushError("global profile: page and number must be whole numbers from 0")
@@ -203,7 +270,7 @@ def _pos(pos, pages):
         if page >= len(pages):
             raise PushError(f"global profile: this project has no page {page + 1}")
         if n >= len(pages[page]["by_type"].get(typ, [])):
-            raise PushError(f"global profile: page {page + 1} has no {typ} number {n + 1}")
+            raise PushError(f"global profile: page {page + 1} has no {'clip' if typ == CLIP else typ} number {n + 1}")
     return typ, page, n
 
 

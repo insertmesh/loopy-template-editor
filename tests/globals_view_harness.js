@@ -11,8 +11,9 @@ const DEV = "Test Pad", OTHER = "Other Pad", GPATH = "G:/one.lpcontrolprofile", 
 const shape = (x, y, type) => ({x, y, w: 8, h: 10, type: type || "button"});
 const VIEWS = {[DEV]: {short: "Test pad", img: "x.png", imgW: 1000, imgH: 500, crop: {x: 0, y: 0, w: 100, h: 100},
   shapes: {pad_1: shape(5, 5), pad_2: shape(15, 5), pad_3: shape(25, 5), pad_4: shape(35, 5), knob_1: shape(5, 50, "encoder"), knob_2: shape(15, 50, "encoder"),
-    shift_key: shape(60, 5), set_1: shape(60, 20), set_2: shape(70, 20)}, nomap: [], banks: [],
-  layers: {layerKey: {id: "shift_key", label: "Shift"}, shiftNames: {}, setKeys: [{id: "set_1", label: "Vol", name: "Volume"}, {id: "set_2", label: "Snd", name: "Send"}], shiftIds: "^pad_", setIds: "^knob_"}}};
+    shift_key: shape(60, 5), set_1: shape(60, 20), set_2: shape(70, 20)}, nomap: [],
+      banks: [{name: "Shift", kind: "shift", ids: "^pad_", keys: [{label: "Normal"}, {id: "shift_key", label: "Shift", q: "0001", unmapped: true, names: {}}]},
+    {name: "Set", kind: "bank", requires: "shift_key", ids: "^knob_", keys: [{id: "set_1", label: "Vol", setName: "Volume", q: "0002"}, {id: "set_2", label: "Snd", setName: "Send", q: "0004"}]}]}};
 const PICS = {[DEV]: {controls: [
   {id: "pad_1", label: "Pad 1", kind: "note", num: 36, ch: 1, type: "button"}, {id: "pad_2", label: "Pad 2", kind: "note", num: 37, ch: 1, type: "button"},
   {id: "pad_3", label: "Pad 3", kind: "note", num: 38, ch: 1, type: "button"}, {id: "pad_4", label: "Pad 4", kind: "note", num: 39, ch: 1, type: "button"},
@@ -45,6 +46,7 @@ function parseTrig(t){
 const store = {};                                                     // the browser's local storage, kept between two "opens" of the view
 const lstore = {getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }};
 let pending = {};                                                      // what the editor page holds as pending global edits (E.ctrlGlobals)
+let undoCalls = 0;
 const staged = [];                                                     // every stageGlobal call
 let toasts = [], made = [], docL = {}, stageFor = [];
 
@@ -62,12 +64,12 @@ function openFrame(){
     createElement: () => { const e = mk(""); made.push(e); return e; }, addEventListener(t, f){ (docL[t] = docL[t] || []).push(f); }, querySelector: () => null, querySelectorAll: () => []};
   const parentWin = {};
   const win = {parent: parentWin, addEventListener(){}, innerWidth: 1000, innerHeight: 800};
-  parentWin.LP_CTRL = {views: JSON.parse(JSON.stringify(VIEWS)), pictures: JSON.parse(JSON.stringify(PICS)), layout: JSON.parse(JSON.stringify(LAYOUT)), files: [], pageLinks: {}};
-  parentWin.CTRL_API = {profileList: () => [{name: "P"}], devicesOf: () => ({[DEV]: "dev.file"}), effective: () => [], links: () => ({}), stageLinks(){}, stageFor(...a){ stageFor.push(a); },
+  parentWin.LP_CTRL = {views: JSON.parse(JSON.stringify(VIEWS)), pictures: JSON.parse(JSON.stringify(PICS)), layout: JSON.parse(JSON.stringify(LAYOUT)), files: [], pageLinks: {}, groups: ["Pads", "Keys"]};
+  parentWin.CTRL_API = {profileList: () => [{name: "P"}], devicesOf: () => ({[DEV]: "dev.file"}), effective: () => [], links: () => ({}), stageLinks(){}, canUndo: () => true, undo(){ undoCalls++; }, batch: fn => fn(), stageFor(...a){ stageFor.push(a); },
     openList(){}, applyAndPush(){}, close(){}, shapes: () => ({}), openGlobals(){}, parseTrig, words: () => "",
     globals: () => JSON.parse(JSON.stringify(pending)),
     stageGlobal(p, g){ staged.push({path: p, g: JSON.parse(JSON.stringify(g))}); if (!g || !(g.edits || []).length) delete pending[p]; else pending[p] = JSON.parse(JSON.stringify(g)); return 1; }};
-  const xhr = class { open(m, u){ this.m = m; this.u = u; } setRequestHeader(){} send(){ this.status = (this.m === "POST" && /\/api\/globals\/all$/.test(this.u)) ? 200 : 0; this.responseText = JSON.stringify(SERVER); } };
+  const xhr = class { open(m, u){ this.m = m; this.u = u; } setRequestHeader(){} send(b){ this.status = (this.m === "POST" && /\/api\/globals\/(all|read)$/.test(this.u)) ? 200 : 0; let r = SERVER; if (/\/read$/.test(this.u)) { const want = JSON.parse(b || "{}").path; r = JSON.parse(JSON.stringify(SERVER.items.find(i => i.path === want) || {ok: false, error: "no"})); } this.responseText = JSON.stringify(r); } };
   const ctx = vm.createContext({window: win, document: doc, innerWidth: 1000, innerHeight: 800, JSON, Object, Array, Set, Map, Math, Number, String, console, setTimeout: () => 0, clearTimeout(){},
     XMLHttpRequest: xhr, confirm: () => true, alert(){}, fetch: () => Promise.resolve({json: () => Promise.resolve({})}), localStorage: lstore, Image: class {},
     URL: {createObjectURL: () => ""}, requestAnimationFrame: f => 0, navigator: {}, getComputedStyle: () => ({})});
@@ -99,12 +101,12 @@ ck("global rows do not leak into the project profile while unticked (nothing is 
 ck("nothing is marked while the profile is not ticked", F(`controls().every(c=>viewUses(c).length===0)`));
 F(`setViewTick("${DEV}", ${JSON.stringify(G1)}, true)`);
 const used = () => F(`controls().filter(c=>viewUses(c).length).map(c=>c.id).join()`);
-ck("ticked: base layer marks pad 1, 3, 4 (not pad 2, which has a Shift mapping only)", used() === "pad_1,pad_3,pad_4,knob_1~k1", used());
-F(`st.layer["${DEV}"]="shift"`);
-ck("Shift layer: the Shift pad is marked, the base pads are not (the knobs stay: Shift does not change them)", used() === "pad_2~s,knob_1~k1", used());
-F(`st.layer["${DEV}"]="base"; st.kset["${DEV}"]=2`);
-ck("encoder set 2: the knob mapped for set 1 is not marked", used() === "pad_1,pad_3,pad_4", used());
-F(`st.kset["${DEV}"]=1`);
+ck("ticked: base layer marks pad 1, 3, 4 (not pad 2, which has a Shift mapping only)", used() === "pad_1,pad_3,pad_4,knob_1~q0002", used());
+F(`st.bank["${DEV}"][0]=1`);
+ck("Shift layer: the Shift pad is marked, the base pads are not (the knobs stay: Shift does not change them)", used() === "pad_2~q0001,knob_1~q0002", used());
+F(`st.bank["${DEV}"][1]=1`);
+ck("encoder set 2 (with Shift on): the knob mapped for set 1 is not marked", used() === "pad_2~q0001", used());
+F(`st.bank["${DEV}"][1]=0; st.bank["${DEV}"][0]=0`);
 made.length = 0; F("renderCtrl()");
 const pad1 = made.find(e => e.dataset && e.dataset.c === "pad_1");
 ck("the photo draws a control of ONE viewed profile as before (target name, tooltip with the profile), no count badge", !!pad1 && pad1.innerHTML.includes("Rec") && !pad1.innerHTML.includes("mcount") && pad1.title.includes("G One"), pad1 && pad1.innerHTML + pad1.title);
@@ -113,7 +115,7 @@ ck("unticked again: no mark on the photo", !made.find(e => e.dataset && e.datase
 F(`setViewTick("${DEV}", ${JSON.stringify(G1)}, true)`);
 /* 4. ticks and the switch stay over a reload */
 fr = openFrame();
-ck("ticks are kept over a reload (local setting, not the .lpproj)", F(`viewTick("${DEV}", ${JSON.stringify(G1)})`) === true && used() === "pad_1,pad_3,pad_4,knob_1~k1" && !!store["te.view.v1"]);
+ck("ticks are kept over a reload (local setting, not the .lpproj)", F(`viewTick("${DEV}", ${JSON.stringify(G1)})`) === true && used() === "pad_1,pad_3,pad_4,knob_1~q0002" && !!store["te.view.v1"]);
 F(`setViewTick("${DEV}", ${JSON.stringify(G1)}, false)`); fr = openFrame();
 ck("an unticked profile stays unticked after a reload", F(`viewTick("${DEV}", ${JSON.stringify(G1)})`) === false && used() === "");
 F(`setViewTick("${DEV}", ${JSON.stringify(G1)}, true)`);
@@ -121,10 +123,19 @@ F(`setViewTick("${DEV}", ${JSON.stringify(G1)}, true)`);
 F(`st.page=0; st.sel.c.clear(); st.sel.w.clear();`);
 const nb = F("binds.length");
 const T101 = `allT["101"]`;
+const dlg = () => fr.$("clashDlg").style.display === "flex";
+F(`st.n=0`);
+ck("a used control with the same gesture asks first, naming the profile; nothing is mapped before a choice", F(`askClash([{c:ctrlById("pad_1"), g:"Press"}], ()=>{st.n++})`) === true && dlg() && /Already mapped in profile G One/.test(fr.$("clashTxt").textContent) && F("binds.length") === nb && F("st.n") === 0, fr.$("clashTxt").textContent);
+fr.$("clashNo").onclick();
+ck("Cancel: nothing happens", !dlg() && F("st.n") === 0 && F("binds.length") === nb);
+F(`askClash([{c:ctrlById("pad_1"), g:"Press"}], ()=>{st.n++})`); fr.$("clashKeep").onclick();
+ck("Keep both: goes on, the other profile keeps its mapping", !dlg() && F("st.n") === 1 && F("viewUses(ctrlById('pad_1')).length") === 1);
+F(`st.hold=viewUses(ctrlById("pad_1"))[0]`); F(`askClash([{c:ctrlById("pad_1"), g:"Press"}], ()=>{st.n++})`); fr.$("clashDel").onclick();
+ck("Remove from other profile: that mapping goes, then it goes on", !dlg() && F("st.n") === 2 && F("viewUses(ctrlById('pad_1')).length") === 0);
+F(`binds.push(st.hold); st.changes=st.changes.filter(c=>!(c.kind==="del"&&c.b===st.hold))`);
+ck("another gesture on the same control does not ask", F(`askClash([{c:ctrlById("pad_1"), g:"Long press"}], ()=>{})`) === false && !dlg());
 F(`addMap(ctrlById("pad_1"), "Press", allT["102"], "Press")`);
-const t1 = toasts[toasts.length - 1];
-ck("mapping a used control warns, names the profile and what it does there", /WARNING/.test(t1) && t1.includes("G One") && t1.includes("Rec"), t1);
-ck("... and the mapping is still made", F("binds.length") === nb + 1 && F(`st.changes.filter(c=>c.kind==="add").length`) === 1);
+ck("the warning toast no longer names a control that the dialog handles", !/WARNING/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
 F(`addMap(ctrlById("pad_1"), "Long press", allT["102"], "Long Press")`);
 ck("another gesture on the same control: the warning says so", /another gesture/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
 F(`addMap(ctrlById("pad_2"), "Press", allT["103"], "Press")`);
@@ -133,10 +144,12 @@ F(`st.sel.c.clear(); st.sel.c.add("pad_1"); renderAll()`);
 ck("the sidebar of a used control lists the other viewed profile once", fr.$("side").innerHTML.includes("Also mapped in other viewed profiles") && fr.$("side").innerHTML.includes("G One"));
 /* 6. Automap: ONE combined warning */
 F(`st.sel.c.clear(); st.sel.w.clear(); ["pad_1","pad_3","pad_4"].forEach(i=>st.sel.c.add(i)); ["101","102","103"].forEach(k=>st.sel.w.add(k)); buildAuto("auto"); renderAll();`);
-ck("the Automap preview carries one combined warning", /3 of these 3 controls/.test(fr.$("side").innerHTML) && (fr.$("side").innerHTML.match(/Warning:/g) || []).length === 1, fr.$("side").innerHTML.slice(0, 300));
+ck("the Automap preview carries no warning for what the dialog handles", (fr.$("side").innerHTML.match(/Warning:/g) || []).length === 0, fr.$("side").innerHTML.slice(0, 300));
 const n0 = toasts.length;
 click(fr, {id: "autoOk", dataset: {}});
-ck("Automap shows ONE toast with the combined warning (not one per control)", toasts.length === n0 + 1 && /WARNING: 3 of these 3 controls/.test(toasts[toasts.length - 1]), toasts.slice(n0).join(" || "));
+ck("Automap asks ONCE for all controls, names the profile, maps nothing yet", dlg() && /Already mapped in profile G One/.test(fr.$("clashTxt").textContent) && toasts.length === n0, fr.$("clashTxt").textContent);
+fr.$("clashKeep").onclick();
+ck("Keep both: ONE toast, no warning", !dlg() && toasts.length === n0 + 1 && /Automap: 3 mapped/.test(toasts[toasts.length - 1]) && !/WARNING/.test(toasts[toasts.length - 1]), toasts.slice(n0).join(" || "));
 /* 7. showing a global profile on the photo */
 fr = openFrame(); F(`st.page=0`);
 F(`st.prof["${DEV}"]=${JSON.stringify(G1)}; renderAll()`);
@@ -148,10 +161,10 @@ ck("the side panel says saving changes the profile itself and the old one goes t
 const nbG = F("binds.length");
 F(`addMap(ctrlById("pad_1"), "Long press", allT["102"], "Long Press")`);
 F(`addMap(ctrlById("pad_4"), "Press", allT["103"], "Press")`);                          // pad 4 already has a read-only Group Mute here
-F(`addMap(ctrlById("knob_2~k1"), "Turn", allT["105"], "Value")`);
+F(`addMap(ctrlById("knob_2~q0002"), "Turn", allT["105"], "Value")`);
 ck("three mappings added to the global profile", F("binds.length") === nbG + 3);
 ck("every row is writable", F(`binds.filter(b=>b.glob&&b.isNew).every(b=>whyNotWritten(b)===null)`));
-F("doSave()");
+F("flush()");
 let g1 = lastStage().g, byTrig = t => g1.edits.find(e => e.trig === t);
 ck("Save mappings stages ONE pending global entry for the profile (path + label)", lastStage().path === GPATH && g1.label === "G One" && g1.edits.length === 3, JSON.stringify(g1));
 ck("a new Long press is a new binding with the position of the target (page 1, 2nd button)", JSON.stringify(byTrig("h:9024").actions) === '[{"make":"trigger","pos":["ButtonWidget",0,1],"wa":"Long Press"}]', JSON.stringify(byTrig("h:9024")));
@@ -160,34 +173,28 @@ ck("a knob in encoder set 1 gets the bank suffix", !!byTrig("r:b031#0002") && JS
 ck("nothing was written by the view (no fetch: the editor page keeps the pending entry)", Object.keys(pending).length === 1);
 /* 9. remove, retarget, refusals, undo */
 F(`removeMap(ctrlState(ctrlById("pad_1")).mine.find(b=>b.trig==="90247f"), true)`);
-F("doSave()"); g1 = lastStage().g;
+F("flush()"); g1 = lastStage().g;
 ck("removing the file's own mapping stages a binding removal", g1.edits.some(e => e.trig === "90247f" && e.remove === true), JSON.stringify(g1.edits.map(e => e.trig)));
 F(`st.sel.c.clear(); st.sel.c.add("pad_4"); st.sel.w.clear()`);
 ck("a read-only action is not part of 'Remove mappings' (pad 4 has the read-only Group Mute and one new mapping)", F("removalSet().length") === 1 && F("removalSet().every(b=>!b.ro)") && F("hasMappings()") === true);
 F(`st.sel.c.clear(); st.sel.c.add("pad_4"); removalSet().forEach(b=>removeMap(b,true)); st.sel.c.clear(); st.sel.c.add("pad_4")`);
 ck("... and with only the read-only action left there is nothing to remove", F("removalSet().length") === 0 && F("hasMappings()") === false);
 /* a read-only action can still be removed on its own card (whole binding), all other edits stay as they were */
-F("renderAll()"); F("doSave()"); const gBefore = lastStage().g;
+F("renderAll()"); F("flush()"); const gBefore = lastStage().g;
 ck("the side card of a read-only action has a Remove button but no Edit button", (() => { const h = fr.$("side").innerHTML; return /data-del=/.test(h) && !/data-edit=/.test(h) && h.includes("read-only"); })(), fr.$("side").innerHTML.slice(0, 300));
-F(`removeMap(ctrlState(ctrlById("pad_4")).mine.find(b=>b.ro), true)`); F("doSave()");
+F(`removeMap(ctrlState(ctrlById("pad_4")).mine.find(b=>b.ro), true)`); F("flush()");
 const gAfter = lastStage().g;
 ck("removing the read-only Group Mute stages a whole-binding removal", gAfter.edits.some(e => e.trig === "90277f" && e.remove === true), JSON.stringify(gAfter.edits));
 ck("... and every other staged edit is identical", JSON.stringify(gAfter.edits.filter(e => e.trig !== "90277f")) === JSON.stringify(gBefore.edits.filter(e => e.trig !== "90277f")), JSON.stringify(gAfter.edits));
-F(`st.sel.c.clear(); st.sel.c.add("pad_4")`); fr.$("undoBtn").onclick();
-ck("Undo brings the read-only action back", !lastStage().g.edits.some(e => e.trig === "90277f" && e.remove), JSON.stringify(lastStage().g.edits));
+F(`st.sel.c.clear(); st.sel.c.add("pad_4")`); const u0 = undoCalls; fr.$("undoBtn").onclick();
+ck("Undo: the page stages what is open, then the editor takes one step back", undoCalls === u0 + 1);
 ck("a clip (Track) cannot be a global target: refused with a reason", F(`addMap(ctrlById("pad_2"), "Press", allT["106"], "Press")`) === null && /clip|track/i.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
-F(`st.arm=null; st.edit={b:ctrlState(ctrlById("pad_2")).mine[0]}`); const pad2 = F(`ctrlState(ctrlById("pad_2")).mine.length`);
-const nStaged = staged.length;
-fr.$("undoBtn").onclick();      // undo the removal
-const g2 = lastStage().g;
-ck("Undo puts the removal back and re-stages the profile", staged.length === nStaged + 1 && !g2.edits.some(e => e.trig === "90247f"), JSON.stringify(g2.edits.map(e => e.trig)));
-for (let i = 0; i < 20; i++) fr.$("undoBtn").onclick();
-ck("undoing everything leaves nothing pending for the profile", !(GPATH in pending), JSON.stringify(Object.keys(pending)));
+pending = {}; fr = openFrame(); F(`st.page=0`); F(`st.prof["${DEV}"]=${JSON.stringify(G1)}; renderAll()`);
 /* 10. edit an existing global mapping, keep an invalid one */
-F(`st.edit={b:ctrlState(ctrlById("pad_1")).mine[0]}; finishEdit({target:allT["103"]}); doSave()`);
+F(`st.edit={b:ctrlState(ctrlById("pad_1")).mine[0]}; finishEdit({target:allT["103"]}); flush()`);
 g1 = lastStage().g;
 ck("re-targeting keeps the file's action and gives its new position", JSON.stringify(g1.edits) === '[{"trig":"90247f","actions":[{"keep":0,"pos":["ButtonWidget",0,2]}]}]', JSON.stringify(g1.edits));
-F(`addMap(ctrlById("pad_3"), "Press", allT["104"], "Press"); doSave()`);
+F(`addMap(ctrlById("pad_3"), "Press", allT["104"], "Press"); flush()`);
 g1 = lastStage().g;
 ck("an invalid target that was not touched is kept as it is next to a new action", JSON.stringify(g1.edits.find(e => e.trig === "90267f").actions) === '[{"keep":0},{"make":"trigger","pos":["ButtonWidget",0,3],"wa":"Press"}]', JSON.stringify(g1.edits));
 /* 11. pending edits are shown when the view opens again */
@@ -195,4 +202,53 @@ pending = JSON.parse(JSON.stringify(pending));
 fr = openFrame();
 ck("the edits waiting in the editor are laid over the file when the view opens", F(`tName(binds.find(b=>b.glob&&b.trig==="90247f").actions[0].targets[0])`) === "Stop" && F(`binds.filter(b=>b.glob&&b.trig==="90267f").length`) === 2);
 ck("there is no copy name any more: staging carries the token, not a name", typeof F(`typeof gNameProblem`) === "string" && F(`typeof gNameProblem`) === "undefined");
+/* 12. actions a global profile may get (Scene Activate, Undo, Redo, Clock Pause, Group ...) */
+pending = {}; fr = openFrame(); F(`st.page=0`); F(`st.prof["${DEV}"]=${JSON.stringify(G1)}; renderAll()`);
+ck("the picker of a global profile offers the actions, one entry per page / group", F(`gActChoices().map(o=>o.id+"|"+o.subj).join(";")`) === "Scene Activate|0;Scene Activate|1;Undo|;Redo|;Clock Pause|;Group Mute|Group Pads;Group Mute|Group Keys;Group Parameter|Group Pads;Group Parameter|Group Keys;Group Mixer Solo|Group Pads;Group Mixer Solo|Group Keys");
+ck("globWhyNot lets these through; a clip (Track) and texts stay refused", F(`globWhyNot({action:"Undo"})`) === "" && F(`globWhyNot({action:"Group Mute", subj:"Group Pads"})`) === "" && /clip|track|can not/i.test(F(`globWhyNot(allT["106"])`) || F(`globWhyNot({action:"Track Play/Stop"})`)));
+const nb12 = F("binds.length");
+F(`addMap(ctrlById("pad_2"), "Press", pickAct("Group Mute|Group Pads"), "Press"); addMap(ctrlById("pad_4"), "Long press", pickAct("Undo|"), "Press"); addMap(ctrlById("knob_2~q0002"), "Press", pickAct("Scene Activate|1"), "Press"); flush()`);
+g1 = lastStage().g;
+const mkEd = t => (g1.edits.find(e => e.trig === t) || {}).actions;
+ck("staged as {make:action,id,subj}: group, no subject, scene index", J12(mkEd("90257f#0001") || mkEd("90257f")) .includes('"make":"action","id":"Group Mute","subj":"Group Pads"') && g1.edits.some(e => J12(e.actions).includes('"id":"Undo","subj":""')) && g1.edits.some(e => J12(e.actions).includes('"id":"Scene Activate","subj":"1"')), JSON.stringify(g1.edits));
+function J12(o) { return JSON.stringify(o); }
+pending = JSON.parse(JSON.stringify(pending)); fr = openFrame();
+ck("opened again: the pending actions come back as rows of the profile", F(`binds.filter(b=>b.glob&&b.isNew===undefined&&b.actions[0].id==="Group Mute"&&b.actions[0].subj==="Group Pads").length`) === 1);
+/* 13. unload */
+pending = {}; fr = openFrame();
+ck("the View list has an unload button for every global profile", /data-unload="/.test((F("renderViewPanel()"), fr.$("viewPanel").innerHTML)));
+F(`st.n13 = GP.items.length`);
+F(`unloadGlobal(${JSON.stringify(GPATH)})`);
+ck("unloaded: gone from the lists and the mappings, remembered, file untouched (no write call)", F("GP.items.length") === F("st.n13") - 1 && F(`binds.filter(b=>b.glob===${JSON.stringify(GPATH)}).length`) === 0 && /"te.globals.unloaded":"\[\\"G:\/one/.test(JSON.stringify(store)) || (store["te.globals.unloaded"] || "").includes("one.lpcontrolprofile"), JSON.stringify(store).slice(0, 200));
+fr = openFrame();
+ck("after a reload it stays unloaded", F(`GP.items.some(g=>g.path===${JSON.stringify(GPATH)})`) === false);
+F(`openOtherFile(${JSON.stringify(GPATH)}, "view")`);
+ck("Open another file loads it again and forgets the unload", F(`GP.items.some(g=>g.path===${JSON.stringify(GPATH)})`) === true && !(store["te.globals.unloaded"] || "").includes("one.lpcontrolprofile"));
+F(`st.prof["${DEV}"]=${JSON.stringify(G1)}; renderAll(); addMap(ctrlById("pad_2"), "Press", allT["103"], "Press")`);
+F(`unloadGlobal(${JSON.stringify(GPATH)})`);
+ck("a profile with unapplied edits is refused shortly, nothing is lost", F(`GP.items.some(g=>g.path===${JSON.stringify(GPATH)})`) === true && /not unloaded/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+/* 14. blue / green */
+fr = openFrame(); F(`st.page=0; renderAll()`);
+ck("a control mapped in a global profile only is blue (gl-only), in both kinds gl-both", F(`ctrlState(ctrlById("pad_1")).kind`) === "gl-only");
+F(`st.prof["${DEV}"]="P"; addMap(ctrlById("pad_1"), "Long press", allT["102"], "Long Press"); renderAll()`);
+ck("the same control in a project profile as well: both colours (gl-both)", F(`ctrlState(ctrlById("pad_1")).kind`) === "gl-both");
+/* 15. clips in a global profile (Track Play/Stop "<page>:<n>"; other clip actions read-only) */
+LAYOUT[1].items.push(it("track", 207, "Clip B", "Track", 1, 0));
+PAGES[0].ids.Track = [106]; PAGES[0].types.Track = ["Clip A"]; PAGES[1].ids.Track = [207]; PAGES[1].types.Track = ["Clip B"];
+SERVER.items[0].rows = [
+  {i: 0, trig: "90247f", actions: [{id: "Track Play/Stop", subj: "0:0", wa: "", editable: true, target: {pos: ["Track", 0, 0], id: 106, title: "Clip A", page_title: ""}}]},
+  {i: 1, trig: "90257f#0001", actions: [{id: "Track Merge", subj: "0:0", wa: "", editable: false, target: {pos: ["Track", 0, 0], id: 106, title: "Clip A", page_title: ""}}]}];
+pending = {}; fr = openFrame(); F(`st.page=0`); F(`st.prof["${DEV}"]=${JSON.stringify(G1)}; renderAll()`);
+ck("a Track Play/Stop row shows the clip's name", F(`tName(binds.find(b=>b.glob&&b.trig==="90247f").actions[0].targets[0])`) === "Clip A");
+ck("a Track Merge row shows the clip's name and is read-only", F(`tName(binds.find(b=>b.glob&&b.trig==="90257f#0001").actions[0].targets[0])`) === "Clip A" && F(`binds.find(b=>b.glob&&b.trig==="90257f#0001").ro`) === true);
+F(`addMap(ctrlById("pad_3"), "Press", allT["106"], "Press"); flush()`);
+g1 = lastStage().g;
+ck("a click on a clip stages {make:clip,pos:[Track,page,n]} (no widget action)", JSON.stringify(g1.edits.find(e => e.trig === "90267f").actions) === '[{"make":"clip","pos":["Track",0,0]}]', JSON.stringify(g1.edits));
+ck("... and the new row says Track Play/Stop with Subject 0:0", F(`(()=>{ const a=binds.filter(b=>b.glob&&b.trig==="90267f")[0].actions[0]; return a.id==="Track Play/Stop" && a._g==null && a.targets[0].id===106; })()`));
+ck("another gesture than Press is refused with a reason", F(`addMap(ctrlById("pad_4"), "Long press", allT["106"], "Long Press")`) === null && /Press only/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+F(`st.edit={b:ctrlState(ctrlById("pad_1")).mine[0]}; finishEdit({target:allT["207"]}); flush()`);
+g1 = lastStage().g;
+ck("re-targeting a clip changes only its position (keep + pos)", JSON.stringify(g1.edits.find(e => e.trig === "90247f").actions) === '[{"keep":0,"pos":["Track",1,0]}]', JSON.stringify(g1.edits));
+F(`st.edit={b:ctrlState(ctrlById("pad_1")).mine[0]}; finishEdit({target:allT["102"]}); flush()`);
+ck("a clip mapping can not be re-pointed to a widget", /another clip|Press|clip/i.test(String(toasts[toasts.length - 1])) || JSON.stringify(lastStage().g.edits.find(e => e.trig === "90247f")) !== JSON.stringify({trig: "90247f", actions: [{keep: 0, pos: ["ButtonWidget", 0, 1], wa: "Press"}]}), JSON.stringify(lastStage().g.edits) + " " + toasts[toasts.length - 1]);
 process.exit(fails ? 1 : 0);

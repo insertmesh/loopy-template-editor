@@ -132,7 +132,7 @@ def run_project(path, label, tmp):
     ck("[%s] effects name their owner: '<effect> on <strip>'" % label, " on " in L["made-up: Adjust Effect Parameter 2 effects"])
     ck("[%s] profile list and preset list are cut with +N" % label, L["made-up: Switch Control Profile 3 profiles"].endswith("A-One, B-Two +1") and L["made-up: Select preset list"].endswith("Warm, Mine +1"))
     X = o["opt"]; W = X["w"]
-    ck("[%s] mute direction in words: toggle / mute / unmute / follows the button" % label, [v.split(" \u00b7 ")[0] for v in X["mute"]] == ["Toggle mute", "Mute", "Unmute", "Mute on/off"], str(X["mute"]))
+    ck("[%s] mute direction in words (iPad-measured: 1 = unmute, 2 = mute): toggle / unmute / mute / follows the button" % label, [v.split(" \u00b7 ")[0] for v in X["mute"]] == ["Toggle mute", "Unmute", "Mute", "Mute on/off"], str(X["mute"]))
     ck("[%s] a send is named after its bus, per target; a missing slot is said so" % label, "Send \u2192 Out A" in X["send"] and "no send 9" in X["sendGone"] and "Hall / Other" in X["sendTwo"], str([X["send"], X["sendGone"], X["sendTwo"]]))
     ck("[%s] save and restore are told apart" % label, X["save"].startswith("Save Volume") and X["restore"].startswith("Restore Volume"), str([X["save"], X["restore"]]))
     ck("[%s] open card: send list by name, direction list with 4 choices" % label, "Out A" in X["sendField"] and "Hall" in X["sendField"] and X["muteField"].count("<option") == 4 and 'value="2" selected' in X["muteField"])

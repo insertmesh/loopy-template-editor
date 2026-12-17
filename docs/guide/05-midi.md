@@ -26,7 +26,7 @@ For each selected widget it lists its controller mappings, one row each:
 
 Useful switches:
 - **Show all on page** lists every widget on the current page, not only the selection.
-- One tick box per **controller** filters the list.
+- One **controller** dropdown (the controllers that are loaded) chooses which controller's mappings show; **All controllers** shows every one. A controller that only appears in a mapping stays in the list.
 - **Controllers…** opens the Controllers view to add or change mappings.
 
 A widget without mappings shows **No MIDI bindings.**
@@ -36,20 +36,6 @@ A widget without mappings shows **No MIDI bindings.**
 1. Click **✕** on its row. The removal is a **draft**.
 2. Move it into the Changes list with **Apply to draft (N)** in the top row.
 3. Save with **Save project** (or Save new version / Save as new project). Every other mapping stays exactly as it was.
-
-## Controller map strip
-
-Tick **Controller map** at the bottom of the editor. A strip opens with one box per controller. Each cell names the control in words (for example `note 32 (0x20)`, `note 25 (0x19) · Shift` or `CC 48 (0x30) · turn · VOLUME bank`) and the widget it drives; hover for the gesture. The strip scrolls when it is long.
-- **Hover** a control: the widgets it drives on this page light up.
-- **Click** a control: the highlight stays (click again to release it).
-
-![Controller map strip: one column per controller](../images/midi/controller-map.webp)
-
-## APC knob layers
-
-**Show APC knob layer:** at the bottom right (**off · VOLUME · PAN · SEND · DEVICE · SHIFT**) highlights the widgets mapped in that layer of an APC Key 25 mk2: one of the four knob banks, or the Shift layer. The mapped widgets get a dashed white frame; everything else is dimmed. It only changes the view, not the file. These buttons are wired for the APC Key 25 mk2 only. How Loopy stores Shift and knob banks for any controller (and how to check yours): [Controllers → Shift layer and knob banks](07-controllers.md#shift-layer-and-knob-banks). When nothing on this page is mapped in that layer, everything is dimmed and a note next to the buttons says so.
-
-![VOLUME layer: the knobs mapped in the VOLUME bank are framed](../images/midi/knob-layer.webp)
 
 ## Change many mappings at once
 

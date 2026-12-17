@@ -153,7 +153,8 @@
   const btn = document.createElement("button"); btn.className = "tb"; btn.id = "cvbtn";
   btn.textContent = "Controllers…";
   btn.title = "See and change what every pad, button and knob does in each controller profile";
-  anchor.parentNode.insertBefore(btn, anchor);
+  const plb = document.getElementById("plbtn"), ldb = document.getElementById("btnload");   // top bar row 2: Undo, Redo, Controllers…, Plugins…, Load…
+  (plb || ldb || anchor).parentNode.insertBefore(btn, plb || ldb || anchor);
 
   /* ---------- R6: the bridge the Controllers v2 view (iframe /ctrl2) uses. Same drafts, same rules. ---------- */
   window.CTRL_API = {
@@ -204,16 +205,30 @@
     },
     // reload the Controllers page from the editor's state (after a profile change); `state` = {page, dev, prof} to come back to
     reopen(state){ window.CTRL_REOPEN = state || null; openV2(true); },
-    applyAndPush(){ closeV2(); commit(() => applyHwd()); teApplyAll(); },   // same sequence as every page: Apply to draft, then save from the top row
+    // the page has no Apply of its own: its edits are staged at once and counted by the top row's Apply to draft
+    batch(fn){ const n0 = undoS.length; try { fn(); } finally { if (undoS.length > n0 + 1) undoS.length = n0 + 1; } },   // several stagings = ONE undo step
+    canUndo: () => undoS.length > v2floor,
+    undo: () => undo(),
+    pendingN: () => { try { return tePendingDiff().n; } catch (e) { return 0; } },
+    appliedN: () => { try { return teAppliedCount(); } catch (e) { return 0; } },
     close: () => closeV2()
   };
   // the v2 view lives in an iframe over the whole editor; it is reloaded on every open, so it always starts from E
   const v2 = document.createElement("div"); v2.id = "cv2";
   v2.style.cssText = "display:none;position:fixed;inset:0;z-index:9000;background:#111";
+  let v2floor = 0;   // the undo steps below this were made before the page opened: the page's Undo does not go back past them
   document.body.appendChild(v2);
   const outMark = f => { if (window.CTRL_API.outMark) window.CTRL_API.outMark(f); };   // set up by ctrl_numbers_page.js
   function closeV2(){ v2.style.display = "none"; v2.innerHTML = ""; outMark(false); }
-  function openV2(again){ outMark(!again); v2.innerHTML = '<iframe src="/ctrl2" style="border:0;width:100%;height:100%;display:block"></iframe>'; v2.style.display = "block"; }
-  btn.onclick = () => openV2();
+  const fitV2 = () => { const t = document.getElementById("top"); v2.style.top = (t ? Math.ceil(t.getBoundingClientRect().bottom) : 0) + "px"; };   // the top row stays usable (Apply to draft)
+  window.addEventListener("resize", () => { if (v2.style.display === "block") fitV2(); });
+  function openV2(again){ outMark(!again); if (!again) v2floor = undoS.length; fitV2(); v2.innerHTML = '<iframe src="/ctrl2" style="border:0;width:100%;height:100%;display:block"></iframe>'; v2.style.display = "block"; }
+  btn.onclick = () => { window.CTRL_REOPEN = window.CTRL_LAST || null; openV2(); };
+  // the editor's own Undo / Redo change what the page shows: the page is rebuilt from the editor's state, in the same place
+  const _undo = undo, _redo = redo;
+  const syncV2 = () => { if (v2.style.display === "block") { window.CTRL_REOPEN = window.CTRL_LAST || null; openV2(true); } };
+  undo = function(){ const n = undoS.length; _undo.apply(this, arguments); if (undoS.length !== n) syncV2(); };
+  redo = function(){ const n = redoS.length; _redo.apply(this, arguments); if (redoS.length !== n) syncV2(); };
+  document.getElementById("undo").onclick = undo; document.getElementById("redo").onclick = redo;
   btn.title = "Controllers: the page and the controller photo side by side; map, remap and edit the controller shapes";
 })();

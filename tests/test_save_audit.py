@@ -23,6 +23,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "editor" / "lib"))
 sys.path.insert(0, str(HERE.parent / "editor"))
+sys.path.insert(0, str(HERE))
+import ctl_testlib as TL  # noqa: E402
 import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 import save_resilient  # noqa: E402
@@ -198,7 +200,7 @@ try:
     print("S8) server: numbers / shapes / globals failing after the project was written")
     import editor_server as es
     real_ctl = es.ctrl_view.CONTROLLER_DIR
-    real_hash = {f.name: sha(f) for f in real_ctl.glob("*.json")}
+    real_hash = {f.name: sha(f) for f in real_ctl.glob("*.tecontroller")}
     kdir = tmp / "controllers_t"
     shutil.copytree(real_ctl, kdir, ignore=shutil.ignore_patterns("images"))
     es.ctrl_view.CONTROLLER_DIR = kdir
@@ -241,7 +243,7 @@ try:
         srvr.shutdown()
         srvr.server_close()
         es.ctrl_view.CONTROLLER_DIR = real_ctl
-    ck("the real controller files were not touched", real_hash == {f.name: sha(f) for f in real_ctl.glob("*.json")})
+    ck("the real controller files were not touched", real_hash == {f.name: sha(f) for f in real_ctl.glob("*.tecontroller")})
 
     # ------------------------------------------------------------------ P
     print("P) the real page (node): every kind of edit reaches the payload and the file, or is named as not written")

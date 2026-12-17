@@ -176,7 +176,7 @@ def _norm_fixed(e, kind, sources, meta):
         preset = None
     code = code_of(ident)
     src = e.get("source") or {}
-    return {"key": e["key"], "name": meta.get("names", {}).get(e["key"]) or e.get("name") or ident,
+    return {"key": e["key"], "name": meta.get("names", {}).get(e["key"]) or e.get("name") or ident, "orig": e.get("name") or ident,
             "type": kind, "identifier": ident, "code": code,
             "maker": "Loopy Pro" if form == "builtin" else meta.get("makers", {}).get(code, ""),
             "form": form, "preset": preset, "row": row, "row_type": ROW_TYPE[kind], "resource": res,
@@ -200,6 +200,7 @@ def load():
     cap = _read_json(d / "PLUGIN_LIBRARY_CAPTURED.json", {"entries": []})
     for e in cap.get("entries", []):
         x = dict(e)
+        x["orig"] = x.get("name")
         x["name"] = meta["names"].get(x["key"]) or x.get("name")
         if x.get("form") != "builtin":
             x["maker"] = meta["makers"].get(x.get("code"), x.get("maker") or "")
@@ -284,11 +285,11 @@ def page_data(path):
         used[str(oid)] = {"key": key, "known": known, **{k: x[k] for k in ("type", "identifier", "title", "preset", "form", "ok", "why")}}
     ents = []
     for e in lib["entries"]:
-        x = {k: e.get(k) for k in ("key", "name", "type", "identifier", "code", "maker", "form", "preset", "captured")}
+        x = {k: e.get(k) for k in ("key", "name", "orig", "type", "identifier", "code", "maker", "form", "preset", "captured")}
         x["source"] = "%s #%s" % ((e.get("source") or {}).get("file") or "?", (e.get("source") or {}).get("object_id"))
         x["stateOk"] = e["form"] != "external" or state_bytes(e) is not None
         ents.append(x)
-    return {"entries": ents, "used": used, "makers": lib["meta"]["makers"], "dir": lib["dir"]}
+    return {"entries": ents, "used": used, "makers": lib["meta"]["makers"], "names": lib["meta"]["names"], "dir": lib["dir"]}
 
 
 # ------------------------------------------------------------------ capture (Q3: the open file may be a source)

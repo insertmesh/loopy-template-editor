@@ -34,6 +34,8 @@ if _gen.returncode != 0:
     sys.exit(1)
 sys.path.insert(0, str(HERE.parent / "editor" / "lib"))
 sys.path.insert(0, str(HERE.parent / "editor"))
+sys.path.insert(0, str(HERE))
+import ctl_testlib as TL  # noqa: E402
 import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 import save_resilient  # noqa: E402
@@ -377,7 +379,7 @@ try:
     print("R6) nothing to write is a plain message; server: stopped save, skipped list, numbers")
     import editor_server as es  # noqa: E402
     real_ctl = es.ctrl_view.CONTROLLER_DIR
-    real_hash = {f.name: sha(f) for f in real_ctl.glob("*.json")}
+    real_hash = {f.name: sha(f) for f in real_ctl.glob("*.tecontroller")}
     kdir = tmp / "controllers_t"
     shutil.copytree(real_ctl, kdir, ignore=shutil.ignore_patterns("images"))
     es.ctrl_view.CONTROLLER_DIR = kdir
@@ -433,13 +435,13 @@ try:
         mp = "Akai MPD232"
         nums = [{"device": mp, "controls": [{"id": "pad_1", "type": "note", "number": 36, "channel": 10}, {"id": "pad_2", "type": "note", "number": 200, "channel": 10}], "offsets": None}]
         state()
-        c0 = {f.name: sha(f) for f in kdir.glob("*.json")}
+        c0 = {f.name: sha(f) for f in kdir.glob("*.tecontroller")}
         es.STATE["token"]["size"] += 1
         r = post({"loadId": 7, "edits": {str(ws[3]): {"label": "n1"}}, "numbers": nums})
-        ck("numbers: a stopped project save writes no numbers", r.get("ok") is False and {f.name: sha(f) for f in kdir.glob("*.json")} == c0)
+        ck("numbers: a stopped project save writes no numbers", r.get("ok") is False and {f.name: sha(f) for f in kdir.glob("*.tecontroller")} == c0)
         state()
         r = post({"loadId": 7, "edits": {str(ws[3]): {"label": "n1"}}, "numbers": nums})
-        mn = json.loads((kdir / "mpd232.json").read_text(encoding="utf-8"))
+        mn = TL.ctl(kdir, "mpd232")
         got = {c["id"]: c["message"]["number"] for c in mn["controls"] if c["id"] in ("pad_1", "pad_2")}
         ck("numbers: after the project save worked, the good number is written and the bad one (200) is skipped + listed",
            r.get("ok") is True and got["pad_1"] == 36 and got["pad_2"] != 200 and any("pad_2" in s["what"] for s in r["skipped"]), json.dumps(r.get("skipped"))[:200])
@@ -450,7 +452,7 @@ try:
         srvr.shutdown()
         srvr.server_close()
         es.ctrl_view.CONTROLLER_DIR = real_ctl
-    ck("the real controller files were not touched", real_hash == {f.name: sha(f) for f in real_ctl.glob("*.json")})
+    ck("the real controller files were not touched", real_hash == {f.name: sha(f) for f in real_ctl.glob("*.tecontroller")})
 
     # ------------------------------------------------------------------ R7 audit
     print("R7) audit: every kind of edit reaches the payload and the file")

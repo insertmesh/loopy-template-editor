@@ -1,4 +1,4 @@
-r"""Build 3, step 1: View profiles / Edit profile on the Controllers page.
+r"""Build 3, step 1: View profiles / Active profile on the Controllers page.
 
 Run:  py -3 -I -X utf8 test_view_profiles.py
 No files are read or written (node, stubbed DOM, made-up controller and profiles).
@@ -26,7 +26,7 @@ def ck(label, cond, extra=""):
 html = (LIB / "ctrl_v2.html").read_text(encoding="utf-8")
 js = (LIB / "ctrl_v2.js").read_text(encoding="utf-8")
 ck("page: the global bar, its overlay switch and the Global profiles link are gone", all(x not in html for x in ('id="globBar"', 'id="globOv"', 'id="globLink"')) and "globBar" not in js)
-ck("page: View profiles dropdown and Edit profile selector sit in the controller row", 'id="viewBtn"' in html and 'id="viewPanel"' in html and 'Edit profile <select id="profSel"' in html)
+ck("page: View profiles dropdown and Active profile selector sit in the controller row", 'id="viewBtn"' in html and 'id="viewPanel"' in html and 'Active profile <select id="profSel"' in html)
 ck("page: 'Open another file' has its own small form", 'id="openForm"' in html and 'id="ofPath"' in html)
 node = shutil.which("node")
 if node:

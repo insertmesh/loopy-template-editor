@@ -185,11 +185,11 @@ try:
             pv = lp_push05.preview(w, pay)
         except lp_core.PushError as ex:
             pv = {"ok": False, "error": str(ex)}
-        warn_before = [x for x in (pv.get("warnings") or []) if "placeholder" in x]
-        ck("the preview (before the save) carries the yellow placeholder warning", len(warn_before) == 1 and "tap it and choose Replace" in warn_before[0], json.dumps(pv.get("warnings") or pv.get("error"))[:240])
+        note_before = [x for x in (pv.get("notes") or []) if "New hardware input" in x]
+        ck("the preview (before the save) carries a plain note, no yellow warning", len(note_before) == 1 and "replace it on the iPad" in note_before[0] and not pv.get("warnings"), json.dumps(pv.get("notes") or pv.get("error"))[:240])
         r = push(w, pay)
         ck("the push works", r.get("ok") is True, json.dumps(r.get("skipped") or r.get("error"))[:200])
-        ck("the result (after the save) carries the same warning, and nothing is skipped", any("placeholder" in x for x in (r.get("warnings") or [])) and not r.get("skipped"))
+        ck("the result (after the save) carries the same note and no warning, and nothing is skipped", any("New hardware input" in x for x in (r.get("notes") or [])) and not r.get("warnings") and not r.get("skipped"))
         p1 = lp_core.read_project(w)
         new_ids = sorted(set(p1.objs) - set(base.objs))
         hw = [i for i in new_ids if p1.objs[i][0] == "HardwareAudioSource"]

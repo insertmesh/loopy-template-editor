@@ -76,17 +76,17 @@ Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
 
 ![Add to the mixer](../images/mixer/add-menu.png)
 
-- **🎤 Hardware input (placeholder)** (named "Input N"): see "Hardware input placeholder" below.
+- **🎤 Hardware input** (named "Input N"): see "New hardware input" below.
 - **🎹 AUv3 instrument** — to get a working copy of an instrument, use the [Plugins](09-plugins.md) view instead.
 - **🎛️ MIDI** devices and the on-screen keyboard.
 - **● New colour…** and **🚌 Bus** (named "Bus N"). A new bus is written when you save: its name, fader, mute and solo are the ones you set, and it appears at the end of the Buses section. Sends you add to it (from a colour, an input or another bus) are written in the same save. Effects on a brand-new bus are not written yet: save first, then add them.
 
-### Hardware input placeholder
-**＋ Add ▾ → 🎤 Hardware input (placeholder)** makes an audio input that is not tied to a real input channel yet. It is written like the inputs that are already in the project (it copies the shape and the input-channel setting of one of them), with the name, level, mute and colours you chose. You can use it as the target of widgets, actions and sends like any other input.
+### New hardware input
+**＋ Add ▾ → 🎤 Hardware input** makes a new audio input. It is written like the inputs that are already in the project (it copies the shape and the input-channel setting of one of them), with the name, level, mute and colours you chose. You can use it as the target of widgets, actions and sends like any other input.
 
-On the iPad, tap the input and choose **Replace** to connect a real input. **Not confirmed on the iPad yet.**
+If the new input is silent, tap it on the iPad and choose **Replace**: everything that targets it stays connected.
 
-The save window shows an **amber warning** before and after the save: "Hardware input 'X' is a placeholder: on the iPad, tap it and choose Replace to connect a real input."
+The save window, the changes list and the input's tooltip show this as a plain information line, not a warning.
 
 ## Colours
 
@@ -120,6 +120,14 @@ Right-click the colour strip → **🗑 Delete colour…**:
 ## Select several
 
 **Ctrl+click** or **Shift+click** selects several strips, effects or sends of one kind. Right-click a selected item to edit them together. The **Select all …** items at the end of each right-click menu do the same in one click.
+
+## Show / hide on the iPad pages
+
+Every hardware input, AUv3 instrument, effect and MIDI plugin has an **eye** button (next to M and S on a strip, in front of the name on an effect). Open eye = shown on the iPad pages, crossed eye = hidden; the tooltip says which. A click is one undo step and appears in **Changes** (key `hidden`). The right-click entry shows the same state.
+
+- **Everything new starts hidden**: a new effect, instrument, MIDI plugin or input, also a copy or duplicate. Turn its eye on before the first save if you want it shown. A plugin swap keeps the old item's state.
+- **Hide all** (mixer bar) hides every shown item of these four kinds in one undo step, including effects on folded rows. It is greyed out when nothing is shown. Existing items never change by themselves.
+- A row whose file has no `hidden` key is shown as **shown**. Hiding it writes an explicit `hidden: true` and the save checks it by reading it back. What Loopy itself does with a missing key has not been checked.
 
 ## Not known yet
 

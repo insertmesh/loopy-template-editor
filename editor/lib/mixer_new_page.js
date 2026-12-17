@@ -49,7 +49,7 @@ function teMxNewParts(){
   inp.forEach(id=>{
     const o = mo(id), grp = L=>({_type: "Set", _value: (L || []).filter(g=>mo(g) && !isDelMx(g) && mo(g).t === "Group").map(g=>teMxRef("Group", g))});
     const j = {title: String(o.name || "Input"), gain: Number(o.gain), inputGain: o.inputGain == null ? 1 : Number(o.inputGain), muted: !!o.muted,
-      inputMuted: false, mutedBySolo: false, targets: grp(o.targets), sends: [], preFaderEffects: [], postFaderEffects: []};
+      inputMuted: false, mutedBySolo: false, hidden: o.hidden !== false, targets: grp(o.targets), sends: [], preFaderEffects: [], postFaderEffects: []};
     const soft = {solo: !!o.solo, balance: Number(o.balance || 0), monitor: !!o.monitor, monitorThroughTargets: grp(o.monitorThrough),
       mixerMuteControlsInput: !!o.muteAtInput,
       outputBusDestinations: {_type: "Set", _value: (o.outputs || []).filter(t=>mo(t) && mo(t).t === "MasterOutputChannel").map(t=>({_type: "MasterOutputChannel", _value: Number(t)}))}};
@@ -128,7 +128,7 @@ function teMxSendsAppendOnly(id){
   mxChanges = function(){
     const out = _c.apply(this, arguments), add = teMxAdd();
     out.forEach(r=>{ const o = r.cls === "new" && add[r.uid]; if (o && o.t === "HardwareAudioSource"){
-      r.t = "New hardware input placeholder \"" + mxName(r.uid) + "\""; r.s = "written as a placeholder: on the iPad, tap it and choose Replace · position " + (mxOrder().indexOf(r.uid) + 1) + " in the mixer"; } });
+      r.t = "New hardware input \"" + mxName(r.uid) + "\""; r.s = "created · position " + (mxOrder().indexOf(r.uid) + 1) + " in the mixer"; } });
     return out;
   };
 })();

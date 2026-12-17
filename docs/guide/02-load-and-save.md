@@ -29,6 +29,8 @@ Every page and view works the same way:
 3. The **Changes** tab (on the right) lists what is applied, grouped by page, with the time of the apply. Controller shapes, MIDI numbers and global profiles are marked **applies to all projects**: they are written to the editor's own controller files, not to your project.
 4. **Save** the project (see below). Edits that are not applied yet are applied automatically at a save, and the save window lists them separately, so nothing is saved unseen and nothing is left out.
 
+**Cancel draft** (next to Apply to draft, active at the same time) drops everything that is not applied yet, on every page; **Ctrl+Z** brings it back.
+
 Undo and redo (**Ctrl+Z** / **Ctrl+Y**) work across applies. **Discard all** drops every change.
 
 ### Removing a change
@@ -52,7 +54,7 @@ New pages, colours, clips, widgets and plugins get their real id when you save. 
    - what was written and the **archive copy** that was made,
    - **NOT written:** every item the editor had to leave out and why. One bad item never stops the others. A small grey list names things that were already gone,
    - the same **NOT written** list also names the changes the editor could not write at all, and controller numbers, shapes or global profiles that could not be written after the project was saved (the project itself is saved in that case),
-   - **Warnings** (amber; written anyway): for example overlapping widgets, a copy of a widget that no longer exists (made as a plain new widget), or a **hardware input placeholder** ("on the iPad, tap it and choose Replace to connect a real input"; not confirmed on the iPad yet). The same warnings are shown in the save window before you save,
+   - **Warnings** (amber; written anyway): for example overlapping widgets, a copy of a widget that no longer exists (made as a plain new widget). A new hardware input is only an information line, not a warning. The same warnings are shown in the save window before you save,
    - **Notes** (archive clean-up, history file notes). **Last save** in the top row shows the result again.
 
 If nothing at all has changed, **Save project** only says "Nothing to write".
@@ -91,7 +93,7 @@ Every save adds one row per change to `<project>_history.csv` next to the projec
 
 Loopy keeps older states of a project inside the file ("save points"). Each one makes the file bigger.
 
-**Save points (N)…** in the top bar lists them, newest first, with date and size:
+**Save points (N)…** (in the **Tools ▾** menu of the top bar) lists them, newest first, with date and size:
 
 ![Save points window](../images/save/save-points.png)
 
@@ -111,6 +113,6 @@ They save like any other file. **Save project** replaces a Files zip named `.lpp
 
 ## Save as mockup
 
-**Save as mockup ↗** writes a static picture of the layout as `<project name>.html` next to the project. It is a preview only; the project file does not change.
+**Save as mockup ↗** (in the **Tools ▾** menu) writes a static picture of the layout as `<project name>.html` next to the project. It is a preview only; the project file does not change.
 
 Next: [Pages and layout](03-pages-and-layout.md)

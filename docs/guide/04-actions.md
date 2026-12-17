@@ -39,7 +39,7 @@ Typical gestures per widget:
 2. **＋ Add action** adds another one at the end.
 3. In the action card, choose the **action** (first drop-down).
 4. Choose the **Target**, then the options.
-5. Choose the **Timing**: **Sequential**, **Simultaneous** or **Next Trigger**.
+5. Choose the **Timing**: **With last**, **After last** or **Next trigger**. (The **Timing** slider Loopy shows in the same window, "Immediate" by default, is a separate delay setting that the editor does not change.)
 
 ![An action card](../images/actions/action-card.png)
 
@@ -56,7 +56,7 @@ The **Target** list shows only what fits the action, for example **Specific clip
 
 ### Options
 - Options with a field are written to the file. Choices are shown in words, sends by their name (**Send → MON A**).
-- **Action** of a mute, solo, play, record or on/off action: toggle, the one, the other, or **follows the button**. A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
+- **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (follows the button; offered only for the gestures Toggle and Long Press, and marked with a warning sign if an action has it with another gesture, because Loopy ticks none of its three options then). Solo, play, record and on/off actions: toggle, the one, the other, or **follows the button**. A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
 - A field called **… (code)** or **… (number)** holds a number whose meaning is not known.
 - **Only on the iPad:** lists settings Loopy has but the editor can't read yet. What the file holds stays as it is. If you really need one, look under **Raw values in the file** at the bottom of the card.
 - Don't guess values you don't understand. Leave them as Loopy wrote them.
@@ -71,11 +71,11 @@ The **Target** list shows only what fits the action, for example **Specific clip
 
 The **▾** at the left of an action card folds it to one line (**▸** unfolds it). Under the gesture's title, **Collapse all** and **Expand all** do it for the whole group. This is only what you see: it is no change, it is not in the Changes list and **Ctrl+Z** does not touch it.
 
-A folded action tells you what it does without opening it: **what it does · target type target name(s) · the value that matters**, with the timing symbol in front (O = with last trigger, ↩ = after last trigger, → = next trigger). For example:
+A folded action tells you what it does without opening it: **what it does · target type target name(s) · the value that matters**, with the timing symbol in front (O = with last, ↩ = after last, → = next trigger). For example:
 
 | Folded line | Means |
 |---|---|
-| `Mute · Bus MON A` | mute the bus MON A (also **Unmute**, **Toggle mute**, or **Mute on/off** = follows the button) |
+| `Mute · Bus MON A` | mute the bus MON A (also **Unmute**, **Toggle mute**, or **Mute on/off** = follows the button; the CSV names the direction too) |
 | `Set Send → Audience · Colour ■ Pads · = 1 · ramp 4 beats` | set the colour Pads' send to Audience to 1 (■ = the colour's swatch) |
 | `Adjust Send → MON A · Source Mic` | the control's own value sets that send |
 | `On/off · Effect ParametricEq on Pads` | the effect ParametricEq on the strip Pads, follows the button |
@@ -139,6 +139,10 @@ Select several widgets (Shift+click or drag a box). The Actions tab then shows *
 - one **Gesture** picker for all of them,
 - every action with its target and options; a field that differs shows **mixed (N)** and **— keep each —**,
 - **＋ Add action to all N**, **Delete all actions on these N**, **Find & replace a target in these N…**, **Apply drafts → these N**.
+
+## Export all actions (CSV)
+
+**Export actions (CSV)…** in the **Tools ▾** menu of the top bar writes every action of the open project file into a CSV file next to the project file (one row per action: page, widget, kind, gesture, action, target, timing). Same style as the controller export. It reads the saved file: edits that are not saved yet are not in it, and the message says so.
 
 ## Delete all actions
 
