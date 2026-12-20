@@ -26,10 +26,10 @@ Every page and view works the same way:
 
 1. **Edit** anything: move or resize a widget, rename a page, change an action, a colour or a mixer setting, a controller shape or a MIDI number. You see the edit on screen at once.
 2. **Apply to draft (N)** in the top row moves everything you did since the last apply into the **Changes** list. N is the number of edits that are not applied yet. The button is in the top row on every page and view (layout, mixer, plugins, controllers, find & replace). The small **Apply** buttons inside a panel (for example on an action draft) do the same for their own part.
-3. The **Changes** tab (on the right) lists what is applied, grouped by page, with the time of the apply. Controller shapes, MIDI numbers and global profiles are marked **applies to all projects**: they are written to the editor's own controller files, not to your project.
+3. The **Changes** tab (on the right) lists what is applied, grouped by page, with the time of the apply. Global profiles are marked **applies to all projects**: they are written to their own files, not to your project. Controller shapes and MIDI values are also written to the editor's controller files, not to your project.
 4. **Save** the project (see below). Edits that are not applied yet are applied automatically at a save, and the save window lists them separately, so nothing is saved unseen and nothing is left out.
 
-**Cancel draft** (next to Apply to draft, active at the same time) drops everything that is not applied yet, on every page; **Ctrl+Z** brings it back.
+**Cancel draft** (next to Apply to draft, active at the same time) drops everything that is not applied yet, on every page (an open Controllers page is redrawn); **Ctrl+Z** brings it back.
 
 Undo and redo (**Ctrl+Z** / **Ctrl+Y**) work across applies. **Discard all** drops every change.
 

@@ -257,11 +257,11 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   ck("F3 shapes / numbers / globals have the server's field shapes", newP.shapes[0].device === dev && newP.shapes[0].shapes && newP.numbers[0].device === dev && newP.numbers[0].controls.length === 1 && newP.globals[0].path === "C:/x/My.lpcontrolprofile" && newP.globals[0].token.sha256 === "ab" && !("name" in newP.globals[0]) && newP.savepoints.keep === 1 && newP.savepoints.remove === 2);
   ck("F4 the change log has a row for every entry incl. the controllers", logRows.length === R("changes().length") && logRows.some(r => r.page === "Controllers") && logRows.some(r => r.page === "Mixer") && logRows.every(r => r.page && r.item && r.change));
   const all = J("changes().filter(c=>c.all).map(c=>c.rev)").sort().join();
-  ck("F5 shapes, numbers and global profiles are marked 'applies to all projects' (Changes and save window)", all === "glb,num,shp", all);
+  ck("F5 only global profiles are marked 'applies to all projects' (Changes and save window)", all === "glb", all);
   await R("teSaveOpen('project')");
   const sd = R("document.getElementById('mbox').innerHTML");
   ck("F6 the save window says so, warns that Loopy can't undo the save-point removal, and that a global profile changes itself with an archive copy first",
-     /Applies to all projects \(3\)/.test(sd) && /Loopy can't undo this/.test(sd) && /change themselves when you save; each old one is copied into an archive folder/.test(sd), sd.replace(/<[^>]+>/g, " ").slice(0, 500));
+     /Applies to all projects \(1\)/.test(sd) && /Loopy can't undo this/.test(sd) && /change themselves when you save; each old one is copied into an archive folder/.test(sd), sd.replace(/<[^>]+>/g, " ").slice(0, 500));
   ck("F7 save points: no request was made while staging", pg.fetchLog.every(f => !/ctrl_shapes|savepoints|globals\/save/.test(f.url)), JSON.stringify(pg.fetchLog.map(f => f.url)));
 
   /* ===== G. controllers / save points / library ===== */
@@ -435,6 +435,11 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   R(`mxEyeToggle('${ni}')`);
   ck("M19 a new instrument's eye can be turned on and the payload says hidden:false (turned off again: hidden:true)", R(`mxHiddenOf('${ni}')`) === false && R(`mxAddPayload().add['${ni}'].hidden`) === false && (R(`mxEyeToggle('${ni}')`), R(`mxAddPayload().add['${ni}'].hidden`) === true));
 
+  // build 6: Cancel draft redraws the open controller page (it used to redraw only on undo / redo)
+  ck("N1 the controller page exposes its redraw to the draft flow", R("typeof window.teSyncCtrl") === "function");
+  R("window.__sync = 0; window.teSyncCtrl = function(){ window.__sync++; }");
+  R("teDiscardPending(true)");
+  ck("N2 Cancel draft (teDiscardPending) redraws the open controller page", R("window.__sync") === 1);
   console.log("TOTAL " + total + " FAILED " + fails);
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.log("FAIL harness crashed: " + (e && e.stack || e)); process.exit(1); });

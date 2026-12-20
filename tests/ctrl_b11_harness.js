@@ -7,7 +7,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const [libDir] = process.argv.slice(2);
 let fails = 0;
 const ck = (label, cond, extra) => { console.log((cond ? "PASS " : "FAIL ") + label + (cond ? "" : "   " + (extra || ""))); if (!cond) fails++; };
-const stagedFor = [];
+const stagedFor = [], stagedArgs = [];
 const DEV = "Test Pad", GPATH = "G:/one.lpcontrolprofile";
 const shape = (x, y, type) => ({x, y, w: 8, h: 10, type: type || "button"});
 const baseShapes = {}; for (let k = 1; k <= 8; k++) baseShapes["pad_" + k] = shape(5 + 10 * ((k - 1) % 4), 5 + 15 * Math.floor((k - 1) / 4));
@@ -70,9 +70,9 @@ function openFrame(o){
     querySelector: sel => sel === ".ownmsg" ? (doc._own || null) : sel === ".numed" ? (doc._numed || null) : null, querySelectorAll: () => []};
   const win = {parent: parentWin, addEventListener(){}, innerWidth: 1000, innerHeight: 800};
   parentWin.LP_CTRL = {views, pictures: JSON.parse(JSON.stringify(PICS)), layout: JSON.parse(JSON.stringify(LAYOUT)), files: [], pageLinks: {}};
-  const rows = (o.mapped || []).map((m, i) => ({trig: m.trig, msg: parseTrig(m.trig), key: "k" + i, actions: [{id: "Trigger Widget", wa: "Press", subj: "", targets: m.target ? [{id: m.target, name: "t", page: m.page}] : []}], prof: m.prof || "P", dev: "dev.file", specs: [{keep: null}], orig: []}));
+  const rows = (o.mapped || []).map((m, i) => ({trig: m.trig, msg: parseTrig(m.trig), key: "k" + i, actions: [{id: "Trigger Widget", wa: "Press", subj: "", targets: m.target ? [{id: m.target, name: "t", page: m.page}] : []}], prof: m.prof || "P", dev: "dev.file", specs: [{keep: 0}], orig: []}));
   parentWin.CTRL_API = parentWin.CTRL_API || {};
-  Object.assign(parentWin.CTRL_API, {batch(fn){ const n0 = P("undoS.length"); try { fn(); } finally { P("if (undoS.length > " + n0 + " + 1) undoS.length = " + n0 + " + 1"); } },profileList: () => [{name: "P"}], devicesOf: () => ({[DEV]: "dev.file"}), effective: () => rows, links: () => ({}), stageLinks(){}, stageFor(){ stagedFor.push(1); P("undoS.push(snap())"); },
+  Object.assign(parentWin.CTRL_API, {batch(fn){ const n0 = P("undoS.length"); try { fn(); } finally { P("if (undoS.length > " + n0 + " + 1) undoS.length = " + n0 + " + 1"); } },profileList: () => [{name: "P"}], devicesOf: () => ({[DEV]: "dev.file"}), effective: () => rows, links: () => ({}), stageLinks(){}, stageFor(pr, dv, ch){ stagedFor.push(1); stagedArgs.push(ch); P("undoS.push(snap())"); },
     openList(){}, applyAndPush(){}, close(){}, shapes: () => ({}), openGlobals(){}, stageShapes: () => 1, parseTrig, words: () => "", globals: () => ({}), stageGlobal(){ return 1; }});
   const xhr = class { open(m, u){ this.m = m; this.u = u; } setRequestHeader(){} send(){ this.status = /\/api\/globals\/all$/.test(this.u) ? 200 : 0; this.responseText = JSON.stringify(SERVER); } };
   const ctx = vm.createContext({window: win, document: doc, innerWidth: 1000, innerHeight: 800, JSON, Object, Array, Set, Map, Math, Number, String, console, setTimeout: f => { timers.push(f); return timers.length; }, clearTimeout(){},
@@ -174,15 +174,15 @@ reset(); fr = openFrame();
 fr.F(`st.sel.c.clear(); st.sel.c.add("pad_2"); renderSide()`);
 ck("7 single editor: no Apply button", !/id="numApply"|>Apply</.test(fr.$("side").innerHTML));
 const box = {sel: ".numed", el: {dataset: {nid: "pad_2"}}}; fr.doc._numed = {dataset: {nid: "pad_2"}, querySelectorAll: () => []};
-const u1 = P("undoS.length");
+const uF = P("undoS.length");
 fr.$("numType").value = "note"; fr.$("numNum").value = "300"; fr.$("numCh").value = "1";
 fire(fr, "change", tgt("numNum", {sel: ".numed", el: fr.doc._numed})); tick();
-ck("7 an invalid number is not taken over", Object.keys(pend().c || {}).length === 0 && P("undoS.length") === u1);
+ck("7 an invalid number is not taken over", Object.keys(pend().c || {}).length === 0 && P("undoS.length") === uF);
 fr.$("numNum").value = "50"; fire(fr, "change", tgt("numNum", {sel: ".numed", el: fr.doc._numed}));
 fr.F(`st.sel.c.clear(); st.sel.c.add("pad_3"); renderSide()`);        // the selection changes before the value is taken
 tick();
 ck("7 the value is taken for the control it was typed on (pad_2), not for the newly selected one", (pend().c || {}).pad_2 && pend().c.pad_2.number === 50 && !(pend().c || {}).pad_3, JSON.stringify(pend().c));
-ck("7 ... as one change the editor counts", P("undoS.length") === u1 + 1);
+ck("7 ... as one change the editor counts", P("undoS.length") === uF + 1);
 /* a field left without a change is no change */
 fr.F(`st.sel.c.clear(); st.sel.c.add("pad_2"); renderSide()`); fr.doc._numed = {dataset: {nid: "pad_2"}, querySelectorAll: () => []};
 fr.$("numType").value = "note"; fr.$("numNum").value = "50"; fr.$("numCh").value = "1"; const u2 = P("undoS.length");
@@ -213,5 +213,22 @@ fire(fr, "change", tgt("numNum", {sel: ".numed", el: fr.doc._numed})); tick();
 ck("7 scroll position and keyboard focus are put back after the change", sd.scrollTop === 123 && focused >= 1, sd.scrollTop + " " + focused);
 ck("7 the reset buttons stay (own message back)", /id="ownBack"/.test(fr.F(`ownEditor(Object.assign({}, ctrlById("pad_2"), {bank:1, bankIdx:0}))`) || 'id="ownBack"') );
 
+
+/* build 6: the mappings follow the control (type / number / channel), in one undo step; a target that is taken is never overwritten */
+const specsOf = (trig) => { for (let i = stagedArgs.length - 1; i >= 0; i--) { const c = stagedArgs[i].find(x => x.trig === trig); if (c) return JSON.stringify(c.specs); } return null; };
+const mvF = (fr, list) => fr.F(`stageNums(${JSON.stringify(list)}.map(x=>({b:ctrlById(x.id), kind:x.kind, num:x.num, ch:x.ch})), null)`);
+reset(); stagedArgs.length = 0; fr = openFrame({mapped: MAPS});
+let uFol = P("undoS.length"); mvF(fr, [{id: "spare", kind: "note", num: 81, ch: 1}]);
+ck("F1 a mapping follows its control to the new number (new trigger takes the action, old one is emptied)", specsOf("90517f") === '[{"keep":0,"from":"90507f"}]' && specsOf("90507f") === "[]", specsOf("90517f") + " " + specsOf("90507f"));
+ck("F2 the page's mapping list shows it on the new number, and the file change + mappings are ONE undo step", fr.F(`binds.filter(b=>b.msg.num===81).length`) === 1 && fr.F(`binds.filter(b=>b.msg.num===80).length`) === 0 && P("undoS.length") === uFol + 1, P("undoS.length") - uFol);
+mvF(fr, [{id: "spare", kind: "note", num: 80, ch: 1}]);
+ck("F3 typing the old value again brings the mapping back (no 'from' left)", specsOf("90507f") === '[{"keep":0}]' && specsOf("90517f") === "[]", specsOf("90507f") + " " + specsOf("90517f"));
+reset(); stagedArgs.length = 0; fr = openFrame({mapped: MAPS}); mvF(fr, [{id: "spare", kind: "note", num: 36, ch: 1}]);
+ck("F4 a target that is already mapped on another control: nothing is overwritten, both mappings stay", fr.F(`binds.filter(b=>b.msg.num===80).length`) === 1 && fr.F(`binds.filter(b=>b.msg.num===36).length`) === 1 && specsOf("90247f") === null);
+ck("F5 ... and the clash is shown", /already mapped on another control/.test(fr.F(`st.numNote? st.numNote.html : ""`)), fr.F(`JSON.stringify(st.numNote)`));
+reset(); stagedArgs.length = 0; fr = openFrame({mapped: MAPS}); mvF(fr, [{id: "spare", kind: "note", num: 36, ch: 1}, {id: "pad_1", kind: "note", num: 80, ch: 1}]);
+ck("F6 a swap inside one selection works (each takes the other's old value)", specsOf("90247f") === '[{"keep":0,"from":"90507f"}]' && specsOf("90507f") === '[{"keep":0,"from":"90247f"}]', specsOf("90247f") + " " + specsOf("90507f"));
+reset(); stagedArgs.length = 0; fr = openFrame({mapped: MAPS}); mvF(fr, [{id: "spare", kind: "note", num: 80, ch: 3}]);
+ck("F7 a channel change moves the mapping too", specsOf("92507f") === '[{"keep":0,"from":"90507f"}]');
 console.log(fails ? "B11 HARNESS FAILED " + fails : "B11 HARNESS OK");
 process.exit(fails ? 1 : 0);

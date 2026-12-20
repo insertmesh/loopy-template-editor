@@ -25,6 +25,29 @@ function mxHideAll(){
   if (ids.length) commit(() => ids.forEach(id => mxPut(id, {hidden: true})));
 }
 function mxHideAllSync(){ const b = document.getElementById("mxhideall"); if (b) b.disabled = !mxEyeItems().some(id => !mxHiddenOf(id)); }
+/* build 7: one Show / Hide for a whole selection (mixer multi-select, Plugins-Chains multi-select, right-click items).
+   Same state as the eye icons; ONE commit = one undo step for the batch. */
+function mxEyeIds(ids){ return [...new Set((ids || []).map(String))].filter(id => { const o = mo(id); return !!o && MX_EYE_KINDS.includes(o.t) && !isDelMx(id); }); }
+function mxEyeBatchHide(ids){ const L = mxEyeIds(ids); return L.length > 0 && L.every(id => !mxHiddenOf(id)); }   // true = the next click hides them (all are shown now)
+function mxEyeBatchLabel(ids){ return mxEyeBatchHide(ids) ? "Hide all" : "Show all"; }
+function mxEyeBatchSet(ids, hidden){
+  const L = mxEyeIds(ids).filter(id => mxHiddenOf(id) !== hidden);
+  if (L.length) commit(() => L.forEach(id => mxPut(id, {hidden})));
+  return L.length;
+}
+function mxEyeBatchToggle(ids){
+  const L = mxEyeIds(ids); if (!L.length) return 0;
+  const hide = mxEyeBatchHide(L), n = mxEyeBatchSet(L, hide);
+  if (n) toast((hide ? "Hid " : "Showed ") + n + " item(s)", "One undo step (Ctrl+Z).");
+  return n;
+}
+/* the right-click item for one or several selected items ([] when none of them can be shown / hidden) */
+function mxEyeMenuItems(ids){
+  const L = mxEyeIds(ids); if (!L.length) return [];
+  return [[(mxEyeBatchHide(L) ? "Hide" : "Show") + (L.length > 1 ? " (" + L.length + " selected)" : " button in layout"), () => { mxEyeBatchToggle(L); }]];
+}
+/* ids to show / hide for mixer selection keys (strip keys and effect keys) */
+function mxKeyEyeIds(keys){ return mxEyeIds((keys || []).map(pk_).filter(p => p.kind == "strip" || p.kind == "fx").map(p => p.kind == "strip" ? p.strip : p.id)); }
 (function(){
   const st = document.createElement("style");
   st.textContent = ".eye{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:16px;padding:0;margin:0 2px 0 0;background:none;border:1px solid transparent;border-radius:4px;cursor:pointer;vertical-align:middle}" +

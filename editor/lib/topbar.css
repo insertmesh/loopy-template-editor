@@ -19,3 +19,7 @@
 #tools.open #toolsmenu{display:flex}
 #toolsmenu .tb{display:block;width:100%;text-align:left}
 #tools.open #toolsbtn{border-color:#777}
+
+/* v0.17 (TE-80): pressed look of the main page buttons = the editor's own active style (same as the on state of Play / Setup) */
+#top .tb.on{background:var(--acc);color:#000;border-color:var(--acc);font-weight:600}
+#temixtop.dirty::after{content:" ●"}

@@ -171,6 +171,12 @@
   }
   function selChips(pred, label){ V.ms = {kind: "fx", keys: allChips().filter(pred).map(c => chipKey(...c))}; V.sel = null; hideCtx(); render(); toast(label + ": " + V.ms.keys.length + " selected", ""); }
   function selStrips(pred, label){ V.ms = {kind: "strips", keys: audioStrips().filter(s => !isNewStrip(s) && pred(mo(s), s))}; V.sel = null; hideCtx(); render(); toast(label + ": " + V.ms.keys.length + " selected", ""); }
+  // build 7: right-click Show / Hide. On an item that is part of the multi-selection it applies to all selected ones.
+  function eyeItem(ckey, id){
+    const inMs = V.ms.kind === "fx" ? !!ckey && V.ms.keys.includes(ckey) : V.ms.kind === "strips" && !ckey && V.ms.keys.includes(id);
+    const m = mxEyeMenuItems(inMs && V.ms.keys.length > 1 ? msEyeIds() : [id]);
+    return m.length ? [["—"], m[0]] : [];
+  }
   function chipMenu(ev, f, s, k){ ev.preventDefault(); const key = keyOf(f), nm = fxName(f) + letter(f), ow = fxOwners(f).length;
     ctx(ev, h(nm), [
       ["Select all " + h(fxName(f)) + " (any instance)", () => selChips(c => keyOf(c[0]) === key && key, "All " + fxName(f))],
@@ -178,12 +184,12 @@
       ["Select all shared instances", () => selChips(c => fxOwners(c[0]).length > 1, "Shared")],
       ["Select all " + SL(k) + " on " + h(mxName(s)), () => selChips(c => c[1] == s && c[2] === k, mxName(s))],
       ["—"], ["Remove from " + h(mxName(s)), () => doRemove(s, k, f)], ["Move to " + SL(k === "pre" ? "post" : "pre"), () => doFlip(s, k, f)],
-      ow > 1 ? ["Make independent here", () => doUnshare(s, k, f)] : null].filter(Boolean)); }
+      ow > 1 ? ["Make independent here", () => doUnshare(s, k, f)] : null].concat(eyeItem(chipKey(f, s, k), f)).filter(Boolean)); }
   function stripMenu(ev, s){ ev.preventDefault();
     ctx(ev, sname(s), [
       ["Select all colours", () => selStrips(o => o.t === "Group", "Colours")], ["Select all inputs", () => selStrips(o => o.t === "HardwareAudioSource", "Inputs")],
       ["Select all instruments", () => selStrips(o => o.t === "PluginAudioSource", "Instruments")], ["Select all buses", () => selStrips(o => o.t === "AudioBus", "Buses")],
-      ["Select every audio strip", () => selStrips(() => true, "All strips")]]); }
+      ["Select every audio strip", () => selStrips(() => true, "All strips")]].concat(eyeItem(null, s))); }
   function ctx(ev, title, items){ const c = $("plctx"); c.innerHTML = `<div class="h">${title}</div>` + items.map((it, i) => it[0] === "—" ? "<hr>" : `<div data-i="${i}">${it[0]}</div>`).join("");
     c.style.left = Math.min(ev.clientX, innerWidth - 280) + "px"; c.style.top = Math.min(ev.clientY, innerHeight - 40 - items.length * 26) + "px"; c.style.display = "block";
     c.querySelectorAll("[data-i]").forEach(d => d.onclick = () => { hideCtx(); items[+d.dataset.i][1](); }); }
@@ -242,7 +248,7 @@
   document.body.appendChild(root);
   const $ = id => document.getElementById(id);
   root.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { V.view = b.dataset.v; render(); });
-  $("plclose").onclick = close; $("plundo").onclick = () => undo();
+  $("plclose").onclick = () => closeBtn(); $("plundo").onclick = () => undo();
   $("plcap").onclick = () => { V.sel = {capture: true}; render(); };
   root.addEventListener("click", e => { if (!e.target.closest("#plctx")) hideCtx(); });
   function say(t){ toast(t, ""); }
@@ -303,6 +309,11 @@
   function posPicker(){ const A = V.add, L = A.strip ? chainOf(A.strip, A.slot) : null; if (!L) return "";
     const slotBtn = i => `<span class="plins${(A.pos == null ? L.length : A.pos) === i ? " on" : ""}" data-pos="${i}" title="Insert here">＋</span>`;
     return `<div class="plpos">${L.map((f, i) => slotBtn(i) + `<span class="plchip mini">${h(fxName(f) + letter(f))}</span>`).join("") + slotBtn(L.length)}</div>`; }
+  // build 6: Visibility of the selected strip / effect (the same state as the eye icons: mxHiddenOf / mxEyeToggle)
+  const visBtn = id => { const o = mo(id); return o && MX_EYE_KINDS.includes(o.t) ? `<div class="k">Visibility</div><div class="plbtns"><button data-vis="${h(id)}">${mxHiddenOf(id) ? "Hidden" : "Shown"}</button></div>` : ""; };
+  // build 7: Show / Hide for the whole selection (chips = effects, strips = inputs / instruments); the same state and one undo step
+  const msEyeIds = () => V.ms.kind === "fx" ? msFx().map(c => c[0]) : V.ms.kind === "strips" ? V.ms.keys : [];
+  const visBatch = () => { const L = mxEyeIds(msEyeIds()); return L.length ? `<div class="k">Visibility</div><div class="plbtns"><button data-bvis="1">${h(mxEyeBatchLabel(L))}</button></div>` : ""; };
   function renderSide(){
     if (V.sel && V.sel.capture) return `<h3>⟳ Refresh library</h3><p class="note">Reads a real Loopy Pro export (build 725) and adds every plugin or saved state the library does not know yet. Rows are copied verbatim; state files go to the library's plugin_states folder. No .lpproj is written.</p>
       <button data-cap="open">Capture from this file (${h((window.TE || {}).file || "")})</button> <button data-cap="pick">Pick an export…</button>${V.msg ? `<div class="plmsg">${V.msg}</div>` : ""}<p class="note">Library folder: ${h(PL.dir)}</p>`;
@@ -310,14 +321,14 @@
     if (V.ms.kind === "strips" && V.ms.keys.length) return sideBatchStrips();
     if (V.sel && V.sel.chip) return sideChip();
     if (V.sel && (V.sel.key || V.sel.copyOf)) return sideEntry();
-    if (V.sel && V.sel.strip) return `<h3>${sname(V.sel.strip)}</h3><p class="note">Pick a plugin in the Library to add it here, or click an effect to change it. Ctrl/Shift+click strips to add one plugin to many.</p><button data-go="lib">Open the Library →</button>`;
+    if (V.sel && V.sel.strip) return `<h3>${sname(V.sel.strip)}</h3><p class="note">Pick a plugin in the Library to add it here, or click an effect to change it. Ctrl/Shift+click strips to add one plugin to many.</p>${visBtn(V.sel.strip)}<button data-go="lib">Open the Library →</button>`;
     return `<h3>Plugins</h3><p class="note"><b>Chains</b>: every audio strip with its pre- and post-fader effects. ⛓N = one shared instance on N strips (on/off and settings apply everywhere; only the slot is per strip).<br><b>Library</b>: every plugin the editor can add, and where the open file uses it.</p>`;
   }
   function sideChip(){ const {fid: f, strip: s, slot: k} = V.sel, ow = fxOwners(f), st = mo(f) || {}, key = keyOf(f);
     return `<h3>${h(fxName(f) + letter(f))}</h3><p class="note">${isOrig(f) ? "#" + f : "new (gets its id when you save)"} · ${key ? "library: " + h((LIB[key] || {}).name || key) : (PL.used[f] || {}).known ? "plugin is in the library (own settings)" : "not in the library"} · ${st.on === false ? "off" : "on"}</p>
       ${ow.length > 1 ? `<div class="plshared">⛓ Shared instance on ${ow.length} strips: ${ow.map(([x, w]) => sname(x) + " " + SL(w)).join(", ")}.<br>On/off and every parameter are the same everywhere. Only the slot (pre/post and position) is per strip.</div>` : ""}
       <div class="plbtns"><button data-op="left">◀ Earlier</button><button data-op="right">Later ▶</button><button data-op="flip">→ ${SL(k === "pre" ? "post" : "pre")}</button>
-      ${ow.length > 1 ? `<button data-op="unshare">Make independent here</button>` : ""}<button data-op="remove" class="danger">Remove from ${h(mxName(s))}</button></div>`; }
+      ${ow.length > 1 ? `<button data-op="unshare">Make independent here</button>` : ""}<button data-op="remove" class="danger">Remove from ${h(mxName(s))}</button></div>${visBtn(f)}`; }
   // pending changes that still need this library entry (a new effect / instrument / MIDI plugin made from it): the removal is refused
   function libNeeded(key){
     const hit = X => Object.values((X && X.mx && X.mx.add) || {}).some(o => o && o.lib === key);
@@ -359,7 +370,7 @@
   }
   function sideBatchFx(){ const L = msFx();
     return `<h3>${L.length} effect slot(s) selected</h3><div class="pllist">${L.map(([f, s, k]) => `<div>${h(fxName(f) + letter(f))} · ${sname(s)} · ${SL(k)}</div>`).join("")}</div>
-      <div class="plbtns"><button data-b="pre">All → pre-fader</button><button data-b="post">All → post-fader</button><button data-b="remove" class="danger">Remove all</button><button data-b="clear">Clear selection</button></div><p class="note">Each button = one undo step and one grouped row in Changes.</p>`; }
+      <div class="plbtns"><button data-b="pre">All → pre-fader</button><button data-b="post">All → post-fader</button><button data-b="remove" class="danger">Remove all</button><button data-b="clear">Clear selection</button></div>${visBatch()}<p class="note">Each button = one undo step and one grouped row in Changes.</p>`; }
   function sideBatchStrips(){ const B = V.batch, fx = PL.entries.filter(e => e.type === "fx"), inst = B.key ? instancesOfKey(B.key) : allFx();
     return `<h3>${V.ms.keys.length} strip(s) selected</h3><div class="pllist">${V.ms.keys.map(s => `<div>${sname(s)}</div>`).join("")}</div>
       <label>Plugin <select id="plbk"><option value="">— pick —</option>${fx.map(e => `<option value="${h(e.key)}"${B.key === e.key ? " selected" : ""}>${h(e.name)}${e.preset ? " · " + h(e.preset) : ""}</option>`).join("")}</select></label>
@@ -367,11 +378,13 @@
       ${B.mode === "share" ? `<select id="plbsrc"><option value="">— instance —</option>${inst.map(f => `<option value="${h(f)}"${B.src == f ? " selected" : ""}>${h(fxName(f) + letter(f))}</option>`).join("")}</select>` : ""}
       <span class="plseg">${["pre", "post"].map(k => `<button data-bslot="${k}" class="${B.slot === k ? "on" : ""}">${SL(k)}</button>`).join("")}</span>
       <span class="plseg">${["start", "end"].map(k => `<button data-bw="${k}" class="${B.where === k ? "on" : ""}">at the ${k}</button>`).join("")}</span>
-      <div class="plbtns"><button data-b="add" class="primary">Add to ${V.ms.keys.length} strip(s)</button><button data-b="clear">Clear selection</button></div>`; }
+      <div class="plbtns"><button data-b="add" class="primary">Add to ${V.ms.keys.length} strip(s)</button><button data-b="clear">Clear selection</button></div>${visBatch()}`; }
 
   function wire(){
     const q = (sel, f) => root.querySelectorAll(sel).forEach(f);
     q("[data-chip]", el => { const [f, s, k] = el.dataset.chip.split("|"); el.onclick = ev => chipClick(ev, f, s, k); el.oncontextmenu = ev => chipMenu(ev, f, s, k); });
+    q("[data-vis]", el => el.onclick = () => { mxEyeToggle(el.dataset.vis); render(); });
+    q("[data-bvis]", el => el.onclick = () => { mxEyeBatchToggle(msEyeIds()); render(); });
     q("[data-strip]", el => { el.onclick = ev => stripClick(ev, el.dataset.strip); el.oncontextmenu = ev => stripMenu(ev, el.dataset.strip); });
     q("[data-key]", el => el.onclick = () => { V.sel = {key: el.dataset.key}; V.add.mode = "new"; V.add.src = null; V.add.pos = null; V.ms = {kind: null, keys: []}; render(); });
     q("[data-inst]", el => el.onclick = () => { V.sel = {copyOf: el.dataset.inst}; V.ms = {kind: null, keys: []}; render(); });
@@ -406,11 +419,13 @@
   }
 
   function close(){ root.classList.remove("on"); hideCtx(); }
+  // build 7: Close / Esc go back to the page you came from (lib\page_nav.js); the page itself closes through close()
+  function closeBtn(){ if (typeof teNavClose === "function") teNavClose("plugins"); else close(); }
   window.addEventListener("keydown", e => {
     if (!root.classList.contains("on")) return;
     e.stopImmediatePropagation();
     const k = e.key.toLowerCase(), typing = e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox" && e.target.type !== "radio";
-    if (e.key === "Escape"){ e.preventDefault(); if (V.ms.keys.length || V.sel){ V.ms = {kind: null, keys: []}; V.sel = null; render(); } else close(); }
+    if (e.key === "Escape"){ e.preventDefault(); if (V.ms.keys.length || V.sel){ V.ms = {kind: null, keys: []}; V.sel = null; render(); } else closeBtn(); }
     else if ((e.ctrlKey || e.metaKey) && !typing && (k === "z" || k === "y")){ e.preventDefault(); (k === "y" || e.shiftKey) ? redo() : undo(); }
   }, true);
   const _ac = afterChange;
@@ -418,8 +433,9 @@
 
   const btn = document.createElement("button"); btn.className = "tb"; btn.id = "plbtn";
   btn.textContent = "🔌 Plugins…"; btn.title = "Add, copy, share, move or remove plugins (effects, AUv3 instruments, MIDI plugins)";
-  btn.onclick = () => { root.classList.add("on"); render(); };
+  const openRaw = () => { root.classList.add("on"); render(); };
+  btn.onclick = openRaw;
   const cvb = document.getElementById("cvbtn"), ldb = document.getElementById("btnload");
   if (cvb) cvb.insertAdjacentElement("afterend", btn); else (ldb || anchor).parentNode.insertBefore(btn, ldb || anchor);
-  window.PLUGINS_TAB = {open: () => btn.onclick(), V, render, keyOf, libNeeded, removeLib, unremoveLib};
+  window.PLUGINS_TAB = {open: openRaw, close, isOpen: () => root.classList.contains("on"), V, render, keyOf, libNeeded, removeLib, unremoveLib};
 })();

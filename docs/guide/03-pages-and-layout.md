@@ -14,7 +14,7 @@ The editor opens in **Setup**: the page is open for editing. The switch in the t
 
 The older **Play** mode is gone. In Play, clicking a clip only pretended to record, play and stop, and the level meters moved by themselves; none of that was real, so it was removed.
 
-**iPad preview** is a read-only view of the current page as Loopy shows it on an iPad. The iPad screen (4:3) is drawn with its zones as plain grey areas: the top toolbar, the page icons on the right, and the plugin rows with the bottom toolbar. The page sits inside it with the normal widget drawing.
+**iPad preview** is a read-only view of the current page as Loopy shows it on an iPad. The iPad screen (4:3) is drawn with its zones as plain grey areas: the top toolbar, the page icons on the right, and the plugin rows with the bottom toolbar. In that last zone, every hardware input, instrument, effect and MIDI plugin that is shown (not hidden) gets one small box with its name; with none shown the zone only carries its label. The page sits inside it with the normal widget drawing.
 
 - The preview works like Loopy's own screen: it takes the box around **all** widgets and clips of the page (text widgets and widgets with negative positions count too), ignores empty rows and columns outside that box, scales it evenly to fit the free area and centres it. A page with nothing on it shows an empty screen.
 - You can switch pages in the preview. You cannot edit, drag, snap or use the clip and widget strip there: switch back to **Setup** for that (right-click a widget → **Edit in Setup mode** does it for you). Edits that are not applied yet and edits that are applied are both shown.
@@ -51,7 +51,7 @@ In Setup the screen has four parts:
 The label above the selection (for example `x 2 · y 1.25 · 0.5 × 1`) shows the position and size while you work.
 
 ### Stepped dial
-With one stepped dial selected, the Widget tab shows its three settings with the values in the file: **Perform actions on change**, **Apply on release** and **Title size**. Changing them is an edit like any other (Apply to draft, then save).
+With one stepped dial selected, the Widget tab shows the heading **Stepped dial settings** directly under the label, with its three settings (the values in the file, or the defaults for a new dial): **Perform actions on change**, **Apply on release** and **Title size**. Changing them is an edit like any other (Apply to draft, then save).
 
 ### About the grid
 When nothing is selected, the Widget tab names the page and its grid, for example `grid 5 × 3 units`. The editor shows the page grid; it does not change it.

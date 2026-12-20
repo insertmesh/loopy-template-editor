@@ -2,6 +2,7 @@
 
 payload["hw"] entry:  {"set": true, "prof": .., "dev": .., "trig": .., "actions": [spec, ..]}
   spec = {"keep": j, "subj"?: new target, "wa"?: widget action}   an existing action (types preserved)
+       {"keep": j, "from": trig, ...}   build 6: the action j of ANOTHER trigger of the same file (the mapping moved to this trigger)
        | {"make": "trigger", "subj": "#id", "wa": ..}             on-screen widget
        | {"make": "clip_play" | "clip_record" | "clip_clear", "subj": "#id"}
        any spec may also carry  "range": [lo, hi] (0..1, lo < hi) or null   -> action key "Value Range"
@@ -85,16 +86,19 @@ def _range_speed(s, a, trig):
     return a
 
 
-def build_actions(specs, old_actions, objs, deleted, trig=None):
+def build_actions(specs, old_actions, objs, deleted, trig=None, src=None):
     out = []
     for s in specs:
         if not isinstance(s, dict):
             raise PushError("controller: every action must be an object")
         if "keep" in s:
             j = s["keep"]
-            if not isinstance(j, int) or not 0 <= j < len(old_actions):
+            pool = old_actions
+            if s.get("from") not in (None, trig):                 # build 6: a mapping moved here from another trigger
+                pool = src(s["from"]) if src else []
+            if not isinstance(j, int) or not 0 <= j < len(pool):
                 raise PushError(f"controller: there is no existing action #{j} on this control")
-            a = dict(old_actions[j])
+            a = dict(pool[j])
             if "subj" not in s and "wa" not in s:
                 out.append(_range_speed(s, a, trig))
                 continue
@@ -153,7 +157,8 @@ def apply(n, sets, old, newb, keep, drop, appended, known_triggers, objs, delete
         if not idxs and not (RE_NEW_TRIGGER.match(trig) or trig in known_triggers):
             raise PushError(f"controller: {trig!r} is not a trigger form this editor may create")
         old_actions = [a for i in idxs for a in old[i].get("Actions", [])]
-        actions = build_actions(specs, old_actions, objs, deleted, trig)
+        actions = build_actions(specs, old_actions, objs, deleted, trig,
+                                lambda t: [a for b in old if b.get("Trigger") == t for a in b.get("Actions", [])])
         done.append((trig, actions))
         if actions == old_actions and len(idxs) == 1:
             done.pop()

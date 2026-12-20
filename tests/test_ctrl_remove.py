@@ -33,7 +33,7 @@ real = ctrl_view.CONTROLLER_DIR
 
 
 def node(data, cmd):
-    r = subprocess.run(["node", str(HERE / "ctrl_remove_harness.js"), str(APP / "editor" / "lib"), str(data), json.dumps(cmd)], capture_output=True, text=True)
+    r = subprocess.run(["node", str(HERE / "ctrl_remove_harness.js"), str(APP / "editor" / "lib"), str(data), json.dumps(cmd)], capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise SystemExit(r.stderr[-1500:])
     return json.loads(r.stdout)

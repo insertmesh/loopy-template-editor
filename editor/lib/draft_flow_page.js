@@ -25,6 +25,7 @@ changes = function(){
   Object.keys(E.ctrlShapes || {}).forEach(dev=>{ const s = E.ctrlShapes[dev];
     out.push({uid: "__sh" + dev, page: 99, cls: "act", rev: "shp", t: "Controller shapes · " + esc(dev), s: esc(s.sum || (Object.keys(s.shapes || {}).length + " shape(s)")) + " · written to the controller's own file when you save"}); });
   Object.keys(E.ctrlGlobals || {}).forEach(path=>{ const g = E.ctrlGlobals[path];
+    if (out.globFolded && out.globFolded[path]) return;   // v0.17 (TE-86): every edit of this profile is a mapping that moved with a control: it is listed under that control
     out.push({uid: "__gl" + path, page: 99, cls: "act", rev: "glb", t: "Global profile · " + esc(g.label || path), s: esc(g.sum || ((g.edits || []).length + " edit(s)")) +
       " · changes this profile itself when you save; the old one is copied into archive first"}); });
   if (E.savePts) out.push({uid: "__sp", page: 99, cls: "del", rev: "sp", t: "Remove " + E.savePts.remove + " save point(s) from the file",
@@ -33,8 +34,8 @@ changes = function(){
 };
 const teRawChanges = changes;   // the whole chain of changes() wrappers, working on whatever E currently is
 const teKey = c => String(c.cls) + "|" + String(c.rev || "") + "|" + String(c.uid) + "|" + strip(c.t);
-const teTxt = c => strip(c.s || "");
-const teIsAll = c=>c.rev == "num" || c.rev == "shp" || c.rev == "glb";   // controller numbers, shapes and global profiles belong to the editor's files, not to one project
+const teTxt = c => strip(c.s || "") + (c.kids && c.kids.length ? "\n" + c.kids.map(k=>strip(k.t)).join("\n") : "");   // v0.17: the folded mappings count as part of the line
+const teIsAll = c=>c.rev == "glb";   // only global profiles belong to the editor's files, not to one project
 function teEntries(X){ return teWith(X, ()=>teRawChanges().map(c=>Object.assign({}, c, {key: teKey(c), all: !!c.all || teIsAll(c), grp: teGroupOf(c)}))); }
 function teWorking(){   // the working state with every draft merged in (what an Apply would make of it)
   const W = teCloneState(E);
@@ -129,6 +130,7 @@ function teDiscardPending(quiet){
   commit(()=>{ const keep = {ap: E.ap, apTs: E.apTs, apOld: E.apOld, next: E.next};
     const A = teCloneState(teAP()); Object.keys(E).forEach(k=>delete E[k]); Object.assign(E, A); E.next = Math.max(keep.next || 1, A.next || 1);
     E.drafts = {}; E.hwd = {}; if (keep.ap){ E.ap = keep.ap; E.apTs = keep.apTs; E.apOld = keep.apOld; } });
+  if (typeof window.teSyncCtrl == "function") window.teSyncCtrl();
   if (quiet !== true) toast("Not-applied edits discarded", "Ctrl+Z = undo");
 }
 
@@ -169,7 +171,7 @@ function teRemoveData(X, c){
     else if (uid === "__po"){ delete E.pageOrder; }
     else if (uid.indexOf("__ds") === 0){ const s = uid.slice(4); E.deletedScenes = (E.deletedScenes || []).filter(x=>String(x.sid) !== s); }
     else if (c.rev == "num"){ const s = uid.slice(4), i = s.indexOf("\u0000"), dev = s.slice(0, i), id = s.slice(i + 1), d = (E.ctrlNums || {})[dev];
-      if (d){ if (id === "#offsets"){ delete d.offs; delete d.offsOld; } else if (id === "#banks"){ delete d.banks; delete d.banksOld; } else if (d.c) delete d.c[id];
+      if (d){ teNumDropKids(dev, id); if (id === "#offsets"){ delete d.offs; delete d.offsOld; } else if (id === "#banks"){ delete d.banks; delete d.banksOld; } else if (d.c) delete d.c[id];
         if (!Object.keys(d.c || {}).length && !d.offs && !d.banks) delete E.ctrlNums[dev]; if (!Object.keys(E.ctrlNums).length) delete E.ctrlNums; } }
     else if (c.rev == "shp"){ if (E.ctrlShapes){ delete E.ctrlShapes[uid.slice(4)]; if (!Object.keys(E.ctrlShapes).length) delete E.ctrlShapes; } }
     else if (c.rev == "glb"){ if (E.ctrlGlobals){ delete E.ctrlGlobals[uid.slice(4)]; if (!Object.keys(E.ctrlGlobals).length) delete E.ctrlGlobals; } }
@@ -277,13 +279,16 @@ renderChanges = function(P){
   let g = null;
   C.sort((a, b)=>(a.page - b.page) || (a.at - b.at)).forEach((c, i)=>{
     if (c.grp !== g){ g = c.grp; h += "<div class='pg'>" + esc(g) + "</div>"; }
-    h += "<div class='chg " + c.cls + "' data-i='" + i + "'><div class='t'>" + (c.cls == "del" ? "🗑 " : c.cls == "new" ? "＋ " : c.cls == "act" ? "⚡ " : "✎ ") + esc(strip(c.t)) +
+    const kids = c.kids && c.kids.length;
+    h += "<div class='chg " + c.cls + (kids ? " hask" : "") + "' data-i='" + i + "'><div class='t'>" + (c.cls == "del" ? "🗑 " : c.cls == "new" ? "＋ " : c.cls == "act" ? "⚡ " : "✎ ") + esc(strip(c.t)) +
       (c.at ? " <span class='g' style='float:right;margin-right:34px'>" + esc(teTime(c.at)) + "</span>" : "") + "</div><div class='s'>" + c.s +
-      (c.all ? " <b class='allp'>· applies to all projects</b>" : "") + (nw.has(c.key) ? " <b style='color:#ff8a8a'>· NOT written by Save (the editor cannot write this yet)</b>" : "") + "</div><button class='tb r' data-r='" + i + "' title='Remove this change (undo with Ctrl+Z)'>✕</button></div>"; });
+      (kids ? " <span class='g kt'>▸</span>" : "") + (c.all ? " <b class='allp'>· applies to all projects</b>" : "") + (nw.has(c.key) ? " <b style='color:#ff8a8a'>· NOT written by Save (the editor cannot write this yet)</b>" : "") + "</div>" +
+      (kids ? "<div class='kids' style='display:none'>" + c.kids.map(k=>"<div class='kid'>" + k.t + "</div>").join("") + "</div>" : "") + "<button class='tb r' data-r='" + i + "' title='Remove this change (undo with Ctrl+Z)'>✕</button></div>"; });
   P.innerHTML = h;
   P.querySelectorAll(".chg").forEach(el=>el.onclick = e=>{
     const c = C[+el.dataset.i]; if (!c) return;
     if (e.target.dataset && e.target.dataset.r !== undefined){ e.stopPropagation(); return teRemoveAsk(c); }
+    if (c.kids && c.kids.length){ const k = el.querySelector(".kids"), open = k.style.display == "none"; k.style.display = open ? "" : "none"; const t = el.querySelector(".kt"); if (t) t.textContent = open ? "▾" : "▸"; return; }   // a line with folded mappings opens / closes them
     teGo(c, e);
   });
   const set = (id, fn)=>{ const b = P.querySelector("#" + id) || document.getElementById(id); if (b) b.onclick = fn; };
@@ -297,7 +302,7 @@ renderChanges = function(P){
 };
 changeText = function(){
   const C = changes(); if (!C.length) return "Template Editor: no applied changes.";
-  return ["Template Editor · " + FILE + " · " + C.length + " change(s)"].concat(C.map(c=>"- " + teTime(c.at) + " " + c.grp + " · " + strip(c.t) + ": " + strip(c.s) + (c.all ? " (applies to all projects)" : ""))).join("\n");
+  return ["Template Editor · " + FILE + " · " + C.length + " change(s)"].concat(C.map(c=>"- " + teTime(c.at) + " " + c.grp + " · " + strip(c.t) + ": " + strip(c.s) + (c.all ? " (applies to all projects)" : "") + (c.kids && c.kids.length ? c.kids.map(k=>"\n    · " + strip(k.t)).join("") : ""))).join("\n");
 };
 
 /* ---------- top bar ---------- */
@@ -307,7 +312,7 @@ function teUpdateTopDf(){
   const cb = document.getElementById("tecancel"); if (cb){ cb.disabled = !d.n; cb.title = d.n ? "Drop the " + d.n + " edit(s) that are not applied yet" : "Nothing to cancel"; }
   b.title = d.n ? "Move the " + d.n + " edit(s) you made since the last apply into the Changes list" : "Nothing to apply: everything you did is already in the Changes list";
   const dirty = new Set(d.entries.map(c=>c.page)), pb = document.getElementById("pagebar");
-  if (pb) [...pb.children].forEach((x, k)=>{ const j = x.dataset.pg === undefined ? k : +x.dataset.pg; x.classList.toggle("dirty", dirty.has(j)); }); const mb = document.getElementById("mxbtn"); if (mb) mb.classList.toggle("dirty", dirty.has(99));
+  if (pb) [...pb.children].forEach((x, k)=>{ const j = x.dataset.pg === undefined ? k : +x.dataset.pg; x.classList.toggle("dirty", dirty.has(j)); }); const mb = document.getElementById("temixtop"); if (mb) mb.classList.toggle("dirty", dirty.has(99));
   const N = document.getElementById("chgn"); if (N){ N.textContent = String(teAppliedCount()); N.classList.toggle("hot", teAppliedCount() > 0 || d.n > 0); }
 }
 const _teDfTop = updateTop;
@@ -319,7 +324,7 @@ afterChange = function(){ teDf.memo = null; teDf.cov = null; _teDfAfter.apply(th
   const cb = document.getElementById("tecancel"); if (cb) cb.onclick = ()=>{ if (tePendingDiff().n) teDiscardPending(true); };
   const st = document.createElement("style");
   st.textContent = "#teapply{border-color:var(--act);color:var(--act)}#teapply.hot{background:var(--act);color:#000;font-weight:600}#teapply:disabled,#tecancel:disabled{opacity:.45;cursor:default}" +
-    ".chg .allp{color:#ffcf7a}.chg .tb.r{font-size:12px}";
+    ".chg .allp{color:#ffcf7a}.chg .tb.r{font-size:12px}.chg.hask{cursor:pointer}.chg .kids{margin:5px 0 0 12px;padding-left:8px;border-left:2px solid #444;font-size:12px}.chg .kid{padding:1px 0}";
   document.head.appendChild(st);
 })();
 
@@ -327,8 +332,8 @@ afterChange = function(){ teDf.memo = null; teDf.cov = null; _teDfAfter.apply(th
 function teBuildPayload(state){
   const X = state || teAP();
   return teWith(X, ()=>{
-    const P = buildPushPayload(), log = teRawChanges();
-    P.changeLog = log.map(c=>({page: teGroupOf(c), item: strip(c.t), change: strip(c.s) + (c.rev == "num" || c.rev == "shp" || c.rev == "glb" ? " (applies to all projects)" : "")}));
+    const P = buildPushPayload(); let log; teFoldOff = 1; try { log = teRawChanges(); } finally { teFoldOff = 0; }   // the history file keeps one line per key, folded or not
+    P.changeLog = log.map(c=>({page: teGroupOf(c), item: strip(c.t), change: strip(c.s) + (c.rev == "glb" ? " (applies to all projects)" : "")}));
     return P;
   });
 }
@@ -377,8 +382,12 @@ async function teSaveOpen(mode){
     h += "<div class='hint'>A Windows save dialog opens next, so you choose the name and place. The new project opens in the editor. The current file <b>“" + esc(TE.file) + "”</b> is not changed.</div>";
   }
   if (sp) h += "<div class='warn'><b>This removes " + sp.remove + " save point(s) from the file.</b> Loopy can't undo this: the iPad can no longer go back to " + (sp.remove == 1 ? "that state" : "those states") + ".</div>";
-  if (allP.length) h += "<div class='warn'><b>Applies to all projects (" + allP.length + "):</b> controller shapes, MIDI numbers and global profiles are written to the editor's own controller files, not to the project." +
+  if (allP.length) h += "<div class='warn'><b>Applies to all projects (" + allP.length + "):</b> global profiles are written to their own files, not to the project." +
     "<ul>" + allP.map(teEntryLine).join("") + "</ul>" + (hasGlobals ? "Global profiles change themselves when you save; each old one is copied into an archive folder beside it first. You still copy them to the iPad yourself." : "") + "</div>";
+  const gW = teWith(d.W, ()=>E.ctrlGlobals) || {}, gMoved = Object.keys(gW).filter(p=>!allP.some(c=>c.uid == "__gl" + p));   // v0.17: global mappings that moved with a control sit under that control's line
+  if (gMoved.length) h += "<div class='warn'><b>Applies to all projects (" + gMoved.length + "):</b> the global profile" + (gMoved.length == 1 ? "" : "s") + " <b>" + gMoved.map(p=>esc(gW[p].label || p)).join("</b>, <b>") +
+    "</b> change" + (gMoved.length == 1 ? "s" : "") + " with the controls above (their mappings move to the new value); each old one is copied into an archive folder beside it first. After the save: " +
+    gMoved.map(p=>"import " + esc(gW[p].label || p) + " into Loopy again").join("; ") + ".</div>";
   if (pend.length) h += "<div class='sk' style='border-color:var(--act);color:#ffe9b0'><b>Not applied yet (" + pend.length + ")</b> — you have not used “Apply to draft” for these. They are applied now and saved too:<ul>" +
     pend.map(i=>teEntryLine(i.e)).join("") + "</ul></div>";
   if (gone.length) h += "<div class='hint'><b>Undone since the last apply (" + gone.length + ")</b> — these are not saved:<ul>" + gone.map(i=>"<li>" + esc(strip(i.e.t)) + "</li>").join("") + "</ul></div>";

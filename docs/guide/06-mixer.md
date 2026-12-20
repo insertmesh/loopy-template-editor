@@ -127,6 +127,7 @@ Every hardware input, AUv3 instrument, effect and MIDI plugin has an **eye** but
 
 - **Everything new starts hidden**: a new effect, instrument, MIDI plugin or input, also a copy or duplicate. Turn its eye on before the first save if you want it shown. A plugin swap keeps the old item's state.
 - **Hide all** (mixer bar) hides every shown item of these four kinds in one undo step, including effects on folded rows. It is greyed out when nothing is shown. Existing items never change by themselves.
+- **Visibility** button: the side panel of a hardware input, instrument, effect or MIDI plugin (in the Mixer tab and in the Plugins Chains view) has a **Visibility** button. It says **Shown** or **Hidden** and switches the same state as the eye.
 - A row whose file has no `hidden` key is shown as **shown**. Hiding it writes an explicit `hidden: true` and the save checks it by reading it back. What Loopy itself does with a missing key has not been checked.
 
 ## Not known yet

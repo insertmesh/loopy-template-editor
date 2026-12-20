@@ -175,7 +175,7 @@ ck("reopened view: the Shift set and the own message are there, the file baselin
    && (fr.F(`st.bank[dev().key][1]=1`), msg(fr, "pad_1~bShift") === "cc 20 ch3"));
 /* 8. mass edit of own numbers */
 sel(fr, ["pad_1~bShift", "pad_2~bShift", "pad_3~bShift", "pad_4~bShift"]); fr.F("renderSide()");
-ck("mass editor offers 'own numbers in the shown set'", fr.$("side").innerHTML.includes('id="mnScope"') && fr.$("side").innerHTML.includes("numbers of “Shift”"));
+ck("mass editor offers 'own numbers in the shown set'", fr.$("side").innerHTML.includes('id="mnScope"') && fr.$("side").innerHTML.includes("values of “Shift”"));
 fr.F(`st.multiScope="own"`); fr.F("renderSide()");
 form(fr, {mnType: "note", mnStart: "60", mnCh: "4", mnDir: "up"}); fr.F("multiPreview()");
 ck("mass own: the plan is valid for 4 controls (no Apply button)", !fr.F(`multiPlan(multiForm()).error`) && fr.F(`multiPlan(multiForm()).rows.length`) === 4 && !fr.$("side").innerHTML.includes('id="mnApply"'));
@@ -290,7 +290,7 @@ ck("3 buttons in one set: 3 keys, A = the plain numbers, B and C start with no n
 ck("... the 3 buttons are function keys of one set, only A is on", fr.F(`fnKeys().filter(f=>f.name==="Pad bank").map(f=>f.id+":"+f.on).join()`) === "shift_btn:true,spare:false,pad_8:false");
 clickEl(fr, "spare");
 ck("a click on button B switches to B: exactly B is on", fr.F(`st.bank[dev().key][1]`) === 1 && fr.F(`fnKeys().filter(f=>f.name==="Pad bank"&&f.on).map(f=>f.id).join()`) === "spare");
-ck("... no numbers yet: the copies of the 4 pads have no number, say so, and the normal set's pad is NOT used", fr.F(`["pad_1","pad_2","pad_3","pad_4"].every(i=>{const c=ctrlById(i+"~bB"); return c && c.noNum===true && c.num===null && msgText(c)==="No numbers yet";})`) && fr.F(`ctrlById("pad_5").num`) === 40);
+ck("... no numbers yet: the copies of the 4 pads have no number, say so, and the normal set's pad is NOT used", fr.F(`["pad_1","pad_2","pad_3","pad_4"].every(i=>{const c=ctrlById(i+"~bB"); return c && c.noNum===true && c.num===null && msgText(c)==="No values yet";})`) && fr.F(`ctrlById("pad_5").num`) === 40);
 clickEl(fr, "pad_8");
 ck("a click on button C (a pad that is also mappable) switches to C", fr.F(`st.bank[dev().key][1]`) === 2 && fr.F(`ctrlById("pad_1~bC").noNum`) === true);
 clickEl(fr, "shift_btn");
@@ -329,7 +329,7 @@ ck("Shift off again: the gated set shows its plain state (the choice is kept, no
 clickEl(fr, "shift_btn");
 ck("Shift on again: the gated state is back", fr.F(`effBank(dev(),2)`) === 1);
 ck("the Changes list words the new fields", P("teBankWords([], [{name:'G',kind:'shift',requires:'s',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S',ownOnly:true}]}])").includes("new Shift"));
-ck("... and a change of requires / ownOnly", P("teBankWords([{name:'G',kind:'shift',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S'}]}], [{name:'G',kind:'shift',requires:'q',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S',ownOnly:true}]}])").includes("together") && P("teBankWords([{name:'G',kind:'shift',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S'}]}], [{name:'G',kind:'shift',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S',ownOnly:true}]}])").includes("own numbers only"));
+ck("... and a change of requires / ownOnly", P("teBankWords([{name:'G',kind:'shift',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S'}]}], [{name:'G',kind:'shift',requires:'q',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S',ownOnly:true}]}])").includes("together") && P("teBankWords([{name:'G',kind:'shift',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S'}]}], [{name:'G',kind:'shift',members:['a'],keys:[{label:'Normal'},{id:'s',label:'S',ownOnly:true}]}])").includes("own values only"));
 
 /* 19. "no numbers yet": not mapped, not mappable, no warning, never the normal number; Map, Automap, Remap and the mass editor */
 reset(); fr = openFrame({mapped: [{trig: "902400"}, {trig: "902500"}]});       // the project maps note 36 and note 37 (the plain pad 1 and pad 2)
@@ -339,12 +339,12 @@ const nb0 = fr.F("binds.length");
 ck("in a state without numbers a control does not count as mapped (the plain pad's mapping is not shown on it)", fr.F(`ctrlState(ctrlById("pad_1~bShift")).s`) === "nonum");
 ck("... and it has no warning and no mapping at all", fr.F(`(s=>s.warn.length===0 && s.mine.length===0 && s.viewed.length===0)(ctrlState(ctrlById("pad_1~bShift")))`));
 sel(fr, ["pad_1~bShift"]); fr.F("renderSide()");
-ck("the side panel says there are no numbers yet", fr.$("side").innerHTML.includes("No numbers yet"));
+ck("the side panel says there are no numbers yet", fr.$("side").innerHTML.includes("No values yet"));
 fr.F(`st.tool="map"; st.arm=null`); toasts.length = 0; clickEl(fr, "pad_1~bShift");
-ck("Map tool: a click on it does not arm it, and says why", fr.F(`st.arm`) === null && toasts.some(t => /No numbers yet/.test(t)), toasts.join("|"));
+ck("Map tool: a click on it does not arm it, and says why", fr.F(`st.arm`) === null && toasts.some(t => /No values yet/.test(t)), toasts.join("|"));
 const T = fr.F(`Object.keys(allT).filter(k=>!allT[k].gone&&allT[k].kind!=="text")[0]`);
 toasts.length = 0; const r = fr.F(`addMap(ctrlById("pad_1~bShift"),"Press",allT[${JSON.stringify(T)}],"Press")`);
-ck("addMap refuses it (nothing is written, not even with the normal set's number)", r === null && fr.F("binds.length") === nb0 && toasts.some(t => /No numbers yet/.test(t)));
+ck("addMap refuses it (nothing is written, not even with the normal set's number)", r === null && fr.F("binds.length") === nb0 && toasts.some(t => /No values yet/.test(t)));
 fr.F(`st.tool="select"; st.sel.c.clear(); ["pad_1~bShift","pad_2~bShift"].forEach(i=>st.sel.c.add(i)); st.sel.w.clear(); st.sel.w.add(${JSON.stringify(T)})`);
 ck("Automap is not possible for them (canAuto false), and a forced run pairs nothing", fr.F("canAuto()") === false && (fr.F(`buildAuto("auto")`), fr.F(`st.auto.length`) === 0) && fr.F(`st.autoLeft.noNum`) === 2);
 fr.F(`buildAuto("remap")`);
@@ -382,7 +382,7 @@ reset(); fr = openFrame();
 wiz(fr, {btns: ["shift_btn"], names: {shift_btn: "FX"}, group: "FX set", kind: "shift", members: ["pad_1", "pad_2", "pad_3"]});
 clickEl(fr, "shift_btn");
 sel(fr, ["pad_1~bFX", "pad_2~bFX"]); fr.F("renderSide()");
-ck("20b several controls of a shown state without numbers: Change defaults to that state's numbers", fr.F(`curScope()`) === "own" && /<option value="own" selected>numbers of “FX”<\/option>/.test(fr.$("side").innerHTML) && /<option value="plain" >numbers of “Normal”/.test(fr.$("side").innerHTML), fr.$("side").innerHTML.slice(0, 700));
+ck("20b several controls of a shown state without numbers: Change defaults to that state's numbers", fr.F(`curScope()`) === "own" && /<option value="own" selected>values of “FX”<\/option>/.test(fr.$("side").innerHTML) && /<option value="plain" >values of “Normal”/.test(fr.$("side").innerHTML), fr.$("side").innerHTML.slice(0, 700));
 ck("20b ... no 'bank A' wording, short hint with the real name", !/bank A/.test(fr.$("side").innerHTML) && /Own message for each control in “FX”/.test(fr.$("side").innerHTML));
 form(fr, {mnType: "note", mnStart: "70", mnCh: "1", mnDir: "up"}); fr.F("multiPreview()"); fr.F("applyMulti()");
 ck("20b typing numbers changes the FX state only; the normal set is untouched", Object.keys(pend().c || {}).length === 0 && pend().banks[1].keys[1].own.pad_1.number === 70, JSON.stringify(pend()));

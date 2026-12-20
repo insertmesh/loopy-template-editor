@@ -180,9 +180,12 @@ def describe(g, project=None):
 
 def apply_edits(g, edits, project=None):
     """edits = [{"trig": t, "remove": true} | {"trig": t, "actions": [{"keep": j, "pos": [type, page, n], "wa": ..}
-    | {"make": "trigger", "pos": [type, page, n], "wa": ..} | {"make": "action", "id": <MAKE_ACTIONS key>, "subj": ..}]}]. Returns (new plist, lines). Nothing is written."""
+    | {"make": "trigger", "pos": [type, page, n], "wa": ..} | {"make": "action", "id": <MAKE_ACTIONS key>, "subj": ..}]}].
+    A keep may carry "from": <trigger>: the action is then taken from the binding of THAT trigger as the profile was when it was read (v0.17: a mapping
+    moves to another trigger when its control gets another channel / value; the old trigger is removed by its own edit). Returns (new plist, lines). Nothing is written."""
     plist = copy.deepcopy(g["plist"])
     binds = plist["Bindings"]
+    orig_binds = g["plist"]["Bindings"]
     pages = page_map(project) if project is not None else None
     lines, seen = [], set()
     for e in edits:
@@ -210,9 +213,14 @@ def apply_edits(g, edits, project=None):
         for s in specs:
             if "keep" in s:
                 j = s["keep"]
-                if not isinstance(j, int) or not 0 <= j < len(old):
+                src = old
+                if s.get("from") is not None:
+                    if not isinstance(s["from"], str) or not any(b.get("Trigger") == s["from"] for b in orig_binds):
+                        raise PushError(f"global profile: {trig}: there is no binding {s['from']!r} to move an action from")
+                    src = [a for b in orig_binds if b.get("Trigger") == s["from"] for a in b.get("Actions", [])]
+                if not isinstance(j, int) or not 0 <= j < len(src):
                     raise PushError(f"global profile: {trig}: there is no existing action #{j}")
-                a = copy.deepcopy(old[j])
+                a = copy.deepcopy(src[j])
                 is_clip = a.get("Identifier") == CLIP_ACTION and bool(RE_CLIP.match(str(a.get("Subject") or "")))
                 if is_clip and "pos" in s and "wa" not in s:      # a clip action: only the Subject changes, nothing else is touched
                     typ, page, n = _pos(s["pos"], pages)

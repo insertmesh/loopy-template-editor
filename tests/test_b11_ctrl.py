@@ -36,5 +36,20 @@ js = (LIB / "ctrl_v2.js").read_bytes()
 ck("ctrl_v2.js keeps its CRLF line endings", js.count(b"\r\n") == js.count(b"\n"))
 src = js.decode("utf-8")
 ck("no jump to the target's page is left in selectClick", "switched page" not in src and "Target is on page" not in src)
+# build 6: a mapping moved to another trigger keeps its action (writer side, hw_set "from")
+sys.path.insert(0, str(LIB))
+import hw_set  # noqa: E402
+_old = [{"Trigger": "90507f", "Actions": [{"Identifier": "Trigger Widget", "Subject": "#5", "Parameters": {"Widget Action": "Press", "x": 1}}]},
+        {"Trigger": "90247f", "Actions": [{"Identifier": "Track Play/Stop", "Subject": "#6", "Parameters": {}}]}]
+_src = lambda t: [a for b in _old if b["Trigger"] == t for a in b["Actions"]]
+_got = hw_set.build_actions([{"keep": 0, "from": "90507f"}], [], {5: ("ButtonWidget", {}), 6: ("Track", {})}, set(), "90517f", _src)
+ck("hw_set: a moved mapping keeps its action with all its settings", _got == [_old[0]["Actions"][0]], str(_got))
+_sw = hw_set.build_actions([{"keep": 0, "from": "90247f"}], _src("90507f"), {5: ("ButtonWidget", {}), 6: ("Track", {})}, set(), "90507f", _src)
+ck("hw_set: a swap reads the OTHER trigger's old action", _sw == [_old[1]["Actions"][0]], str(_sw))
+try:
+    hw_set.build_actions([{"keep": 3, "from": "90507f"}], [], {}, set(), "90517f", _src); _bad = False
+except Exception:
+    _bad = True
+ck("hw_set: a moved mapping that does not exist is refused", _bad)
 print("\n%d checks, %d failed" % (total, len(fails)))
 sys.exit(1 if fails else 0)

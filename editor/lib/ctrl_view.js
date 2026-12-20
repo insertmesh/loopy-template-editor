@@ -104,8 +104,9 @@
   };
   const identity = n => Array.from({length: n}, (_, j) => ({keep: j}));
   const MAKE = {trigger: "Trigger Widget", clip_play: "Track Play/Stop", clip_record: "Track Record/Stop", clip_clear: "Clear Track"};
-  function describe(spec, orig){
+  function describe(spec, orig, k){
     if (spec.keep != null) {
+      if (spec.from != null && k) orig = origActions(k.slice(0, k.lastIndexOf("\u0000") + 1) + spec.from);   // a mapping moved here: its action is on the other trigger
       const a = orig[spec.keep];
       return {id: a.id, subj: spec.subj != null ? spec.subj : a.subj, wa: spec.wa != null ? spec.wa : a.wa,
               targets: spec.subj != null ? (resolve(spec.subj) || a.targets) : a.targets};
@@ -128,7 +129,7 @@
     return keys.map(([o, b]) => {
       const orig = origActions(o), e = staged("set\u0000" + o), specs = e ? e.actions : identity(orig.length);
       return {key: "set\u0000" + o, trig: b.trig, msg: b.msg, orig, specs, changed: !!e,
-              draft: !!(E.hwd || {})["set\u0000" + o], actions: specs.map(s => describe(s, orig))};
+              draft: !!(E.hwd || {})["set\u0000" + o], actions: specs.map(s => describe(s, orig, o))};
     });
   }
   function stateOf(list){
@@ -145,7 +146,7 @@
   function makeEntry(dev, trig, specs){
     const k = setKey(prof, dev, trig), orig = origActions(k.slice(4));
     return {set: true, prof, dev, trig, device, actions: specs, act: "controller", subj: "",
-            label: (parseTrig(trig) || {}).gesture + ": " + summary(specs.map(s => describe(s, orig)))};
+            label: (parseTrig(trig) || {}).gesture + ": " + summary(specs.map(s => describe(s, orig, k.slice(4))))};
   }
   const isOriginal = (k, specs) => JSON.stringify(specs) === JSON.stringify(identity(origActions(k.slice(4)).length));
   const devicesOf = pr => { const m = {}, p = info(pr); ((p && p.devices) || []).forEach(d => m[deviceName(d)] = d); return m; };
@@ -154,7 +155,7 @@
   btn.textContent = "Controllers…";
   btn.title = "See and change what every pad, button and knob does in each controller profile";
   const plb = document.getElementById("plbtn"), ldb = document.getElementById("btnload");   // top bar row 2: Undo, Redo, Controllers…, Plugins…, Load…
-  (plb || ldb || anchor).parentNode.insertBefore(btn, plb || ldb || anchor);
+  const mxt = document.getElementById("temixtop"), at = plb || mxt || ldb || anchor; at.parentNode.insertBefore(btn, at);
 
   /* ---------- R6: the bridge the Controllers v2 view (iframe /ctrl2) uses. Same drafts, same rules. ---------- */
   window.CTRL_API = {
@@ -174,7 +175,15 @@
           changes.forEach(c => {
             const k = setKey(pr, c.dev, c.trig);
             if (isOriginal(k, c.specs)) { delete E.hwd[k]; delete E.hw[k]; }
-            else E.hwd[k] = makeEntry(c.dev, c.trig, c.specs);
+            else { E.hwd[k] = makeEntry(c.dev, c.trig, c.specs); if (c.ctl) E.hwd[k].ctl = c.ctl; }   // v0.17: ctl = the control whose value moved this mapping
+          });
+          // build 6: a moved mapping says so in the Changes list (a move is never shown as a removed binding)
+          const mw = t => { const m = parseTrig(t); return m ? (m.type === "cc" ? "CC " : m.type === "pc" ? "PC " : "Note ") + m.num + " · ch " + m.ch : t; };
+          changes.forEach(c => {
+            const f = (c.specs.find(s => s && s.from != null) || {}).from; if (f == null) return;
+            const to = E.hwd[setKey(pr, c.dev, c.trig)], src = E.hwd[setKey(pr, c.dev, f)];
+            if (to) { to.kid = pr + " · " + to.label; to.label = "moved from " + mw(f) + " to " + mw(c.trig) + " · " + to.label; }
+            if (src && !src.actions.length) src.label = "moved to " + mw(c.trig);
           });
         });
       } finally { prof = sp; device = sd; }
@@ -211,7 +220,7 @@
     undo: () => undo(),
     pendingN: () => { try { return tePendingDiff().n; } catch (e) { return 0; } },
     appliedN: () => { try { return teAppliedCount(); } catch (e) { return 0; } },
-    close: () => closeV2()
+    close: () => { if (typeof teNavClose === "function") teNavClose("ctrl"); else closeV2(); }   // build 7: back to the page you came from (lib\page_nav.js)
   };
   // the v2 view lives in an iframe over the whole editor; it is reloaded on every open, so it always starts from E
   const v2 = document.createElement("div"); v2.id = "cv2";
@@ -223,10 +232,19 @@
   const fitV2 = () => { const t = document.getElementById("top"); v2.style.top = (t ? Math.ceil(t.getBoundingClientRect().bottom) : 0) + "px"; };   // the top row stays usable (Apply to draft)
   window.addEventListener("resize", () => { if (v2.style.display === "block") fitV2(); });
   function openV2(again){ outMark(!again); if (!again) v2floor = undoS.length; fitV2(); v2.innerHTML = '<iframe src="/ctrl2" style="border:0;width:100%;height:100%;display:block"></iframe>'; v2.style.display = "block"; }
-  btn.onclick = () => { window.CTRL_REOPEN = window.CTRL_LAST || null; openV2(); };
+  const openCtrl = () => { window.CTRL_REOPEN = window.CTRL_LAST || null; openV2(); };
+  btn.onclick = openCtrl;
+  // build 7: the page opens / closes through the one navigation function (lib\page_nav.js: teGo); these are the raw open / close it uses
+  window.teCtrl = {isOpen: () => v2.style.display === "block", open: openCtrl,
+    leave(){   // the keep path of the Close button: finish the typed value, stage what the page holds (flush), then close
+      try { const w = v2.querySelector("iframe").contentWindow, a = w.document.activeElement; if (a && a !== w.document.body && a.blur) a.blur(); if (typeof w.flush === "function") w.flush(); } catch (e) {}
+      closeV2(); }};
   // the editor's own Undo / Redo change what the page shows: the page is rebuilt from the editor's state, in the same place
   const _undo = undo, _redo = redo;
   const syncV2 = () => { if (v2.style.display === "block") { window.CTRL_REOPEN = window.CTRL_LAST || null; openV2(true); } };
+  // the top row's Changes button, while the page is open: the page closes and the main page shows its Changes tab (staged edits stay)
+  // (build 7: the Changes button closes the page through teGo, lib\page_nav.js)
+  window.teSyncCtrl = syncV2;   // Cancel draft (draft_flow_page.js) redraws the open page too
   undo = function(){ const n = undoS.length; _undo.apply(this, arguments); if (undoS.length !== n) syncV2(); };
   redo = function(){ const n = redoS.length; _redo.apply(this, arguments); if (redoS.length !== n) syncV2(); };
   document.getElementById("undo").onclick = undo; document.getElementById("redo").onclick = redo;

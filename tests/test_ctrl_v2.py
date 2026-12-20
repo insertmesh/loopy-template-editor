@@ -382,7 +382,7 @@ try:
     ck("JS: multi-select editor, natural order, fill up / down, over-127 flag, Shift / Ctrl click and marquee add",
        all(x in js for x in ('id="multiEd"', "function naturalCmp", "function multiPlan", 'value="up"', 'value="down"', "over 127", "e.ctrlKey||e.metaKey", "add:ev.shiftKey||ev.ctrlKey||ev.metaKey"))
        and "API.stageNumbers(" in js and "multiEditor()" in js and "!ws.length && !st.mode" in js)
-    ck("JS: bank offset inputs and duplicate warning", 'data-bk="' in js and "is used by" in js and "stay on the old number" in js)
+    ck("JS: bank offset inputs and duplicate warning", 'data-bk="' in js and "is used by" in js and "on the old value" in js)
     ck("JS: multi editor fields are emptied for another selection and after Apply", "st.multiKey!==selKey" in js and js.count("st.multi=null") == 2)
     ck("JS: fetches fresh views before building DEVICES", "/ctrl2/data" in js and js.index("/ctrl2/data") < js.index("const DEVICES"))
     ck("JS: copy / paste (Ctrl+C, Ctrl+V, menu)", all(x in js for x in ("function copyShapes", "function pasteShapes", 'k==="copy"', 'it("paste"')))

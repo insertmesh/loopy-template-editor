@@ -13,7 +13,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family
 /* mixer (v04) */
 #main{grid-template-rows:minmax(0,1fr)}
 body.mixon #stage,body.mixon #pagebar{display:none} body.mixon #main{grid-template-columns:minmax(0,1fr) 0} body.mixon.setup #main{grid-template-columns:minmax(0,1fr) 350px}
-#mxbtn{border-color:var(--acc);color:var(--acc);font-weight:600} #mxbtn.on{background:var(--acc);color:#000} #mxbtn.dirty::after{content:" ●"} #stage,#panel,#pagebar{min-height:0}
+#stage,#panel,#pagebar{min-height:0}
 #mixer{display:none;flex-direction:column;height:100%;min-width:0;overflow:hidden;border-top:1px solid #2a2a30;background:#060608;min-height:0;position:relative}
 body.mixon #mixer{display:flex}
 #mxbar{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid #1a1a20;font-size:12px;color:var(--dim)}
@@ -351,7 +351,6 @@ select.spguess{font-style:italic;color:#bbb !important}
     <div id="pagebar"></div>
   </div>
   <div id="bottom">
-    <button class="tb" id="mxbtn" title="Open the mixer full screen (M). Click again to close.">🎚 Mixer</button>
     <label><input type="checkbox" id="tips" checked> Tooltips</label>
     <label><input type="checkbox" id="flags" checked> Flags</label>
     <span class="legend">
@@ -469,7 +468,7 @@ function pageBar(){
   });
   document.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
   document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{ tab=b.dataset.t; if (tab=="m" && !mxOpen) mxToggle(true); renderPanel(); });
-  document.getElementById("mxbtn").onclick = ()=>mxToggle();
+  
 }
 function setMode(m){
   mode = m; document.body.classList.toggle("setup", m=="setup");
@@ -490,7 +489,7 @@ function updateTop(){
   document.getElementById("undo").disabled = !undoS.length;
   document.getElementById("redo").disabled = !redoS.length;
   const dirty = new Set(changes().map(c=>c.page));
-  [...document.getElementById("pagebar").children].forEach((b,k)=>{ const j = b.dataset.pg===undefined ? k : +b.dataset.pg; b.classList.toggle("on",j==cur); b.classList.toggle("dirty",dirty.has(j)); }); document.getElementById("mxbtn").classList.toggle("dirty",dirty.has(99));
+  [...document.getElementById("pagebar").children].forEach((b,k)=>{ const j = b.dataset.pg===undefined ? k : +b.dataset.pg; b.classList.toggle("on",j==cur); b.classList.toggle("dirty",dirty.has(j)); }); const mxb = document.getElementById("temixtop"); if (mxb) mxb.classList.toggle("dirty",dirty.has(99));
 }
 
 /* ---------- render ---------- */
@@ -1744,7 +1743,7 @@ function mxSyncTargets(){
 /* --- drawing --- */
 const ROWS = [["src","Sources"],["pre","Pre-fader FX"],["post","Post-fader FX"],["dest","Destinations"],["sends","Sends"]];
 function mxToggle(on){ mxOpen = on===undefined ? !mxOpen : on; document.body.classList.toggle("mixon", mxOpen);
-  const b = document.getElementById("mxbtn"); if (b){ b.classList.toggle("on", mxOpen); b.textContent = mxOpen ? "✕ Close mixer" : "🎚 Mixer"; updateTop(); }
+  updateTop();
   if (mxOpen) renderMixer(); else requestAnimationFrame(()=>render()); }
 const lvlOff = ()=>!!mxRowColl.lvl && !mxSimple;
 function renderMixer(){

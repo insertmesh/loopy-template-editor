@@ -101,7 +101,7 @@ function loadBinds(){
     Object.entries(API.devicesOf(p.name)).forEach(([device, devFile])=>{
       API.effective(p.name, devFile).forEach(e=>{
         e.actions.forEach((a,j)=>{
-          const sp = e.specs[j], o = sp.keep!=null? e.orig[sp.keep] : null, cell = cellOfWa(a.wa);
+          const sp = e.specs[j], og = sp.from!=null? API.origActions(e.key.slice(4, e.key.lastIndexOf("\u0000")+1)+sp.from) : e.orig, o = sp.keep!=null? og[sp.keep] : null, cell = cellOfWa(a.wa);
           out.push({prof:p.name, device, dev:devFile, trig:e.trig, msg:e.msg||{}, key0:e.key, j,
             actions:[{id:a.id, wa:a.wa, subj:a.subj, params:(o&&o.params)||{}, range:(o&&o.range)||null, _spec:sp,
               targets:(a.targets||[]).map(t=>Object.assign({}, t, {cell: t.id!=null? cell : null}))}]});
@@ -195,7 +195,7 @@ function ingestGlobal(g){   // one profile read by the server -> GP + binding ro
     if (e.remove){ cur.delete(e.trig); return; }
     const old = g.orig.get(e.trig) || [];
     cur.set(e.trig, (e.actions||[]).map(s=>{
-      if (s.keep!=null){ const a = Object.assign({}, old[s.keep]); if (s.pos){ a.pos=s.pos; a.wid=gWid(s.pos); a.subj=gSubj(s.pos); } if (s.wa) a.wa=s.wa; return a; }
+      if (s.keep!=null){ const a = Object.assign({}, s.from!=null? (g.orig.get(s.from) || [])[s.keep] : old[s.keep]); if (s.from!=null) a.from = s.from; if (s.pos){ a.pos=s.pos; a.wid=gWid(s.pos); a.subj=gSubj(s.pos); } if (s.wa) a.wa=s.wa; return a; }
       if (s.make==="clip") return {id:"Track Play/Stop", subj:gSubj(s.pos), wa:"", ro:false, j:null, pos:s.pos, wid:gWid(s.pos), title:"", o:null};
       if (s.make==="action") return {id:s.id, subj:s.subj||"", wa:"", ro:false, j:null, pos:null, wid:null, title:"", o:null};
       return {id:"Trigger Widget", subj:gSubj(s.pos), wa:s.wa, ro:false, j:null, pos:s.pos, wid:gWid(s.pos), title:"", o:null};
@@ -226,7 +226,7 @@ function gTargets(ga){
 function gBind(g, trig, ga){
   const msg = (API.parseTrig && API.parseTrig(trig)) || {};
   return {prof:GLOB_ICON+g.name, device:g.device, dev:"", glob:g.path, trig, msg, key0:null, j:null, ro:ga.ro,
-    actions:[{id:ga.id, wa:ga.wa, subj:ga.subj, params:ga.pr||{}, _g:ga, targets:gTargets(ga)}]};
+    actions:[Object.assign({id:ga.id, wa:ga.wa, subj:ga.subj, params:ga.pr||{}, _g:ga, targets:gTargets(ga)}, ga.from!=null? {_from:ga.from} : {})]};
 }
 /* why a widget can not be the target of a global profile ("" = it can) */
 function globWhyNot(T, gesture){
@@ -280,18 +280,23 @@ function globEditFor(g, trig){
   const rows = binds.filter(b=>b.glob===g.path && b.trig===trig), orig = g.orig.get(trig) || [];
   if (!rows.length) return {edit: orig.length? {trig, remove:true} : null};
   const specs = [];
-  for (const b of rows) for (const a of b.actions){ const s = globSpec(a); if (s.bad) return {bad:s.bad}; specs.push(s); }
-  const same = specs.length===orig.length && specs.every((s,i)=>s.keep===i && s.pos==null && s.wa==null);
+  for (const b of rows) for (const a of b.actions){ const s = globSpec(a); if (s.bad) return {bad:s.bad}; if (s.keep!=null && a._from!=null && a._from!==trig) s.from = a._from; specs.push(s); }   // v0.17: from = the trigger this action sat on in the file
+  const same = specs.length===orig.length && specs.every((s,i)=>s.keep===i && s.pos==null && s.wa==null && s.from==null);
   return {edit: same? null : {trig, actions:specs}};
 }
 /* puts the edits of the touched triggers of one profile into the editor's pending changes (ONE undo step); the others stay as they are */
-function stageGlobalFor(g, trigs){
+function stageGlobalFor(g, trigs, kidList){
   const res = {n:0, skipped:[]};
   const cur = (API.globals() || {})[g.path] || {}, map = {};
   (cur.edits || []).forEach(e=>{ map[e.trig] = e; });
   trigs.forEach(t=>{ const r = globEditFor(g, t); if (r.bad){ res.skipped.push(g.name+" "+t+": "+r.bad); return; } if (r.edit) map[t] = r.edit; else delete map[t]; res.n++; });
   const edits = Object.values(map);
-  API.stageGlobal(g.path, {token: cur.token || g.token, edits, label:g.name, sum: edits.length+" binding change(s) in "+g.name});
+  /* v0.17: the controls whose value moved these mappings (the Changes list folds the edits under them); only edits that still move something keep a note */
+  const kids = Object.assign({}, cur.kids); (kidList||[]).forEach(k=>{ kids[k.to] = {ctl:k.ctl, device:k.device, line:k.line, from:k.from}; });
+  Object.keys(kids).forEach(t=>{ if (!map[t] || !(map[t].actions||[]).some(s=>s.from!=null)) delete kids[t]; });
+  const entry = {token: cur.token || g.token, edits, label:g.name, sum: edits.length+" binding change(s) in "+g.name};
+  if (Object.keys(kids).length) entry.kids = kids;
+  API.stageGlobal(g.path, entry);
   return res;
 }
 /* ---- which profiles are shown ---- */
@@ -519,8 +524,8 @@ function tName(t){
 }
 function msgText(c){
   if (c.type==="key") return "Keys (any note)";
-  if (c.noNum) return "No numbers yet";
-  if (c.num==null) return (c.kind==="cc"?"CC":"Note")+" number not known yet";
+  if (c.noNum) return "No values yet";
+  if (c.num==null) return (c.kind==="cc"?"CC":"Note")+" value not known yet";
   let s = c.kind==="cc"? "CC "+c.num : "Note "+noteName(c.num);
   if (c.ch!==1) s+=" · channel "+c.ch;
   if (c.qPre) s = c.qPre+s;
@@ -639,7 +644,7 @@ function applyPageLink(){
 const orphanLinks = ()=>st.linksGone? [] : Object.entries(BASE_LINKS).filter(([sid])=>!listed.has(sid));
 
 /* ---------- top bars ---------- */
-const NONUM_MSG = "No numbers yet in this state: give the controls their numbers first (select them, then type the numbers on the right).";
+const NONUM_MSG = "No values yet in this state: give the controls their values first (select them, then type the values on the right).";
 const mapSel = ()=>[...st.sel.c].filter(id=>{ const c=ctrlById(id); return c && !c.noNum; });   // the selected controls that have numbers
 function canAuto(){const ids=mapSel(); return ids.length>0 && (st.sel.w.size>0 || ids.every(id=>{const c=ctrlById(id); return c&&(c.type==="knob"||c.type==="fader");}));}
 /* where the page is now: the editor keeps it, so closing and opening the page again (or Undo) comes back to the same place */
@@ -775,7 +780,7 @@ function renderCtrl(){
     if (fk){ cls.push("fnb"); if (fk.on) cls.push("fnon"); }
     let np=""; const bc=NP&&baseCtrl(c), pv=NP&&(NP[c.id]&&NP[c.id].own? NP[c.id] : (bc&&NP[bc.id]&&!NP[bc.id].own? NP[bc.id] : null));
     if (pv){ cls.push("hasnew"); const shown = pv.bad? "!" : pv.own? String(pv.num) : String(pv.num+((c.num!=null&&bc.num!=null)? c.num-bc.num : 0));
-      np=`<span class="newnum${pv.bad?" bad":""}" title="${esc(pv.bad? pv.bad : "new number")}">${esc(shown)}</span>`; }
+      np=`<span class="newnum${pv.bad?" bad":""}" title="${esc(pv.bad? pv.bad : "new value")}">${esc(shown)}</span>`; }
     if (linked && linked.has(c.id)) cls.push("lnk");
     if (st.sel.c.has(c.id)) cls.push("msel");
     if (c.bank>0 || c.qk>0) cls.push("swc");
@@ -1001,18 +1006,18 @@ function numberEditor(c){
   const bi=bankIdxOf(b.id), bk=bi>=0? dev().banks[bi] : null;
   let h=`<h4>MIDI message</h4><div class="numed" data-nid="${esc(b.id)}">
    <div class="row"><label>Type</label><select id="numType">${b.kind==="note"||b.kind==="cc"?"":`<option value="" selected>– (not set)</option>`}<option value="note" ${b.kind==="note"?"selected":""}>Note</option><option value="cc" ${b.kind==="cc"?"selected":""}>CC</option></select></div>
-   <div class="row"><label>Number (0–127)</label><input type="number" id="numNum" min="0" max="127" step="1" value="${b.num==null?"":b.num}"> <span class="hint" id="numName"></span></div>
+   <div class="row"><label>Value (0–127)</label><input type="number" id="numNum" min="0" max="127" step="1" value="${b.num==null?"":b.num}"> <span class="hint" id="numName"></span></div>
    <div class="row"><label>Channel (1–16)</label><input type="number" id="numCh" min="1" max="16" step="1" value="${b.ch==null?"":b.ch}"></div>`;
-  if (c.shape && c.shape!==c.id && !c.qAll){ const sn=stateNames([c.id]); h+=`<div class="hint">${sn? `Changes “${esc(sn.plain)}”, not the shown “${esc(sn.shown)}” (its numbers are set above).` : "These fields change the plain control."}</div>`; }
+  if (c.shape && c.shape!==c.id && !c.qAll){ const sn=stateNames([c.id]); h+=`<div class="hint">${sn? `Changes “${esc(sn.plain)}”, not the shown “${esc(sn.shown)}” (its values are set above).` : "These fields change the plain control."}</div>`; }
   if (bk){
-    h+=`<div class="hint" style="margin-top:6px">${esc(bk.name)}: number = plain number + offset (offset applies to every control of this bank)</div><table class="pairs">`
-      +bk.keys.map((k,ki)=>`<tr><td>${esc(bk.name)} ${esc(k.label||"")}</td><td>${ki? (k.ownOnly? `<span class="hint">own numbers only</span>` : `+ <input type="number" data-bk="${bi}:${ki}" min="-127" max="127" step="1" value="${k.numOffset||0}" style="width:56px">`) : "plain"}</td><td>${ki&&k.ownOnly? "" : `= <b data-bkres="${ki}"></b>`}</td></tr>`).join("")+`</table>`;
+    h+=`<div class="hint" style="margin-top:6px">${esc(bk.name)}: value = plain value + offset (offset applies to every control of this bank)</div><table class="pairs">`
+      +bk.keys.map((k,ki)=>`<tr><td>${esc(bk.name)} ${esc(k.label||"")}</td><td>${ki? (k.ownOnly? `<span class="hint">own values only</span>` : `+ <input type="number" data-bk="${bi}:${ki}" min="-127" max="127" step="1" value="${k.numOffset||0}" style="width:56px">`) : "plain"}</td><td>${ki&&k.ownOnly? "" : `= <b data-bkres="${ki}"></b>`}</td></tr>`).join("")+`</table>`;
   }
   h+=`<div id="numWarn"></div>`;
   if (st.numNote && st.numNote.id===b.id) h+=st.numNote.html;
   const fb=(FILE_NUM[dev().key]||{})[b.id], pend = fb && !(fb.type===b.kind && fb.number===b.num && fb.channel===b.ch);
-  if (pend) h+=`<div class="note">Pending: the controller file still has ${esc(msgWords(fb.type,fb.number,fb.channel))}. It is written when you save in the editor (it applies to all projects).</div>`;
-  h+=`<div class="row"><span class="hint">it applies to all projects (the controller file)</span></div></div>`;
+  if (pend) h+=`<div class="note">Pending: the controller file still has ${esc(msgWords(fb.type,fb.number,fb.channel))}. It is written when you save in the editor.</div>`;
+  h+=`</div>`;
   setTimeout(numPreview,0);
   return h;
 }
@@ -1054,51 +1059,108 @@ function dupLines(entries){
   return Object.values(groups).filter(g=>g.length>1 && g.some(e=>e.mine)).slice(0,6)
     .map(g=>`<div class="warnl">${esc(msgWords(g[0].kind,g[0].num,g[0].ch))} is used by ${g.length} controls: ${esc(g.slice(0,4).map(e=>e.label).join(", "))}${g.length>4?", …":""}. Loopy cannot tell them apart (warning only).</div>`);
 }
-function numPreview(){
+function numPreview(final=true){      // final=false: while typing (name hint and result numbers only, no clash warning)
   const d=numDraft(); if (!d) return;
   $("numName").textContent = d.kind==="note" && d.num!=null && d.num<=127? "= "+noteName(d.num) : "";
   const bi=bankIdxOf(d.b.id);
   document.querySelectorAll(".numed [data-bkres]").forEach(e=>{
     const off=e.dataset.bkres==="0"? 0 : (d.offs[bi+":"+e.dataset.bkres]||0);
     e.textContent = d.num==null? "?" : (d.num+off>=0&&d.num+off<=127? String(d.num+off) : "out of range ("+(d.num+off)+")");});
+  if (!final) return;
   const warn=dupLines(numEntries({[d.b.id]:{kind:d.kind,num:d.num,ch:d.ch}}, d.offs, bi));
   const same = d.kind===d.b.kind && d.num===d.b.num && d.ch===d.b.ch;
-  $("numWarn").innerHTML = warn.join("")+(same? "" : oldMapNote([{b:d.b}]));
+  $("numWarn").innerHTML = warn.join("");
 }
-/* mappings in the open project that sit on a control's current number: they are not changed */
-function oldMapNote(list){
-  const n=list.reduce((a,it)=>a+(it.b.num==null?0:binds.filter(b=>b.device===dev().key && b.msg.type===it.b.kind && b.msg.num===it.b.num && b.msg.ch===it.b.ch).length),0);
-  return n? `<div class="note">${n} mapping${n===1?"":"s"} in the open project use the old number${list.length>1?"s":""}${list.length===1?" ("+esc(msgWords(list[0].b.kind,list[0].b.num,list[0].b.ch))+")":""}. They are not changed and stay on the old number.</div>` : "";
+/* ---------- build 6: mappings follow the control ----------
+   When a control gets another type / number / channel (plain, a bank state, an own value), every mapping of this device in the open
+   project's profiles that sat on its old message moves to the new one. All moves are computed from the old state, then applied
+   (swaps and chains work). A target that is already mapped on another control is never overwritten: that mapping stays, with a note.
+   v0.17 (TE-86): the mappings of the GLOBAL profiles of this controller move the same way (the same clash rules); they are staged as edits
+   {trig: new, actions:[{keep:j, from:old trigger}]} + a remove at the old trigger, and noted as kids of the control (E.ctrlGlobals[path].kids). */
+const sameQ = (a,b)=>(a||"")===(b||"");
+function changedEntries(oldE, newE){      // -> [{from:{kind,num,ch,q}, to:{kind,num,ch,q}}] for every control state whose message differs
+  const nm=new Map(newE.map(e=>[e.id+"|"+e.label,e])), out=[];
+  oldE.forEach(o=>{ const n=nm.get(o.id+"|"+o.label); if (!n) return;
+    if (o.kind!==n.kind || o.num!==n.num || o.ch!==n.ch || !sameQ(o.q,n.q)) out.push({from:{kind:o.kind,num:o.num,ch:o.ch,q:o.q||""}, to:{kind:n.kind,num:n.num,ch:n.ch,q:n.q||""}, id:o.id, label:o.label}); });
+  return out;
+}
+function retrig(trig, to){                // the trigger text of the same gesture on another message (null = not readable)
+  const m=/^((?:[hdr]:)?)([0-9a-f]{2})([0-9a-f]{2})((?:7f)?)(?:#[0-9a-f]+)?$/i.exec(trig||""); if (!m) return null;
+  if (to.num==null || to.num<0 || to.num>127 || to.ch<1 || to.ch>16) return null;
+  const hex=v=>v.toString(16).padStart(2,"0");
+  return m[1]+hex((to.kind==="cc"?0xB0:0x90)+(to.ch-1))+hex(to.num)+m[4]+(to.q? "#"+to.q : "");
+}
+const mvKey = (b,t)=>b.glob? "glob\u0000"+b.glob+"\u0000"+t : keyOf({prof:b.prof, dev:b.dev, trig:t});
+const MOVE_CTL = new Map();               // v0.17: key of a moved mapping (old and new trigger) -> the control whose value moved it (the Changes list folds the mapping under that control)
+function moveMappings(changes){           // -> {moved, clash:[words of the values that were not free]}
+  const out={moved:0, clash:[]}; if (!changes.length) return out;
+  const mine=binds.filter(b=>b.device===dev().key && b.msg && (b.glob? GPI(b.glob) : b.dev)), groups=new Map(), gk=(b,t)=>b.glob? "glob\u0000"+b.glob+"\u0000"+t : b.prof+"\u0000"+b.dev+"\u0000"+t;
+  mine.forEach(b=>{ const k=gk(b,b.trig); if (!groups.has(k)) groups.set(k,[]); groups.get(k).push(b); });
+  let acc=[];
+  changes.forEach(c=>mine.forEach(b=>{
+    if (b.msg.type!==c.from.kind || b.msg.num!==c.from.num || b.msg.ch!==c.from.ch || !sameQ(b.msg.q,c.from.q)) return;
+    const k=gk(b,b.trig); if (acc.some(x=>x.k===k)) return;
+    const nt=retrig(b.trig, c.to); if (nt===b.trig) return;
+    if (!nt || !(RE_NEW.test(nt) || (b.glob? GPI(b.glob).orig.has(nt) : FILE_TRIGS.has(b.dev+"\u0000"+nt)))){ out.clash.push(c.to); return; }
+    acc.push({k, b, oldTrig:b.trig, newTrig:nt, to:c.to, ctl:{id:c.id, label:c.label}});
+  }));
+  for (let again=true; again;){ again=false;
+    const moving=new Set(acc.map(x=>x.k)), landed=new Set();
+    for (const x of acc){ const nk=gk(x.b,x.newTrig);
+      if ((groups.has(nk) && !moving.has(nk)) || landed.has(nk)){ acc.splice(acc.indexOf(x),1); out.clash.push(x.to); again=true; break; }
+      landed.add(nk); }
+  }
+  const list=[];
+  acc.forEach(x=>groups.get(x.k).forEach(row=>{
+    const nw=Object.assign({}, row, {trig:x.newTrig, msg:Object.assign({}, row.msg, {type:x.to.kind, num:x.to.num, ch:x.to.ch, q:x.to.q}),
+      actions:row.actions.map(a=>Object.assign({}, a, {_from: a._from || (a._spec && a._spec.from) || x.oldTrig}))});
+    const i=binds.indexOf(row); if (i<0) return;
+    binds.splice(i,1,nw); list.push({kind:"edit", old:row, nw, idx:i, status:"new"}); }));
+  if (list.length){
+    acc.forEach(x=>MOVE_CTL.set(mvKey(x.b, x.oldTrig), x.ctl));
+    acc.forEach(x=>MOVE_CTL.set(mvKey(x.b, x.newTrig), x.ctl));      // a key that is both left and filled belongs to the control that fills it
+    try { saveMappings(list); } finally { MOVE_CTL.clear(); }
+    out.moved=list.length; }
+  return out;
+}
+function clashNote(res){
+  const w=[...new Set(res.clash.map(t=>msgWords(t.kind,t.num,t.ch)))];
+  return w.length? `<div class="note">${w.length===1? "A mapping stays" : "Mappings stay"} on the old value: ${esc(w.slice(0,4).join(", "))}${w.length>4?", …":""} ${w.length===1?"is":"are"} already mapped on another control.</div>` : "";
 }
 /* the one place a number edit leaves this view: it becomes a pending change of the editor page (nothing is written here) */
 function stageNums(items, offsets){   // items: [{b: plain control, kind, num, ch}]
   const d=dev(), fn=FILE_NUM[d.key]||{};
   const stage=items.map(it=>({id:it.b.id,label:it.b.label,type:it.kind,number:it.num,channel:it.ch,old:fn[it.b.id]||null}));
-  const noteText=oldMapNote(items.filter(it=>it.b.kind!==it.kind||it.b.num!==it.num||it.b.ch!==it.ch));
+  const over={}; items.forEach(it=>{ over[it.b.id]={kind:it.kind,num:it.num,ch:it.ch}; });
+  let offsOver=null; if (offsets){ offsOver={}; offsets.forEach((row,bi)=>row.forEach((v,ki)=>{ offsOver[bi+":"+ki]=v; })); }
+  const moves=changedEntries(numEntries({},null,-1), numEntries(over, offsOver, offsets? d.banks.map((x,i)=>i) : -1));
+  let mv={moved:0, clash:[]};
   /* a device with banks stages its whole banks block (offsets, own numbers and Shift / Bank buttons are one pending change) */
   let nb=null;
   const pend=(API.numbers && API.numbers()[d.key]) || {}, strip=a=>a.map(b=>({...b, keys:b.keys.map(k=>{ const r={...k}; delete r.numOffset; return r; })})), struct=bankJson(d);
   const useBanks = !!pend.banks || JSON.stringify(strip(struct).map(b=>JSON.parse(teCanonJ(b))))!==JSON.stringify(strip(FILE_BANKS[d.key]||[]).map(b=>JSON.parse(teCanonJ(b))));
   if (offsets && d.banks.length && useBanks){ nb=struct; nb.forEach((b,bi)=>b.keys.forEach((k,ki)=>{ if (ki){ const v=offsets[bi][ki]; if (v!==0 || "numOffset" in k) k.numOffset=v; } })); }
-  try { if (nb) API.stageNumbers(d.key, stage, null, null, nb, FILE_BANKS[d.key]||[]); else API.stageNumbers(d.key, stage, offsets, FILE_OFFS[d.key]||null); }
-  catch(e){ return toast("Numbers NOT staged: "+e); }
+  const go=()=>{ if (nb) API.stageNumbers(d.key, stage, null, null, nb, FILE_BANKS[d.key]||[]); else API.stageNumbers(d.key, stage, offsets, FILE_OFFS[d.key]||null); mv=moveMappings(moves); };   // the file and the mappings = ONE undo step
+  try { if (API.batch) API.batch(go); else go(); }
+  catch(e){ return toast("Values NOT staged: "+e); }
+  const noteText=clashNote(mv);
   items.forEach(it=>{ it.b.kind=it.kind; it.b.num=it.num; it.b.ch=it.ch; });
   if (nb){ d.banks=nb.map(mkBank); st.bank[d.key]=d.banks.map((b,i)=>Math.min(st.bank[d.key][i]||0, b.keys.length-1)); }
   else if (offsets) d.banks.forEach((b,bi)=>b.keys.forEach((k,ki)=>{ if (ki) k.numOffset=offsets[bi][ki]; }));
   st.numNote = noteText? {id:items.length===1?items[0].b.id:"*", html:noteText} : null;
-  toast(items.length+" control"+(items.length===1?"":"s")+" changed (applies to all projects)");
+  toast(items.length+" control"+(items.length===1?"":"s")+" changed");
   renderAll();
 }
 function applyNumbers(d0){
   const d=d0||numDraft(); if (!d) return;
-  if (!API || !API.stageNumbers) return toast("This editor page cannot take number changes (reload the editor).");
+  if (!API || !API.stageNumbers) return toast("This editor page cannot take value changes (reload the editor).");
   if (d.kind!=="note" && d.kind!=="cc") return toast("Choose Note or CC first.");
-  if (d.num==null || d.num>127) return toast("Number must be 0–127.");
+  if (d.num==null || d.num>127) return toast("Value must be 0–127.");
   if (d.ch==null || d.ch<1 || d.ch>16) return toast("Channel must be 1–16.");
   const banks=dev().banks; let offsets=null;
   if (banks.length){
     offsets=banks.map((b,bi)=>b.keys.map((k,ki)=>ki===0? 0 : ((bi+":"+ki) in d.offs? d.offs[bi+":"+ki] : (k.numOffset||0))));
-    if (offsets.some(row=>row.some(v=>!Number.isInteger(v)||v<-127||v>127))) return toast("Bank offsets must be whole numbers from -127 to 127.");
+    if (offsets.some(row=>row.some(v=>!Number.isInteger(v)||v<-127||v>127))) return toast("Bank offsets must be whole values from -127 to 127.");
   }
   const same = d.kind===d.b.kind && d.num===d.b.num && d.ch===d.b.ch && (!offsets || banks.every((b,bi)=>b.keys.every((k,ki)=>ki===0 || offsets[bi][ki]===(k.numOffset||0))));
   if (same) return;                                                        // nothing differs from what the controller has: no change, no undo step
@@ -1164,13 +1226,13 @@ function multiPlan(form){
   const fill = form.start!=="", start = fill? Number(form.start) : null, down = form.dir==="down", step = Math.max(1,Math.floor(Number(form.step)||1));
   const chSet = form.ch!=="", ch = chSet? Number(form.ch) : null;
   let error="";
-  if (fill && (!Number.isInteger(start) || start<0 || start>127)) error="First number must be a whole number from 0 to 127.";
-  else if (chSet && (!Number.isInteger(ch) || ch<1 || ch>16)) error="Channel must be a whole number from 1 to 16.";
+  if (fill && (!Number.isInteger(start) || start<0 || start>127)) error="First value must be a whole value from 0 to 127.";
+  else if (chSet && (!Number.isInteger(ch) || ch<1 || ch>16)) error="Channel must be a whole value from 1 to 16.";
   list.forEach((b,i)=>{
     const kind = form.type || b.kind, num = fill? start+(down?-1:1)*step*i : b.num, c2 = chSet? ch : b.ch;
     let bad="";
     if (kind!=="note" && kind!=="cc") bad="choose Note or CC";
-    else if (num==null) bad="no number (type a first number)";
+    else if (num==null) bad="no value (type a first value)";
     else if (num>127) bad="would be "+num+" (over 127)";
     else if (num<0) bad="would be "+num+" (under 0)";
     else if (c2==null) bad="no channel (type one)";
@@ -1196,44 +1258,45 @@ function multiEditor(){
   const ownOnly = scope==="own" && list.some(c=>{ const k=c.bankIdx!=null && (dev().banks[c.bankIdx]||{keys:[]}).keys[c.bank]; return k && k.ownOnly; });
   const bankNote = scope==="own"? `<div class="hint">Own message for each control in “${esc(sn.shown)}”. ${skipped? skipped+" control(s) without a copy here skipped." : ""}</div>`
     : sn? `<div class="hint">Changes “${esc(sn.plain)}”, not the shown “${esc(sn.shown)}”.</div>` : "";
-  const scopeRow = canOwn? `<div class="row"><label>Change</label><select id="mnScope"><option value="own" ${scope==="own"?"selected":""}>numbers of “${esc(sn.shown)}”</option><option value="plain" ${scope==="plain"?"selected":""}>numbers of “${esc(sn.plain)}”</option></select></div>` : "";
+  const scopeRow = canOwn? `<div class="row"><label>Change</label><select id="mnScope"><option value="own" ${scope==="own"?"selected":""}>values of “${esc(sn.shown)}”</option><option value="plain" ${scope==="plain"?"selected":""}>values of “${esc(sn.plain)}”</option></select></div>` : "";
   return `<h4>MIDI message of ${list.length} controls</h4><div class="numed" id="multiEd" data-mkey="${esc(selKey)}">
-   <div class="hint">Empty field = keep what each control has.${skipped&&scope==="plain"?" "+skipped+" keyboard key(s) skipped (no fixed number).":""}</div>
+   <div class="hint">Empty field = keep what each control has.${skipped&&scope==="plain"?" "+skipped+" keyboard key(s) skipped (no fixed value).":""}</div>
    ${scopeRow}<div class="row"><label>Order</label><select id="mnOrder">${ORDERS.map(([v,t])=>`<option value="${v}" ${sel(order,v)}>${t}</option>`).join("")}</select></div>
    <div class="hint" id="mnOrdHint"></div>
    <div class="row"><label>Type</label><select id="mnType"><option value="" ${sel(keep.type,"")}>keep</option><option value="note" ${sel(keep.type,"note")}>Note</option><option value="cc" ${sel(keep.type,"cc")}>CC</option></select></div>
    <div class="row"><label>Channel (1–16)</label><input type="number" id="mnCh" min="1" max="16" step="1" value="${esc(keep.ch)}" placeholder="keep"></div>
-   <div class="row"><label>First number</label><input type="number" id="mnStart" min="0" max="127" step="1" value="${esc(keep.start)}" placeholder="keep"> <span class="hint" id="mnName"></span></div>
+   <div class="row"><label>First value</label><input type="number" id="mnStart" min="0" max="127" step="1" value="${esc(keep.start)}" placeholder="keep"> <span class="hint" id="mnName"></span></div>
    <div class="row"><label>Then</label><select id="mnDir"><option value="up" ${sel(keep.dir,"up")}>count up (+) ↑</option><option value="down" ${sel(keep.dir,"down")}>count down (−) ↓</option></select> step <input type="number" id="mnStep" min="1" max="127" step="1" value="${esc(keep.step)}" style="width:52px"></div>
    ${bankNote}<div id="mnPrev"></div><div id="numWarn"></div>
    ${st.numNote && st.numNote.id==="*"? st.numNote.html : ""}
-   <div class="row">${scope==="own"? `<button id="mnBack" title="Remove their own messages${ownOnly?"":": the set's shared offset applies again"}">${ownOnly?"Clear the numbers":"Back to shared offset"}</button>`:""}<span class="hint">applies to all projects</span></div></div>`;
+   <div class="row">${scope==="own"? `<button id="mnBack" title="Remove their own messages${ownOnly?"":": the set's shared offset applies again"}">${ownOnly?"Clear the values":"Back to shared offset"}</button>`:""}</div></div>`;
 }
-function multiPreview(){
+function multiPreview(final=true){      // final=false: while typing (the typed values are kept, nothing is checked or warned about)
   if (!$("mnPrev")) return;
   const form=multiForm(); st.multi=form;
+  if (!final){ $("mnName").textContent = (form.type||"note")==="note" && form.start!=="" && /^\d+$/.test(form.start) && +form.start<=127? "= "+noteName(+form.start) : ""; return; }
   const plan=multiPlan(form), n=plan.rows.length;
-  if ($("mnOrdHint") && n) $("mnOrdHint").textContent = "Numbers go "+plan.rows[0].b.label+" first … "+plan.rows[n-1].b.label+" last"+(form.order==="click"?" (the order you selected them)":form.order==="pic"?" (left to right, top to bottom on the picture)":" (by control number)")+".";
+  if ($("mnOrdHint") && n) $("mnOrdHint").textContent = "Values go "+plan.rows[0].b.label+" first … "+plan.rows[n-1].b.label+" last"+(form.order==="click"?" (the order you selected them)":form.order==="pic"?" (left to right, top to bottom on the picture)":" (by control number)")+".";
   st.numPrev = plan.fill? {key:multiKeyOf(plan.rows.map(r=>r.b)), map:Object.fromEntries(plan.rows.map(r=>[r.b.id,{num:r.num,bad:r.bad,own:curScope()==="own"}]))} : null;
   renderCtrl();                                                          // the new numbers on the picture
   $("mnName").textContent = (form.type||"note")==="note" && form.start!=="" && /^\d+$/.test(form.start) && +form.start<=127? "= "+noteName(+form.start) : "";
   const bads=plan.rows.filter(r=>r.bad);
   const blank = bads.length && !plan.fill && bads.every(r=>r.num==null);     // a new state: nothing typed yet is not a mistake
   let h=`<table class="pairs">`+plan.rows.map(r=>{
-    const was=r.b.num==null?"no number yet":(r.b.kind==="cc"?"CC "+r.b.num:"Note "+r.b.num)+" ch"+(r.b.ch==null?"?":r.b.ch);
+    const was=r.b.num==null?"no value yet":(r.b.kind==="cc"?"CC "+r.b.num:"Note "+r.b.num)+" ch"+(r.b.ch==null?"?":r.b.ch);
     const now=blank&&r.bad? "…" : r.bad? `<span style="color:#ff8a8a">${esc(r.bad)}</span>` : (r.kind==="cc"?"CC "+r.num:"Note "+r.num+" ("+noteName(r.num)+")")+" ch"+r.ch;
     return `<tr><td>${esc(r.b.label)}</td><td>${esc(was)}</td><td>→ <b>${now}</b></td></tr>`;}).join("")+`</table>`;
   if (plan.error) h=`<div class="warnl">${esc(plan.error)}</div>`+h;
-  if (blank) h=`<div class="hint">No numbers yet: type the first number.</div>`+h;
-  else if (bads.length) h=`<div class="warnl">${bads.length} control${bads.length===1?"":"s"} cannot be set (marked red). Lower / raise the first number or change direction. Nothing is changed until this is fixed.</div>`+h;
+  if (blank) h=`<div class="hint">No values yet: type the first value.</div>`+h;
+  else if (bads.length) h=`<div class="warnl">${bads.length} control${bads.length===1?"":"s"} cannot be set (marked red). Lower / raise the first value or change direction. Nothing is changed until this is fixed.</div>`+h;
   $("mnPrev").innerHTML=h;
   const ok=!plan.error && !bads.length && !plan.nothing;
   const over={}; plan.rows.forEach(r=>{ if(!r.bad) over[curScope()==="own"? r.b.shape : r.b.id]={kind:r.kind,num:r.num,ch:r.ch}; });
   const own=curScope()==="own";
-  $("numWarn").innerHTML = ok? (own? dupLines(numEntries({},null,[...new Set(plan.rows.map(r=>r.b.bankIdx))],over)) : dupLines(numEntries(over,null,-1))).join("") + oldMapNote(plan.rows.filter(r=>r.b.kind!==r.kind||r.b.num!==r.num||r.b.ch!==r.ch)) : "";
+  $("numWarn").innerHTML = ok? (own? dupLines(numEntries({},null,[...new Set(plan.rows.map(r=>r.b.bankIdx))],over)) : dupLines(numEntries(over,null,-1))).join("") : "";
 }
 function applyMulti(back, form){
-  if (!API || !API.stageNumbers) return toast("This editor page cannot take number changes (reload the editor).");
+  if (!API || !API.stageNumbers) return toast("This editor page cannot take value changes (reload the editor).");
   if (back && curScope()==="own") return setOwnRows(multiTargets("pad").list.map(c=>({copy:c, back:true})));
   const plan=multiPlan(form||multiForm());
   if (plan.error) return toast(plan.error);
@@ -1302,12 +1365,12 @@ function buildAuto(mode){
 }
 function renderAuto(){
   const L=st.autoLeft, re=st.autoMode==="remap";
-  let h=`<h3>${re?"Remap":"Automap"} preview</h3><p class="hint">${st.auto.length} pair${st.auto.length===1?"":"s"} into profile <b>${esc(curProf())}</b>. Numbers are shown on both sides.</p>`;
+  let h=`<h3>${re?"Remap":"Automap"} preview</h3><p class="hint">${st.auto.length} pair${st.auto.length===1?"":"s"} into profile <b>${esc(curProf())}</b>. Values are shown on both sides.</p>`;
   if (re){const n=removalSet().length; h+=`<div class="note">First removes ${n} existing mapping${n===1?"":"s"} of the selected items (this profile).</div>`;}
   if (!st.auto.length) h+=`<div class="note">${L.onlyC?"No unmapped dials or sliders on this page.":"Nothing to pair."}</div>`;
   h+=`<table class="pairs">`+st.auto.map((p,i)=>{const c=ctrlById(p.c), w=allT[p.w], mism=(c.type==="knob"||c.type==="fader")!==RANGE_W.has(w.kind);
     return `<tr><td class="n">${i+1}</td><td>${esc(c.label)}</td><td>→</td><td>${esc(tLabel(w))}${mism?' <span class="chip" style="background:#5a4210">knob ↔ button</span>':""}${isGlob(curProf())&&globWhyNot(w)?' <span class="chip bad" title="'+esc(globWhyNot(w))+'">not possible in a global profile</span>':""}</td></tr>`;}).join("")+`</table>`;
-  if (L.noNum) h+=`<div class="note">${L.noNum} control${L.noNum>1?"s":""} skipped: no numbers yet.</div>`;
+  if (L.noNum) h+=`<div class="note">${L.noNum} control${L.noNum>1?"s":""} skipped: no values yet.</div>`;
   if (L.c) h+=`<div class="note">${L.c} control${L.c>1?"s":""} left over.</div>`;
   if (L.w) h+=`<div class="note">${L.w} widget${L.w>1?"s":""} left over.</div>`;
   { const aw=autoViewWarn(); if (aw) h+=`<div class="note"><b>Warning:</b> ${esc(aw)}</div>`; }
@@ -1494,7 +1557,7 @@ function deleteSelectedShapes(){
   const mapped=ids.map(sid=>({sid,n:mappedCount(sid)})).filter(x=>x.n>0);
   if (mapped.length){
     const total=mapped.reduce((a,x)=>a+x.n,0), nm=mapped.map(x=>(((CM.pictures[d.key]||{controls:[]}).controls).find(c=>c.id===x.sid)||{label:x.sid}).label);
-    if (!confirm(mapped.length+" of the "+ids.length+" selected shape"+(ids.length===1?"":"s")+" belong"+(ids.length===1&&mapped.length===1?"s":"")+" to controls that are mapped in this project ("+nm.slice(0,6).join(", ")+(nm.length>6?", …":"")+"; "+total+" mapping"+(total===1?"":"s")+").\n\nDeleting only hides the shape: the mappings and the MIDI numbers stay as they are. Delete anyway?")) return;
+    if (!confirm(mapped.length+" of the "+ids.length+" selected shape"+(ids.length===1?"":"s")+" belong"+(ids.length===1&&mapped.length===1?"s":"")+" to controls that are mapped in this project ("+nm.slice(0,6).join(", ")+(nm.length>6?", …":"")+"; "+total+" mapping"+(total===1?"":"s")+").\n\nDeleting only hides the shape: the mappings and the MIDI values stay as they are. Delete anyway?")) return;
   }
   const snap={custom:{}, hidden:[]};
   ids.forEach(sid=>{ if (S[sid].custom){ snap.custom[sid]=S[sid]; delete S[sid]; } else { H.add(sid); snap.hidden.push(sid); } });
@@ -1521,11 +1584,11 @@ function bankJson(d){   // the live banks as the file form (the order of the fie
 }
 /* the one place a banks change leaves this view: a pending change of the editor page (nothing is written here) */
 function commitBanks(nb, msg, bankState){
-  const d=dev(); if (!API || !API.stageNumbers){ toast("This editor page cannot take number changes (reload the editor)."); return false; }
+  const d=dev(); if (!API || !API.stageNumbers){ toast("This editor page cannot take value changes (reload the editor)."); return false; }
   try { API.stageNumbers(d.key, [], null, null, nb, FILE_BANKS[d.key]||[]); } catch(e){ toast("Banks NOT staged: "+e); return false; }
   d.banks=nb.map(mkBank);
   st.bank[d.key]=d.banks.map((b,i)=>Math.min((bankState||st.bank[d.key])[i]||0, b.keys.length-1));
-  if (msg) toast(msg+" (applies to all projects)", 6500);
+  if (msg) toast(msg, 6500);
   return true;
 }
 function ownDraft(){
@@ -1537,25 +1600,26 @@ function ownDraft(){
 function ownEditor(c){
   if (!c.bank || c.qAll || c.bankIdx==null) return "";
   const b=baseCtrl(c), bk=dev().banks[c.bankIdx], key=bk.keys[c.bank], o=(key.own||{})[b.id], sh=sharedMsg(b,key);
-  const sw = sh.num==null? "number not known" : msgWords(sh.kind,sh.num,sh.ch);
+  const sw = sh.num==null? "value not known" : msgWords(sh.kind,sh.num,sh.ch);
   return `<h4>Own message in ${esc(bk.name)} ${esc(key.label||"")}</h4><div class="ownmsg" data-cid="${esc(c.id)}">
-   <div class="hint">${key.ownOnly? (c.noNum? "No numbers yet in this state: type what the controller sends here. Until then this control is not mapped and not warned about." : "This state has its own numbers only; this control's number is set here.") : o? "This control has its own message in this set; it wins over the shared offset." : "Now the shared rule applies: plain number + the set's offset ("+esc(sw)+"). Change a field to give this control its own message in this set only."}</div>
+   <div class="hint">${key.ownOnly? (c.noNum? "No values yet in this state: type what the controller sends here. Until then this control is not mapped and not warned about." : "This state has its own values only; this control's value is set here.") : o? "This control has its own message in this set; it wins over the shared offset." : "Now the shared rule applies: plain value + the set's offset ("+esc(sw)+"). Change a field to give this control its own message in this set only."}</div>
    ${c.num!=null && c.kind===b.kind && c.num===b.num && c.ch===b.ch? `<div class="warnl">Same message as in the normal set (${esc(msgWords(c.kind,c.num,c.ch))}): Loopy can't tell the two apart, so a mapping here also runs in the normal set. Enter what the controller really sends in this set.</div>` : ""}
    <div class="row"><label>Type</label><select id="ownType"><option value="note" ${c.kind==="note"?"selected":""}>Note</option><option value="cc" ${c.kind==="cc"?"selected":""}>CC</option></select></div>
-   <div class="row"><label>Number (0–127)</label><input type="number" id="ownNum" min="0" max="127" step="1" value="${c.num==null?"":c.num}"></div>
+   <div class="row"><label>Value (0–127)</label><input type="number" id="ownNum" min="0" max="127" step="1" value="${c.num==null?"":c.num}"></div>
    <div class="row"><label>Channel (1–16)</label><input type="number" id="ownCh" min="1" max="16" step="1" value="${c.ch==null?"":c.ch}"></div>
    <div id="ownWarn"></div>
-   <div class="row"><button id="ownBack" ${o?"":"disabled"} title="Remove this control's own message: ${key.ownOnly?"it has no number again":"the set's shared offset applies again"}">${key.ownOnly?"Clear the numbers":"Back to shared offset"}</button></div>
-   <div class="hint">It applies to all projects (the controller's view file)</div></div>`;
+   <div class="row"><button id="ownBack" ${o?"":"disabled"} title="Remove this control's own message: ${key.ownOnly?"it has no value again":"the set's shared offset applies again"}">${key.ownOnly?"Clear the values":"Back to shared offset"}</button></div>
+   </div>`;
 }
-function ownPreview(){
-  const d=ownDraft(); if (!d) return;
+function ownPreview(final=true){
+  const d=ownDraft(); if (!d || !final) return;
   const ok=d.num!=null&&d.num<=127&&d.ch!=null&&d.ch>=1&&d.ch<=16;
   $("ownWarn").innerHTML = ok? dupLines(numEntries({}, null, d.copy.bankIdx, {[d.b.id]:{kind:d.kind,num:d.num,ch:d.ch}})).join("") : "";
 }
 /* give copies (bank copies of controls) their own message; a field equal to the shared one is not stored. rows: [{copy, kind, num, ch}] */
 function setOwnRows(rows){
   const d=dev(), nb=bankJson(d); let changed=0;
+  const oldE=numEntries({},null,-1);
   rows.forEach(r=>{
     const b=baseCtrl(r.copy), key=nb[r.copy.bankIdx].keys[r.copy.bank], sh=sharedMsg(b,key), o={};
     if (r.back){ if (key.own && key.own[b.id]){ delete key.own[b.id]; changed++; } }
@@ -1569,15 +1633,18 @@ function setOwnRows(rows){
     }
     if (key.own && !Object.keys(key.own).length) delete key.own;
   });
-  if (!changed) return toast("Nothing changed: these controls already have these numbers.");
-  const note=oldMapNote(rows.filter(r=>!r.back && (r.copy.kind!==r.kind||r.copy.num!==r.num||r.copy.ch!==r.ch)).map(r=>({b:r.copy})));
-  if (commitBanks(nb, changed+" own message"+(changed===1?"":"s")+" in "+dev().banks[rows[0].copy.bankIdx].name)){ st.numNote = note? {id:rows.length===1?baseCtrl(rows[0].copy).id:"*", html:note} : null; st.numPrev=null; delete st.multi; renderAll(); }
+  if (!changed) return toast("Nothing changed: these controls already have these values.");
+  let note="", okb=false;
+  const bname=dev().banks[rows[0].copy.bankIdx].name;
+  const go=()=>{ okb=commitBanks(nb, changed+" own message"+(changed===1?"":"s")+" in "+bname); if (okb) note=clashNote(moveMappings(changedEntries(oldE, numEntries({},null,-1)))); };
+  if (API.batch) API.batch(go); else go();
+  if (okb){ st.numNote = note? {id:rows.length===1?baseCtrl(rows[0].copy).id:"*", html:note} : null; st.numPrev=null; delete st.multi; renderAll(); }
 }
 function applyOwn(back, d0){
   const d=d0||ownDraft(); if (!d) return;
   if (back) return setOwnRows([{copy:d.copy, back:true}]);
   if (d.kind!=="note" && d.kind!=="cc") return toast("Choose Note or CC first.");
-  if (d.num==null || d.num>127) return toast("Number must be 0–127.");
+  if (d.num==null || d.num>127) return toast("Value must be 0–127.");
   if (d.ch==null || d.ch<1 || d.ch>16) return toast("Channel must be 1–16.");
   if (d.kind===d.copy.kind && d.num===d.copy.num && d.ch===d.copy.ch) return;     // same as it is now: nothing to change
   setOwnRows([{copy:d.copy, kind:d.kind, num:d.num, ch:d.ch}]);
@@ -1811,17 +1878,18 @@ const FILE_TRIGS = new Set((LP.bindings||[]).map(b=>b.dev+"\u0000"+b.trig));    
 const keyOf = b=>"set\u0000"+b.prof+"\u0000"+b.dev+"\u0000"+b.trig;
 const widgetType = id=>{for (const p of CM.pages) for (const it of p.items) if (it.id===id) return it.type; return null;};
 const typeName = typ=>kname(String(typ||"").replace("Widget","").toLowerCase());
-function specOf(a){                       // one action -> one hw_set spec, or {bad: reason}
-  if (a._spec) return a._spec;            // untouched (from the file, or already staged)
+function specOf(a, trig){                       // one action -> one hw_set spec, or {bad: reason}
+  const fr = sp=>{ const f=a._from!=null? a._from : sp.from; if (f==null || f===trig){ if (sp.from==null) return sp; const c=Object.assign({}, sp); delete c.from; return c; } return Object.assign({}, sp, {from:f}); };   // build 6: a moved mapping names the trigger it came from
+  if (a._spec) return a._spec.keep!=null? fr(a._spec) : a._spec;            // untouched (from the file, or already staged)
   const t=(a.targets||[])[0];
   if (!t || t.id==null) return {bad:"no target"};
   if (a.id==="Trigger Widget"){
     const typ=widgetType(t.id), wa=t.cell!=null? "Press#"+t.cell : a.wa;
     if (CELL_TYPES.has(typ)) { if (t.cell==null) return {bad:"a "+typeName(typ)+" needs one cell"}; }
     else if (!(WIDGET_WA[typ]||[]).includes(wa)) return {bad:"“"+wa+"” is not a widget action Loopy sends to a "+typeName(typ)};
-    return a._keep!=null? {keep:a._keep, subj:"#"+t.id, wa} : {make:"trigger", subj:"#"+t.id, wa};
+    return a._keep!=null? fr({keep:a._keep, subj:"#"+t.id, wa}) : {make:"trigger", subj:"#"+t.id, wa};
   }
-  if (MAKE_OF[a.id]) return a._keep!=null? {keep:a._keep, subj:"#"+t.id} : {make:MAKE_OF[a.id], subj:"#"+t.id};
+  if (MAKE_OF[a.id]) return a._keep!=null? fr({keep:a._keep, subj:"#"+t.id}) : {make:MAKE_OF[a.id], subj:"#"+t.id};
   return {bad:"“"+a.id+"” can not be made here yet"};
 }
 function whyNotWritten(b){               // null = writable; else a short reason
@@ -1830,7 +1898,7 @@ function whyNotWritten(b){               // null = writable; else a short reason
   if (!b.dev) return "this profile has no "+b.device+" file yet";
   const known = FILE_TRIGS.has(b.dev+"\u0000"+b.trig);
   if (!known && !RE_NEW.test(b.trig)) return "a trigger form this editor may not create yet";
-  for (const a of b.actions){ const s=specOf(a); if (s.bad) return s.bad; }
+  for (const a of b.actions){ const s=specOf(a, b.trig); if (s.bad) return s.bad; }
   return null;
 }
 const notWritten = b=>{const w=whyNotWritten(b); return w? `<span class="chip bad" title="${esc(w)}">format unknown – not written</span>` : "";};
@@ -1842,7 +1910,18 @@ function touchedKeys(list){
 }
 function specsFor(k){
   const rows=binds.filter(b=>keyOf(b)===k);
-  return {rows, bad: rows.map(whyNotWritten).find(Boolean)||null, specs: rows.flatMap(b=>b.actions.map(specOf))};
+  return {rows, bad: rows.map(whyNotWritten).find(Boolean)||null, specs: rows.flatMap(b=>b.actions.map(a=>specOf(a, b.trig)))};
+}
+/* v0.17: the moved global mappings of one profile, each with the control that moved it and its line for the Changes list */
+function globKids(path, list){
+  const g=GPI(path), seen=new Set(), out=[];
+  list.forEach(c=>{ const nw=c.nw; if (!nw || nw.glob!==path || seen.has(nw.trig)) return;
+    const ctl=MOVE_CTL.get(mvKey(nw, nw.trig)), from=(nw.actions.find(a=>a._from!=null)||{})._from; if (!ctl || from==null || from===nw.trig) return;
+    seen.add(nw.trig);
+    const rows=binds.filter(b=>b.glob===path && b.trig===nw.trig);
+    const sum=rows.flatMap(b=>b.actions).map(a=>a.id+(a.wa? " ("+a.wa+")" : "")+" → "+((a.targets||[]).map(t=>t.name||t.posText||"").filter(Boolean).join(", ")||a.subj||"—")).join(" + ");
+    out.push({to:nw.trig, from, ctl, device:nw.device, line:g.name+" (global) · "+((API.parseTrig && API.parseTrig(nw.trig) || {}).gesture||"press")+": "+sum}); });
+  return out;
 }
 function saveMappings(list){             // -> {n, skipped:[reason]}
   const out={n:0, skipped:[]};
@@ -1854,10 +1933,10 @@ function saveMappings(list){             // -> {n, skipped:[reason]}
     if (r.bad){ out.skipped.push(trig+": "+r.bad); return; }
     if (!dv || dv==="undefined") return;
     const g=prof+"\u0000"+devOf[k];
-    (groups[g]=groups[g]||[]).push({dev:dv, trig, specs:r.specs});
+    (groups[g]=groups[g]||[]).push(MOVE_CTL.has(k)? {dev:dv, trig, specs:r.specs, ctl:MOVE_CTL.get(k)} : {dev:dv, trig, specs:r.specs});
   });
   Object.entries(groups).forEach(([pd, ch])=>{const [prof, device]=pd.split("\u0000"); API.stageFor(prof, device, ch); out.n+=ch.length;});
-  Object.entries(gt).forEach(([path, trigs])=>{ const r=stageGlobalFor(GPI(path), [...trigs]); out.n+=r.n; out.skipped.push(...r.skipped); });   // global profiles: edits for the NEW copy
+  Object.entries(gt).forEach(([path, trigs])=>{ const r=stageGlobalFor(GPI(path), [...trigs], globKids(path, list)); out.n+=r.n; out.skipped.push(...r.skipped); });   // global profiles: edits for the NEW copy
   return out;
 }
 const shapesDirtyAny = ()=>Object.values(st.shapesDirty).some(Boolean);
@@ -1898,7 +1977,7 @@ document.addEventListener("change", e=>{
 /* Range / speed of a knob's mapping: staged at once when the field is left (or Enter); "back to full range" is a button. */
 function rangeChange(kind, bi){
   const b=binds[bi]; if(!b) return false;
-  const a=b.actions.find(x=>x.range)||b.actions.find(x=>x.id==="Trigger Widget")||b.actions[0], sp=specOf(a);
+  const a=b.actions.find(x=>x.range)||b.actions.find(x=>x.id==="Trigger Widget")||b.actions[0], sp=specOf(a, b.trig);
   if (sp.bad){toast("Can't change: "+sp.bad); return false;}
   const ns=Object.assign({}, sp);
   if (kind==="spSet"){const v=parseFloat(document.getElementById("spV").value); if(!(v>=0.1&&v<=10)){toast("Speed: 0.1 to 10"); return false;}
@@ -1943,16 +2022,36 @@ function sideCommit(e){
   }
   if (job) setTimeout(()=>keepUi(job), 0);
 }
-const numEdited = e=>{ if (e.target.id==="mnScope"){ st.multiScope=e.target.value; st.multiScopeSel=selSig(); delete st.multi; st.multiKey=null; st.numPrev=null; st.orderPicked=null; return renderAll(); }
+const numEdited = (e, final=true)=>{ if (e.target.id==="mnScope"){ st.multiScope=e.target.value; st.multiScopeSel=selSig(); delete st.multi; st.multiKey=null; st.numPrev=null; st.orderPicked=null; return renderAll(); }
   if (!e.target.closest(".numed")) return;
   if (e.target.id==="mnOrder") st.orderPicked=e.target.value;           /* his own choice: kept for this selection */
-  if (e.target.closest("#multiEd")) multiPreview(); else numPreview(); };
-$("side").addEventListener("input", numEdited);
-$("side").addEventListener("change", numEdited);
-$("side").addEventListener("change", sideCommit);
+  if (e.target.closest("#multiEd")) multiPreview(final); else numPreview(final); };
+/* A value box counts as finished on Enter / Tab / leaving the field: only then are clashes and old values checked (nothing flashes while typing).
+   The little arrows of a number box (and the arrow keys) fire an input AND a change event at every step. Such a step is not "finished": the
+   panel is not rebuilt under the pressed arrow (that lost the click); it is finished a moment after the last step, or at once on leave / Enter. */
+let stepTimer=null, stepBox=null, pressed=false;
+const isStep = e=>!!(e.target && e.target._stepped);
+function finishChange(e){ numEdited(e, true); sideCommit(e); ownEdited(e, true); }
+function flushStep(){
+  clearTimeout(stepTimer); stepTimer=null;
+  const t=stepBox; stepBox=null;
+  if (t && t._stepped){ t._stepped=false; finishChange({target:t}); }
+}
+document.addEventListener("pointerdown", ()=>{ pressed=true; });
+document.addEventListener("pointerup", ()=>{ pressed=false; });
+function queueStep(t){
+  if (stepBox && stepBox!==t) flushStep();
+  stepBox=t; clearTimeout(stepTimer);
+  const wait=()=>{ if (pressed){ stepTimer=setTimeout(wait, 150); return; } flushStep(); };
+  stepTimer=setTimeout(wait, 600);
+}
+$("side").addEventListener("input", e=>{ if (e.target && e.target.type==="number") e.target._stepped = !e.inputType; });   // typing has an inputType; an arrow step has none
+$("side").addEventListener("input", e=>{ numEdited(e, false); ownEdited(e, false); });
+$("side").addEventListener("change", e=>{ if (isStep(e)) { queueStep(e.target); numEdited(e, false); ownEdited(e, false); } else finishChange(e); });
+$("side").addEventListener("focusout", ()=>flushStep());
+$("side").addEventListener("keydown", e=>{ if (e.key==="Enter") flushStep(); });
 $("side").addEventListener("click", e=>{ if (e.target.id==="ownBack") applyOwn(true); else if (e.target.id==="mnBack") applyMulti(true); });
-const ownEdited = e=>{ if (e.target.closest(".ownmsg")) ownPreview(); };
-$("side").addEventListener("input", ownEdited); $("side").addEventListener("change", ownEdited);
+const ownEdited = (e, final=true)=>{ if (e.target.closest(".ownmsg")) ownPreview(final); };
 $("promptCancel").onclick=()=>{st.arm=null; st.pick=null; renderAll();};
 $("promptGo").onclick=()=>commitMap();
 /* ---------- profile New / Copy / Rename / Delete (the parent's own functions, window.CTRL_API.profileOps) ----------
@@ -2074,7 +2173,7 @@ function saveShapes(d, quiet){   // stages the shapes as a pending change of the
   const base={shapes:normShapes(d.shapes0), crop:Object.assign({x:0,y:0,w:100,h:100}, d.crop0||{}), hidden:[...d.hidden0].filter(id=>id in d.shapes0)};
   let n; try { n=API.stageShapes(d.key, cur, base, d.short); } catch(e){ return toast("Shapes were NOT kept: "+e); }
   st.shapesDirty[d.key]=false;
-  if (!quiet) toast(n ? "Shapes of the "+d.short+" changed · they apply to all projects" : "The shapes of the "+d.short+" are the same as in the file: nothing to save");
+  if (!quiet) toast(n ? "Shapes of the "+d.short+" changed" : "The shapes of the "+d.short+" are the same as in the file: nothing to save");
 }
 (function(){ let n={}; try { n=(API && API.newItems && API.newItems())||{}; } catch(e){} const k=(n.widgets||0)+(n.pages||0);
   if (k) setTimeout(()=>toast(k+" new widget(s) / page(s) you made in this session have no id yet, so they are not in the lists here. Save first, then map them."), 400); })();

@@ -2091,13 +2091,42 @@ rep("""    if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onof
 """    if (e.dial) out.push({uid, page:b.page, cls:"fix", fix:"dial", t:`Stepped dial · "${b.label||""}" #${b.id}`, s:Object.keys(e.dial).map(k=>({performActionsOnChange:"perform actions on change",applyOnRelease:"apply on release",titleSize:"title size"}[k]||k)+" "+(typeof e.dial[k]=="boolean"?(e.dial[k]?"on":"off"):e.dial[k])).join(" · ")});
     if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback ·""")
 rep("""  if (it.kind=="button"){ const fb = !!it.feedback, tg = !!it.toggle;""",
-"""  if (it.kind=="steppeddial" && !it.isNew){ const k = [...P.querySelectorAll(".k")].find(x=>/Position and size/.test(x.textContent)), dv = Object.assign({}, it.dial||{}, (E.edits[it.uid]||{}).dial||{});
-    if (k){ k.insertAdjacentHTML("beforebegin", `<div class="hint"><label><input type="checkbox" id="dpa" ${dv.performActionsOnChange?"checked":""}> Perform actions on change</label><br><label><input type="checkbox" id="dar" ${dv.applyOnRelease?"checked":""}> Apply on release</label><br><label>Title size <input type="number" id="dts" min="1" max="99" step="1" style="width:56px" value="${dv.titleSize===undefined?"":dv.titleSize}"></label></div>`);
+"""  if (it.kind=="steppeddial"){ const k = P.querySelector("#flab"), dv = Object.assign({}, it.dial||{}, (E.edits[it.uid]||{}).dial||{});
+    if (k){ k.insertAdjacentHTML("afterend", `<div class="k">Stepped dial settings</div><div class="hint"><label><input type="checkbox" id="dpa" ${dv.performActionsOnChange?"checked":""}> Perform actions on change</label><br><label><input type="checkbox" id="dar" ${dv.applyOnRelease?"checked":""}> Apply on release</label><br><label>Title size <input type="number" id="dts" min="1" max="99" step="1" style="width:56px" value="${dv.titleSize===undefined?"":dv.titleSize}"></label></div>`);
       const setDial = patch => setField(it.uid, {dial:Object.assign({}, (E.edits[it.uid]||{}).dial||{}, patch)});
       P.querySelector("#dpa").onchange = e=>setDial({performActionsOnChange:e.target.checked}); P.querySelector("#dar").onchange = e=>setDial({applyOnRelease:e.target.checked});
       P.querySelector("#dts").onchange = e=>{ const n = parseInt(e.target.value, 10); if (n>0) setDial({titleSize:n}); }; } }
   if (it.kind=="button"){ const fb = !!it.feedback, tg = !!it.toggle;""")
 
+
+# ---- build 6 (3): a NEW stepped dial carries its settings in the payload too (written by new_widget_json)
+rep('["options","titles","count","style","text"].forEach(k=>{ if (it[k]!==undefined && it[k]!==null) o[k]=it[k]; });', '["options","titles","count","style","text","dial"].forEach(k=>{ if (it[k]!==undefined && it[k]!==null) o[k]=it[k]; });')
+
+# ---- build 6 (7): "Visibility" button in the mixer sidebar (shown / hidden; the eye icons and the right-click menu stay as they are)
+rep("""  if (o.t!="MasterOutputChannel" && o.t!="GroupMIDISource") h += `<div class="k">Name</div><input type="text" id="mxname" value="${esc(o.name)}">`;""",
+    """  if (o.t!="MasterOutputChannel" && o.t!="GroupMIDISource") h += `<div class="k">Name</div><input type="text" id="mxname" value="${esc(o.name)}">`;
+  if (MX_EYE_KINDS.includes(o.t)) h += `<div class="k">Visibility</div><button class="tb" id="mxvis">${mxHiddenOf(id) ? "Hidden" : "Shown"}</button>`;""")
+rep("""  on("#mxname","onchange", e=>mxSet(id,{name:e.target.value}));""",
+    """  on("#mxname","onchange", e=>mxSet(id,{name:e.target.value}));
+  on("#mxvis","onclick", ()=>mxEyeToggle(id));""")
+
+# ---- build 7 (visibility): an effect picked in the mixer has the Visibility button too; several selected items get ONE Show all / Hide all
+# (the mixer's own Ctrl/Shift+click multi-select, one undo step); the right-click menu of a multi-selection has Show / Hide
+rep("""      <div class="prow"><span>On</span><input type="checkbox" id="sfxon" ${o.on?"checked":""}></div>""",
+    """      <div class="prow"><span>On</span><input type="checkbox" id="sfxon" ${o.on?"checked":""}></div>
+      ${MX_EYE_KINDS.includes(o.t) ? `<div class="prow"><span>Visibility</span><button class="tb tbs" id="sfxvis">${mxHiddenOf(s.id) ? "Hidden" : "Shown"}</button></div>` : ""}""")
+rep("""  on("#sfxon","onchange", e=>mxSet(s.id,{on:e.target.checked}));""",
+    """  on("#sfxon","onchange", e=>mxSet(s.id,{on:e.target.checked}));
+  on("#sfxvis","onclick", ()=>mxEyeToggle(s.id));""")
+rep("""  h += `<div class="acts"><button class="tb" id="mmclr">Clear selection</button></div>`;""",
+    """  const eyeIds = mxKeyEyeIds(K);
+  if (eyeIds.length) h += `<div class="k">Visibility</div><div class="acts" style="margin-top:0"><button class="tb tbs" id="mmvis">${mxEyeBatchLabel(eyeIds)}</button></div>`;
+  h += `<div class="acts"><button class="tb" id="mmclr">Clear selection</button></div>`;""")
+rep("""  on("#mmclr","onclick", ()=>mxSetMulti([]));""",
+    """  on("#mmclr","onclick", ()=>mxSetMulti([]));
+  on("#mmvis","onclick", ()=>mxEyeBatchToggle(eyeIds));""")
+rep("""["Remove this one from the selection", ()=>mxMultiToggle(k)],""",
+    """...mxEyeMenuItems(mxKeyEyeIds(mxM.keys)), ["Remove this one from the selection", ()=>mxMultiToggle(k)],""")
 
 # ---- round 1 (2026-12-15): new bus / hardware input placeholder / sends are written (lib/mixer_new_page.js)
 rep('\n</script>\n</body', '\n' + (_lib / 'mixer_new_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
@@ -2119,6 +2148,10 @@ rep('add[id] = Object.assign({t:"Effect", on:o.on!==false}, o.hidden===false ? {
 rep('add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, targets:(o.targets||[]).filter(g=>MO[g])};', 'add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, hidden:o.hidden!==false, targets:(o.targets||[]).filter(g=>MO[g])};')
 rep('add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, dest: d.group', 'add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, hidden:o.hidden!==false, dest: d.group')
 rep('\n</script>\n</body', '\n' + (_lib / 'visibility_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+# ---- build 7 (step 2): ONE navigation function for the top-bar buttons (lib/page_nav.js); must come after every page / overlay file
+rep('\n</script>\n</body', '\n' + (_lib / 'page_nav.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+# ---- v0.17 (TE-80): Widgets and the top-bar Mixer buttons (lib/topbar_pages.js), after page_nav.js
+rep('\n</script>\n</body', '\n' + (_lib / 'topbar_pages.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
 # ---- build 5 (Part C, PL-18): the top bar is two rows. The groups are built here, from the finished bar, so every id and handler stays.
 import re as _re
@@ -2140,8 +2173,8 @@ for _i in ("undo", "redo", "teapply", "tecancel", "chgbtn", "teovl", "tebkbtn", 
     _take(_i, r'<button [^>]*id="' + _i + r'"[^>]*>.*?</button>')
 assert not _blk.strip(), "top bar: leftover " + _blk.strip()[:80]
 _p = _parts
-_new = ('\n    <div id="tbr1">' + _p["brand"] + _p["mode"] + _p["tefile"] + _p["where"] + _p["clipchip"] + _p["teovl"] + _p["tebkbtn"] + _p["tesavebtn"] + '</div>'
-        '\n    <div id="tbr2"><div class="tbg" id="tbl">' + _p["undo"] + _p["redo"] + _p["btnload"] + _p["recent"] +
+_new = ('\n    <div id="tbr1">' + _p["brand"] + _p["mode"] + _p["btnload"] + _p["recent"] + _p["tefile"] + _p["where"] + _p["clipchip"] + _p["teovl"] + _p["tebkbtn"] + _p["tesavebtn"] + '</div>'
+        '\n    <div id="tbr2"><div class="tbg" id="tbl">' + _p["undo"] + _p["redo"] + '<button class="tb" id="tewidgets" title="Widget page">Widgets</button><button class="tb" id="temixtop" title="Mixer">\U0001F39A Mixer</button>' +
         '<div id="tools"><button class="tb" id="toolsbtn">Tools \u25be</button><div id="toolsmenu">' + _p["board"].replace('id="board"', 'id="board" data-rank="30"') + _p["csvact"].replace('id="csvact"', 'id="csvact" data-rank="40"') + '</div></div></div>'
         '<div class="tbg" id="tbr"><div class="tbg">' + _p["chgbtn"] + _p["teapply"] + _p["tecancel"] + '</div><div class="tbg" id="tbsave">' + _p["apply"] + _p["tesavever"] + _p["btnsaveas"] + '</div></div></div>\n  ')
 out = out[:_a + len('<div id="top">')] + _new + out[_b:]

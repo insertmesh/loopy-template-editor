@@ -249,6 +249,20 @@ def _fmt_params(p):
     return ",".join(f"{k}={v}" for k, v in (p or {}).items())
 
 
+def _live_hand(h, gl, reach):
+    """A hand note (inventory of the original template) that names objects (#id) only still applies while
+    the page really has the problem it describes: the widget's actions reach a named object AND that object is
+    still shared by 2 or more colour groups / widgets of the page (a copy leftover). Retargeted, or a target that only this
+    widget uses, or another project: the old note is dropped, so a correct target (own effect, colour group,
+    several tracks ...) is never flagged as a wrong one. Notes without ids are kept as before."""
+    if not h:
+        return h
+    ids = set(re.findall(r"#(\d+)", " ".join(h.get("notes", []))))
+    if ids and not any(len(reach.get(i, ())) >= 2 for i in ids & set(re.findall(r"#(\d+)", " ".join(gl)))):
+        return None
+    return h
+
+
 def build_layout(p):
     """Same format as the mockup's window.LP_DATA (pages -> items)."""
     O = p.objs
@@ -322,6 +336,10 @@ def build_layout(p):
     for pi, sid in enumerate(scenes):
         sd = O[sid][1]
         items = []
+        reach = {}   # object id -> the colour groups / widgets of this page whose actions reach it
+        for _w in refs(sd.get("tracks")) + refs(sd.get("widgets")):
+            for _i in set(re.findall(r"#(\d+)", json.dumps(G.get(_w, {}), ensure_ascii=False))):
+                reach.setdefault(_i, set()).add(("g", group_of[_w]) if _w in group_of else ("w", _w))
         for tid in refs(sd.get("tracks")):
             if tid not in O:
                 continue
@@ -334,7 +352,7 @@ def build_layout(p):
             if any("⚠deleted" in x for x in gl):
                 flags.append("ghost")
                 notes.append("Some gesture targets point at deleted tracks (ghost).")
-            h = hand.get(f"{pi}|track|{d.get('title') or ''}")
+            h = _live_hand(hand.get(f"{pi}|track|{d.get('title') or ''}"), gl, reach)
             if h:
                 flags += [f for f in h["flags"] if f not in flags]
                 notes += h["notes"]
@@ -364,7 +382,7 @@ def build_layout(p):
             if others:
                 flags.append("dup")
                 notes.append("Same control also on pages " + ", ".join(map(str, others)) + ".")
-            h = hand.get(f"{pi}|{kind}|{label}")
+            h = _live_hand(hand.get(f"{pi}|{kind}|{label}"), gl, reach)
             if h:
                 flags += [f for f in h["flags"] if f not in flags]
                 notes += h["notes"]

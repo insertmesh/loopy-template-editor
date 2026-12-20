@@ -39,7 +39,7 @@ page = (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text
 ck("12 the top bar has 'Export actions (CSV)…' where the Actions Sheet button was", 'id="csvact"' in page and "Export actions (CSV)…" in page and 'id="sheet"' not in page)
 ck("12 no text about the Google Sheet / Actions Sheet is left on the page", not any(w in page.lower() for w in ("google sheet", "actions sheet", "edited in the sheet")))
 ck("14 no knob-layer row, no Controller map strip, no Bind mode", not any(w in page for w in ("Show APC knob layer", 'id="layers"', 'id="showhw"', 'id="hw"', "hwBindMode", "markLayer", "renderHW", "Bind mode")))
-ck("14 the rest of the bottom row stays (Mixer, Tooltips, Flags, legend, hint)", all(w in page for w in ('id="mxbtn"', 'id="tips"', 'id="flags"', 'id="shint"')))
+ck("14 the rest of the bottom row stays (Tooltips, Flags, legend, hint)", all(w in page for w in ('id="tips"', 'id="flags"', 'id="shint"')))
 
 if not SOURCE.exists():
     print("skipped: sample project not in repo")
@@ -52,6 +52,13 @@ else:
         rows = actions_csv.rows_for(proj)
         ck("12 one row per action, 7 columns each", len(rows) > 0 and all(len(r) == len(actions_csv.COLUMNS) for r in rows), str(len(rows)))
         ck("12 columns: page, widget, kind, gesture, action, target, timing", actions_csv.COLUMNS == ["Page", "Widget", "Kind", "Gesture", "Action", "Target", "Timing"])
+        _o = {1: ("Group", {"name": "Pads"}), 2: ("Group", {"color": {"_type": "Color", "_value": [1, 0, 0.5, 1]}}), 3: ("Effect", {}), 4: ("PluginAudioSource", {"moduleName": "Stored"}), 5: ("Track", {"title": "A"}), 6: ("Track", {"title": "B"})}
+        ck("build 6: a group is named by its name", actions_csv.target_name("#1", _o) == "Group: Pads", actions_csv.target_name("#1", _o))
+        ck("build 6: a group without a name is named by its colour", actions_csv.target_name("#2", _o) == "Group: #ff0080", actions_csv.target_name("#2", _o))
+        ck("build 6: a plugin is named by its plugin name (library name first)", actions_csv.target_name("#3", _o, {3: "Friendly FX"}) == "Effect: Friendly FX" and actions_csv.target_name("#4", _o) == "PluginAudioSource: Stored" and actions_csv.target_name("#4", _o, {4: "Lib"}) == "PluginAudioSource: Lib")
+        ck("build 6: several tracks are listed by name", actions_csv.target_name("#5,#6", _o) == "Track: A, B", actions_csv.target_name("#5,#6", _o))
+        ck("build 6: unknown target text stays as before", actions_csv.target_name("All Tracks", _o) == "" and actions_csv.target_name("#99", _o) == "")
+        ck("build 6: no row of the sample names a target by the bare type", all(r[5] not in ("Effect", "Group", "PluginAudioSource") for r in rows), str(sorted({r[5] for r in rows if r[5] in ("Effect", "Group", "PluginAudioSource")})))
         ck("12 widgets have a page, a kind, a gesture and an action", sum(1 for r in rows if r[0] and r[2] and r[3] and r[4]) > len(rows) // 2)
         ck("12 some targets are in words (type: title)", any(": " in r[5] for r in rows))
         out = actions_csv.write(proj, rows, now=datetime(2026, 1, 2, 3, 4, 5))
@@ -115,7 +122,17 @@ try:
 except lp_core.PushError:
     refused = True
 ck("11 a dial setting is refused on another widget kind", refused)
-ck("11 the Widget tab has the three dial controls, only for a stepped dial", all(w in page for w in ("Perform actions on change", "Apply on release", 'id="dts"')) and 'it.kind=="steppeddial" && !it.isNew' in page)
+ck("11 the Widget tab has the three dial controls, only for a stepped dial", all(w in page for w in ("Perform actions on change", "Apply on release", 'id="dts"')) and 'it.kind=="steppeddial"' in page and '"afterend", `<div class="k">Stepped dial settings</div>' in page and '"steppeddial" && !it.isNew' not in page)
+import lp_push05  # noqa: E402
+_nd = json.loads(lp_push05.new_widget_json({"kind": "steppeddial", "frame": [0, 0, 1, 1], "label": "d", "count": 4, "dial": {"performActionsOnChange": True, "applyOnRelease": False, "titleSize": 12, "evil": 1}}))
+ck("build 6: a NEW stepped dial is written with its three settings (nothing else from the payload)", _nd.get("performActionsOnChange") is True and _nd.get("applyOnRelease") is False and _nd.get("titleSize") == 12 and "evil" not in _nd, str(_nd))
+_nd0 = json.loads(lp_push05.new_widget_json({"kind": "steppeddial", "frame": [0, 0, 1, 1], "label": "d", "count": 4}))
+ck("build 6: a new stepped dial without settings is written as before", not any(k in _nd0 for k in ("performActionsOnChange", "applyOnRelease", "titleSize")))
+ck("build 6: the payload of a new item carries its dial settings", '"style","text","dial"]' in page)
+ck("build 6: Changes in the top row closes the open controller page (the main page's own handler shows the Changes tab)", 'chg.onclick = () => teGo("changes")' in page and 'teCtrl.leave()' in page and 'tab = "c";' in page)   # build 7: the same behaviour, now through the one navigation function
+ck("build 6: the mixer sidebar has a Visibility button that shows Shown / Hidden and uses the eye's toggle", 'id="mxvis">${mxHiddenOf(id) ? "Hidden" : "Shown"}' in page and 'on("#mxvis","onclick", ()=>mxEyeToggle(id));' in page and 'if (MX_EYE_KINDS.includes(o.t)) h += `<div class="k">Visibility</div>' in page)
+ck("build 6: the Plugins-Chains sidebar has it for a selected strip and a selected effect, and redraws after a click", page.count("${visBtn(") == 2 and 'mxEyeToggle(el.dataset.vis); render();' in page)
+ck("build 6: the eye icons and the Hide all button are unchanged", "function mxEyeHTML(id){" in page and 'data-eye="${id}"' in page and "function mxHideAll(){" in page)
 
 print("\n%d checks, %d failed" % (total, len(fails)))
 sys.exit(1 if fails else 0)

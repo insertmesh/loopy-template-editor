@@ -775,6 +775,16 @@ def _titles_json(opts):
     return "{" + ",".join('"%d":%s' % (i, lp_core.json_str(str(t))) for i, t in enumerate(opts)) + "}"
 
 
+def _dial_flags_json(d):
+    """build 6: the three stepped-dial settings of a NEW dial, as extra keys (whitelist DIAL_FLAGS only)."""
+    out = ""
+    for k in lp_core.DIAL_FLAGS:
+        if isinstance(d, dict) and k in d:
+            v = d[k]
+            out += ',"%s":%s' % (k, ("true" if v else "false") if isinstance(v, bool) else str(int(v)))
+    return out
+
+
 def new_widget_json(a):
     """Brand-new widget: key sets copied from widgets Loopy itself wrote in the sample."""
     kind = a.get("kind")
@@ -786,8 +796,8 @@ def new_widget_json(a):
     elif kind == "steppeddial":
         opts = a.get("titles") or a.get("options") or []
         cnt = int(a.get("count") or len(opts) or 8)
-        s = '{"frame":%s,"title":%s,"count":%d,"selectedIndex":0%s,"color":%s}' % (
-            fr, ti, cnt, (',"titles":' + _titles_json(opts[:cnt])) if opts else "", co)
+        s = '{"frame":%s,"title":%s,"count":%d,"selectedIndex":0%s%s,"color":%s}' % (
+            fr, ti, cnt, (',"titles":' + _titles_json(opts[:cnt])) if opts else "", _dial_flags_json(a.get("dial")), co)
     elif kind == "buttongrid":
         opts = a.get("options") or ["1", "2", "3", "4"]
         s = '{"frame":%s,"titles":%s,"count":%d,"title":%s,"color":%s}' % (fr, _titles_json(opts), len(opts), ti, co)
@@ -1590,6 +1600,8 @@ def make_plan(p, payload):
             e = {"frame": fr, "label": a.get("label") or ""}
             if a.get("color"):
                 e["color"] = a["color"]
+            if kind == "steppeddial" and isinstance(a.get("dial"), dict) and a["dial"]:
+                e["flags"] = {k: v for k, v in a["dial"].items() if k in lp_core.DIAL_FLAGS}
             raw = lp_core.edit_object(p.raw[int(src)], e, typ)
             how = f"duplicate of #{src}"
             pl.dup_keys[nid] = set(O[int(src)][1])

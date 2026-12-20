@@ -142,7 +142,7 @@ function teSvResultDialog(L){
   const when = new Date(L.at).toLocaleTimeString(), arch = teSvBase(L.archive || L.backup);
   let h;
   if (L.nothing && L.extras){   // controller shapes / MIDI numbers / global profiles were written, the project itself had no change
-    h = "<h2>✓ Saved</h2><div class='okb'>Written at " + esc(when) + ": <b>" + esc(L.extras) + "</b> (applies to all projects).<br>The project file had no other changes, so it was not touched.<br>Nothing is waiting to be saved.</div>";
+    h = "<h2>✓ Saved</h2><div class='okb'>Written at " + esc(when) + ": <b>" + esc(L.extras) + "</b>" + (/global/.test(L.extras) ? " (applies to all projects)" : "") + ".<br>The project file had no other changes, so it was not touched.<br>Nothing is waiting to be saved.</div>";
   } else if (L.nothing && L.mode != "version" && L.mode != "as"){
     h = "<h2>Nothing to write</h2><div class='okb'>The changes already match the project file, so the file was not touched.</div>";
   } else {
@@ -195,10 +195,11 @@ function teSvFinish(r, fullPayload, pageSkipped){
   const mode = r.mode || "project", hist = r.history || {};
   const L = {at: Date.now(), mode: mode, file: r.file || TE.file, ok: true, nothing: !!r.nothing, message: r.message || "", skipped: r.skipped || [], warnings: r.warnings || [],
              lines: r.lines || [], steps: r.steps || [], archive: r.archive || r.backup || "", notes: r.notes || [], histNotes: hist.notes || [], pageSkipped: pageSkipped || [], shown: false,
-             globalsNote: (r.globals && r.globals.length) ? "Global profiles are saved under their own name; the old version is in the folder archive beside it. Copy the changed profiles to the iPad yourself and load them in Loopy." : ""};
+             globalsNote: (r.globals && r.globals.length) ? "Global profiles are saved under their own name; the old version is in the folder archive beside it. Copy the changed profiles to the iPad yourself and load them in Loopy. " +
+               r.globals.map(d=>"Import " + String(d.path || "").split(/[\\/]/).pop().replace(/\.lpcontrolprofile(\.zip)?$/, "") + " into Loopy again.").join(" ") : ""};
   const ex = [];   // what this save wrote outside the project file
   if (r.shapes && r.shapes.length) ex.push("controller shapes");
-  if (r.numbers && r.numbers.controls) ex.push("MIDI numbers");
+  if (r.numbers && r.numbers.controls) ex.push("MIDI values");
   if (r.globals && r.globals.length) ex.push("global profiles");
   L.extras = ex.join(", ");
   if (r.nothing && mode == "project" && !L.extras){

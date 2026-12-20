@@ -148,6 +148,19 @@ function finish(name, g, extra){
     R(`teAddPage('blank')`); R(`show(D.pages.length-1)`);
     let ok = true; try { R(`render(); drawSel(); renderPanel();`); } catch (e) { ok = false; }
     ck("7g an empty page in the preview does not crash", ok && R(`itemsOf(cur).length`) === 0);
+    // build 6: the zone "plugin rows + bottom toolbar" shows one small box per visible item
+    const vis0 = J(`tePreviewVisible()`);
+    R(`mxEyeItems().forEach(id=>{ if(!mxHiddenOf(id)) mxPut(id,{hidden:true}); })`);
+    const zone = () => { R(`setMode("preview")`); R(`tePreviewLayout(document.getElementById("stage"), document.getElementById("canvas"), itemsOf(cur))`); return R(`document.getElementById("ipadscr").innerHTML`); };
+    ck("7j with nothing visible the zone looks as before (its label, no boxes)", J(`tePreviewVisible().length`) === 0 && /plugin rows \+ bottom toolbar/.test(zone()) && !/class="pvi"/.test(zone()));
+    const ids3 = J(`(()=>{ const e = mxEyeItems(); const pick = t => e.filter(i=>mo(i).t===t)[0]; return [pick("Effect"), pick("HardwareAudioSource"), pick("PluginAudioSource")].filter(Boolean); })()`);
+    R(`${q(ids3)}.forEach(id=>mxPut(id,{hidden:false}))`);
+    const ord = J(`tePreviewVisible().map(i=>mo(i).t)`), z3 = zone();
+    ck("7k each visible item gets one box with its name; order: hardware inputs, instruments, effects", ord.length === ids3.length && (z3.match(/class="pvi"/g) || []).length === ids3.length && ord.join() === ["HardwareAudioSource", "PluginAudioSource", "Effect"].filter(t => ord.includes(t)).join() && J(`tePreviewVisible().every(i=>${q("")}+document.getElementById("ipadscr").innerHTML.includes(mxName(i).replace(/&/g,"&amp;")))`), q(ord));
+    R(`mxEyeItems().forEach(id=>{ if(mxHiddenOf(id)) mxPut(id,{hidden:false}); })`);
+    const zAll = zone(), nAll = J(`tePreviewVisible().length`);
+    ck("7l all visible items fit: one box each, font size shrinks with the count", (zAll.match(/class="pvi"/g) || []).length === nAll && nAll > 3 && +(/font-size:([\d.]+)px/.exec(zAll) || [])[1] <= +(/font-size:([\d.]+)px/.exec(z3) || [])[1], String(nAll));
+    R(`setMode("setup")`);
     R(`setMode("setup")`);
     // an edit that is applied and one that is not applied are both in the preview
     const w = J(`BASE[0].find(i=>i.kind=="button"&&i.id!==undefined).uid`);
