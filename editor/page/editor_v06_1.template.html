@@ -1113,7 +1113,7 @@ function makeActionR(r){
   const a = {n:0, act:id, rname:r.name, t:"Sequential", p, o:{}};
   const okSubj = c.subjects.find(s=>!isGhost(s) && kindOf({subj:s}, r)==k);
   a.subj = okSubj || defaultSubj(k);
-  teProfCtx(a);
+  teProfCtx(a); teProfFill(a);   // v0.18: a new Switch Control Profile action lists every project profile
   return a;
 }
 function defaultAction(kind, g){

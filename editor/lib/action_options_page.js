@@ -144,10 +144,21 @@ function teProfState(a){
 }
 function teProfAll(a){ const s = teProfState(a); return (RT.profiles || []).concat(s.off.filter(n => (RT.profiles || []).indexOf(n) < 0)); }   // Select all: every project profile (names not in the project stay as they are)
 function teProfCtx(a){ if (a && a.act == "Switch Control Profile" && (RT.profiles || []).indexOf(String(a.subj || "")) >= 0){ a.p = a.p || {}; a.p.Context = 1; } }
+// v0.18: a NEW action (made in the action card) with a project profile as target lists every project profile in its List (target included, sorted);
+// actions read from the file and lists ticked by hand are never filled in
+function teProfFill(a){
+  if (a && a.act == "Switch Control Profile" && (RT.profiles || []).indexOf(String(a.subj || "")) >= 0 && !(a.p && Array.isArray(a.p.List))){ a.p = a.p || {}; a.p.List = (RT.profiles || []).slice().sort(teProfCmp); }
+}
 function teProfSet(a, patch){
   const s = teProfState(a), to = "to" in patch ? String(patch.to || "") : s.to, off = "off" in patch ? patch.off : s.off;
+  // v0.18: an action made in this card (it carries rname; actions read from the file do not) that gets its FIRST target and has no List yet starts with every
+  // project profile in the List; later changes, ticks by hand and actions from the file are never filled in
+  const fresh = !!(a && a.rname && !s.has && !s.to && "to" in patch && !("off" in patch) && to && (RT.profiles || []).indexOf(to) >= 0);
+  // a target change on a List that holds EVERY project profile keeps it that way (the old target stays ticked); any other List behaves as before
+  const allOn = !fresh && s.has && s.to && "to" in patch && !("off" in patch) && (RT.profiles || []).length > 0 && (RT.profiles || []).every(n => n === s.to || s.off.indexOf(n) >= 0);
+  const offAll = fresh || allOn ? (RT.profiles || []).filter(n => n !== to) : off;
   a.subj = to; a.p = a.p || {};
-  if (off.length || s.has){ const set = new Set(off.filter(n => n !== to)); if (to) set.add(to); a.p.List = [...set].sort(teProfCmp); }
+  if (offAll.length || s.has || fresh){ const set = new Set(offAll.filter(n => n !== to)); if (to) set.add(to); a.p.List = [...set].sort(teProfCmp); }
   teProfCtx(a);
 }
 function teProfHtml(a, key){

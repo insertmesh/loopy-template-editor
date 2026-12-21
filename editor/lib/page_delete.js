@@ -32,12 +32,14 @@ function teDeletePage(i){
     ${c.clips?`<div class="hint" style="font-size:11px">To keep the clips, delete the page in Loopy instead.</div>`:""}
     ${(ORPH && !teOrphansStaged())?`<label class="pitem" style="color:#ddd"><input type="checkbox" id="dporph"> Also remove the <b>${ORPH}</b> clip(s) that sit on no page
       <span class="hint">— left-overs no page shows. If one of them is still used elsewhere, the save is refused and nothing is written.</span></label>`:""}
+    <div class="warn" id="dpglobal" style="display:none"></div>
     <div class="hint">Nothing is written now: the delete waits in Changes (↶ or Ctrl+Z = undo) until you save.</div>
     <div class="row">${close}<button class="tb primary" id="dpgo" style="background:#ff4a5a;border-color:#ff4a5a">${c.clips?`Delete the page and its ${c.clips} clip(s)`:"Delete the page"}</button></div>`;
   B.innerHTML = `<h2>🗑 Delete page "${esc(p.name)}"</h2>` + body;
   document.getElementById("modal").style.display = "flex";
   document.getElementById("dpcancel").onclick = closeModal;
   const go = document.getElementById("dpgo"); if (!go) return;
+  if (typeof teGlobalDelBox === "function") teGlobalDelBox(i);   // warning about global profiles (page_order.js); nothing is rewritten
   go.onclick = ()=>{
     const ob = document.getElementById("dporph"), orph = !!(ob && ob.checked && ORPH);
     commit(()=>{ E.deletedScenes = (E.deletedScenes||[]).filter(x=>String(x.sid)!==String(p.sid));

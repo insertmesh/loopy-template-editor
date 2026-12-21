@@ -2111,7 +2111,7 @@ def make_plan(p, payload):
                 done.add(scene)
             for scene, to in links.items():
                 if to is not None and scene not in done:
-                    appended.append({"Actions": [_link_action(to)], "Trigger": "Select Scene:" + scene})
+                    appended.append({"Actions": [_link_action(to, prof_names)], "Trigger": "Select Scene:" + scene})
                     act_lines.append(f"page link: page {scene} -> {to} (new)")
         # round 1, item 3: "Remove leftover trigger IDs" (Problems tab). Exactly the bindings the page counts: a trigger of the
         # on-screen profile whose id is a number that is no object in the file. An id that some object still points at could
@@ -2739,9 +2739,13 @@ def preview(path, payload):
 
 
 # ------------------------------------------------------------------ push
-def _link_action(prof):
-    """R6: the page -> profile action as Loopy writes it (Lp8x5_Clean, Internal profile)."""
-    return {"Identifier": "Switch Control Profile", "Parameters": {"Context": 1}, "Subject": prof,
+def _link_action(prof, all_profs=None):
+    """R6: the page -> profile action as Loopy writes it (Lp8x5_Clean, Internal profile). v0.18: a NEW link (all_profs given) lists every project
+    profile, the target included, sorted by name, in Parameters.List ('Switch off' = the whole set); an existing link keeps what it has."""
+    params = {"Context": 1}
+    if all_profs:
+        params["List"] = sorted(set(all_profs) | {prof})
+    return {"Identifier": "Switch Control Profile", "Parameters": params, "Subject": prof,
             "Time Quantum Flags": 2, "Timing": "Sequential"}
 
 

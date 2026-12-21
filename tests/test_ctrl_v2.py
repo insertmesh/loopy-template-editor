@@ -238,7 +238,7 @@ try:
     i1 = internal(g1)
     new_b = [b for b in i1 if b["Trigger"] == "Select Scene:" + free_scene]
     ck("new link written in Loopy's own shape",
-       len(new_b) == 1 and new_b[0]["Actions"] == [lp_push05._link_action(profs[1])])
+       len(new_b) == 1 and new_b[0]["Actions"] == [lp_push05._link_action(profs[1], profs)])   # v0.18: a new link lists every project profile
     ck("same keys as a link Loopy wrote itself",
        set(new_b[0]["Actions"][0]) == set(next(b for b in i0 if is_link(b))["Actions"][0]))
     old_i = [b["Trigger"] for b in i0].index("Select Scene:" + relink)

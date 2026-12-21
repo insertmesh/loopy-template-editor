@@ -36,18 +36,50 @@ tePageMenu = function(i, e){
   try { return _tePoMenu0(i, e); } finally { mxMenu = _mx; }
 };
 // global profiles name widgets by page POSITION: a profile read next to the project that targets a position whose page changes is named
-const TEPG = {hits: []};
-function tePgProbe(){
-  if (!tePgMoved()){ TEPG.hits = []; return; }
+const TEPG = {hits: [], delHits: [], delKey: null};
+// the page positions (0-based, = index in Project.scenes) one action of a global profile names: a widget / clip position, or "Scene Activate" with the page as Subject
+function teGlobalActPages(a){
+  if (a && a.target && a.target.pos) return [a.target.pos[1]];
+  if (a && a.id === "Scene Activate" && /^\d+$/.test(String(a.subj || ""))) return [Number(a.subj)];
+  return [];
+}
+// ONE check for move and delete: the loaded, ok, not unlinked global profiles with a mapping on a page position for which test(pos) is true -> done(names)
+function teGlobalPageHits(test, done){
   fetch("/api/globals/all", {method: "POST", headers: {"X-TE": "1", "Content-Type": "application/json"}, body: "{}"}).then(r=>r.json()).then(g=>{
     let unl = []; try { unl = JSON.parse(localStorage.getItem("te.globals.unloaded") || "[]") || []; } catch (err) {}
-    const ord = tePgOrder(), file = D.pages.map((p, i)=>i).filter(i=>!D.pages[i].isNew);
-    const moved = new Set(); file.forEach((i, pos)=>{ if (ord.filter(x=>!D.pages[x].isNew)[pos] !== i) moved.add(pos); });
-    TEPG.hits = ((g && g.items) || []).filter(x=>x && x.ok !== false && !unl.includes(x.path)).filter(x=>(x.rows || []).some(r=>(r.actions || []).some(a=>a.target && a.target.pos && moved.has(a.target.pos[1])))).map(x=>x.name || x.path);
-    try { renderPanel(); } catch (err) {}
+    done(((g && g.items) || []).filter(x=>x && x.ok !== false && !unl.includes(x.path)).filter(x=>(x.rows || []).some(r=>(r.actions || []).some(a=>teGlobalActPages(a).some(test)))).map(x=>x.name || x.path));
   }).catch(()=>{});
 }
+function tePgProbe(){
+  if (!tePgMoved()){ TEPG.hits = []; return; }
+  const ord = tePgOrder(), file = D.pages.map((p, i)=>i).filter(i=>!D.pages[i].isNew);
+  const moved = new Set(); file.forEach((i, pos)=>{ if (ord.filter(x=>!D.pages[x].isNew)[pos] !== i) moved.add(pos); });
+  teGlobalPageHits(pos=>moved.has(pos), names=>{ TEPG.hits = names; try { renderPanel(); } catch (err) {} });
+}
 function teGlobalMoveNote(){ return TEPG.hits.length ? "Global profile(s) " + TEPG.hits.join(", ") + " name widgets by page position and will point at other pages after this move. Check them on the Controllers page." : ""; }
+// delete: every page after a deleted one moves up one place, the deleted page itself is gone
+function tePgFilePos(i){ return D.pages.slice(0, i).filter(q=>!q.isNew).length; }
+function teDelLowPos(extra){       // lowest file position among the staged deletes (+ the page index `extra` being asked about); null = none
+  const ps = (E.deletedScenes || []).map(d=>D.pages.findIndex(q=>String(q.sid) === String(d.sid))).filter(j=>j >= 0);
+  if (extra != null && extra >= 0) ps.push(extra);
+  return ps.length ? Math.min.apply(null, ps.map(tePgFilePos)) : null;
+}
+function teGlobalDeleteNote(names){ return names && names.length ? "Global profile(s) " + names.join(", ") + " name widgets by page position and will point at other pages (or at nothing, for the deleted page) after this save. Check them on the Controllers page." : ""; }
+function tePgDelProbe(){
+  const low = teDelLowPos(), key = low == null ? "" : String(low);
+  if (key === (TEPG.delKey || "")) return;
+  TEPG.delKey = key; TEPG.delHits = [];
+  if (low == null) return;
+  teGlobalPageHits(pos=>pos >= low, names=>{ if ((TEPG.delKey || "") !== key) return; TEPG.delHits = names; try { renderPanel(); } catch (err) {} });
+}
+// the delete box: fills its warning line once the profiles are read (the page asked about counts together with the ones already staged)
+function teGlobalDelBox(i){
+  const low = teDelLowPos(i); if (low == null) return;
+  teGlobalPageHits(pos=>pos >= low, names=>{
+    const el = document.getElementById("dpglobal"), w = teGlobalDeleteNote(names);
+    if (el && w){ el.innerHTML = "\u26A0 " + esc(w); el.style.display = ""; }
+  });
+}
 const _tePoChanges0 = changes;
 changes = function(){
   const out = _tePoChanges0();
@@ -55,6 +87,9 @@ changes = function(){
     const names = tePgOrder().map(i=>D.pages[i].name).join(" | "), w = teGlobalMoveNote();
     out.unshift({uid: "__po", page: -1, cls: "edit", t: "Page order", s: esc(names) + (w ? " <i>" + esc(w) + "</i>" : "")});
   }
+  tePgDelProbe();
+  const dn = teGlobalDeleteNote(TEPG.delHits);
+  if (dn){ const r = out.find(x=>String(x.uid).indexOf("__ds") === 0); if (r) r.s += " <i>" + esc(dn) + "</i>"; }
   return out;
 };
 const _tePoPayload0 = buildPushPayload;
