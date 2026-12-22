@@ -186,13 +186,13 @@ function ovBlocker(frames, start){
       return o.label || KINDNAME[o.kind] || "a widget"; } }
   return null;
 }
-function spotFree(a,b,w,h,mx,my,kind){
+function spotFree(a,b,w,h,mx,my,kind,pg){
   if (!(a>=0 && b>=0 && a+w<=mx+1e-6 && b+h<=my+1e-6)) return false;
   if (kind=="text") return true;
-  return !itemsOf(cur).some(o=>o.kind!="text" && ovl([a,b,w,h], o.frame));
+  return !itemsOf(pg===undefined?cur:pg).some(o=>o.kind!="text" && ovl([a,b,w,h], o.frame));
 }
-freeSpot = function(x,y,w,h,mx,my,kind){
-  const free = (a,b)=>spotFree(a,b,w,h,mx,my,kind);
+freeSpot = function(x,y,w,h,mx,my,kind,pg){
+  const free = (a,b)=>spotFree(a,b,w,h,mx,my,kind,pg);
   for (const [a,b] of [[x+w,y],[x,y+h],[x-w,y],[x,y-h]]) if (free(a,b)) return [a,b];
   for (let r=SNAP; r<=Math.max(mx,my); r+=SNAP)
     for (let a=x-r; a<=x+r+1e-6; a+=SNAP) for (const b of [y-r,y+r]) if (free(a,b)) return [a,b];
@@ -257,15 +257,15 @@ nudge = function(dx,dy){
 
 duplicateSel = function(){
   if (!sel.size) return;
-  const ns = new Set(), [mx,my] = DIMS[cur]; let nDraft = 0;
+  const ns = new Set(); let nDraft = 0;
   commit(()=>{ sel.forEach(uid=>{
-    const it=itemByUid(uid), [x,y,w,h]=it.frame, nid="new"+(E.next++);
-    const [nx,ny] = freeSpot(x,y,w,h,mx,my,it.kind);
+    const it=itemByUid(uid), [x,y,w,h]=it.frame, nid="new"+(E.next++), [mx,my]=DIMS[it.page];   // v0.19 Find: each copy goes on its own page
+    const [nx,ny] = freeSpot(x,y,w,h,mx,my,it.kind,it.page);
     const srcL = actsOf(uid).map(b=>{ const c=clone(b); c.a.forEach(a=>{ if (!a.src) a.src=[b.b, a.n===undefined?null:a.n]; }); c.b=null; return c; });
-    const a = {uid:nid, page:cur, isNew:true, from: it.isNew ? it.from : it.id, kind:it.kind, label:it.label, color:colorFor(it), frame:[nx,ny,w,h],
+    const a = {uid:nid, page:it.page, isNew:true, from: it.isNew ? it.from : it.id, kind:it.kind, label:it.label, color:colorFor(it), frame:[nx,ny,w,h],
       options:it.options, titles:it.titles, count:it.count, index:it.index, style:it.style, value:it.value, on:false, toggle:it.toggle, feedback:it.feedback,
       group:it.group, content:"new, empty", filled:false, midiclip:it.midiclip, gestures:[], midi:[], flags:[],
-      notes:["New widget, duplicate of #"+(it.isNew?it.from:it.id)+". Gets its real ID at Push."+(srcL.length?" Actions copied as a draft: apply it to push it.":"")]};
+      notes:["New widget, duplicate of "+teObjName(it.isNew?it.from:it.id)+". Gets its real ID at Push."+(srcL.length?" Actions copied as a draft: apply it to push it.":"")]};
     E.added.push(a); ns.add(nid);
     if (srcL.length){ E.drafts = E.drafts||{}; E.drafts[nid] = srcL; nDraft++; }
   }); sel = ns; });
@@ -316,7 +316,7 @@ rep('  return s;\n}\nfunction copyActions(it, g){',
 # a) right-click menu of a widget / clip gets the entry (whole project, or the current multi-selection)
 rep('    if (draftCount()) addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts); }',
     '    if (draftCount()) addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts);\n'
-    '    addItem("Find & replace a target...", ()=>frOpen(frMenuScope(it))); }')
+    '    addItem("Find & replace...", ()=>frOpen(frMenuScope(it))); }')
 # b) the dialog + matching + apply, and the three entry points
 rep('mxBind(); mxSyncTargets();\npageBar(); show(0);', r'''mxBind(); mxSyncTargets();
 pageBar(); show(0);
@@ -334,14 +334,14 @@ let FR = null;
 function frTargets(){
   const out = [], seen = new Set();
   const add = (g, v, label)=>{ v = String(v==null?"":v); if (!v || seen.has(v)) return; seen.add(v); out.push({g:g, v:v, label:label}); };
-  FR_CONST.forEach(v=>add("Constants (no object id)", v, v));
-  (RT.colors||[]).forEach(c=>add("Colours", "Group #"+c.id, "Colour "+c.name+"  |  Group #"+c.id));
-  (RT.clips||[]).forEach(c=>add("Clips", "#"+c.id, c.name+"  |  "+pageName(c.page)+"  |  #"+c.id));
-  (RT.effects||[]).forEach(e=>add("Effects", "#"+e.id, e.owner+" -> "+e.name+"  |  #"+e.id));
-  (RT.buses||[]).forEach(b=>add("Buses", "#"+b.id, b.name+"  |  #"+b.id));
-  (RT.sources||[]).forEach(s=>add("Audio sources", "#"+s.id, s.kind+": "+s.name+"  |  #"+s.id));
-  (RT.pages||[]).forEach((p,j)=>add("Pages", "#"+p.id, pageName(j)+"  |  #"+p.id));
-  (RT.widgets||[]).forEach(w=>add("Widgets (Trigger Widget target)", "#"+w.id, w.name+"  |  "+pageName(w.page)+"  |  #"+w.id));
+  FR_CONST.forEach(v=>add("Constants", v, v));
+  (RT.colors||[]).forEach(c=>add("Colours", "Group #"+c.id, "Colour "+c.name));
+  (RT.clips||[]).forEach(c=>add("Clips", "#"+c.id, teObjName(c.id)));
+  (RT.effects||[]).forEach(e=>add("Effects", "#"+e.id, e.owner+" -> "+e.name));
+  (RT.buses||[]).forEach(b=>add("Buses", "#"+b.id, b.name));
+  (RT.sources||[]).forEach(s=>add("Audio sources", "#"+s.id, s.kind+": "+s.name));
+  (RT.pages||[]).forEach((p,j)=>add("Pages", "#"+p.id, pageName(j)));
+  (RT.widgets||[]).forEach(w=>add("Widgets (Trigger Widget target)", "#"+w.id, teObjName(w.id)));
   (RT.playGroups||[]).forEach(v=>add("Play groups", v, v));
   (RT.midiOut||[]).forEach(m=>add("MIDI out", m.subj, m.name));
   (RT.profiles||[]).forEach(v=>add("Control profiles (by name)", v, v));
@@ -415,9 +415,9 @@ function frOpen(uids){
   const nSel = (uids && uids.length) || 0;
   document.getElementById("mbox").innerHTML = '<h2>Find &amp; replace target</h2>'
     + '<div class="hint">Changes the <b>target</b> of every action that has it. Nothing is written: the actions become <b>drafts</b> on each widget, you Apply them, then Push. One Ctrl+Z undoes the whole replace.</div>'
-    + '<div class="k">Find target</div>' + picker("frpf") + '<input type="text" id="frf" placeholder="#4879 / Group #31 / All Tracks ..." style="width:100%;margin-top:4px">'
+    + '<div class="k">Find target</div>' + picker("frpf") + '<input type="hidden" id="frf">'
     + '<div class="hint" id="frfn" style="font-size:11px"></div>'
-    + '<div class="k">Replace with</div>' + picker("frpr") + '<input type="text" id="frr" placeholder="the new target, same format" style="width:100%;margin-top:4px">'
+    + '<div class="k">Replace with</div>' + picker("frpr") + '<input type="hidden" id="frr">'
     + '<div class="hint" id="frrn" style="font-size:11px"></div>'
     + '<div class="k">Where</div>'
     + '<label><input type="radio" name="frscope" value="project" '+(FR.scope=="project"?"checked":"")+'> whole project ('+Object.keys(BYUID).length+' widgets and clips loaded)</label><br>'
@@ -445,7 +445,7 @@ function frMenuScope(it){ return (mode=="setup" && sel.size>1 && sel.has(it.uid)
 /* entry point 1: top bar, left of "Push to project" */
 (function(){ const ap = document.getElementById("apply"); if (!ap) return;
   const b = document.createElement("button"); b.className = "tb"; b.id = "frbtn";
-  b.title = "Find every action that uses one target and replace that target (Ctrl+H)";
+  b.title = "Find and replace targets, plugins, names, MIDI and controller bindings (Ctrl+H)";
   b.textContent = "Find & replace";
   b.onclick = ()=>frOpen(null);
   window.teToolsAdd(b, 10);
@@ -461,8 +461,8 @@ renderMulti = function(P, items){
   _frRenderMulti(P, items);
   const row = document.createElement("div"); row.className = "acts"; row.style.margin = "4px 0 8px";
   const b = document.createElement("button"); b.className = "tb";
-  b.textContent = "Find & replace a target in these "+items.length+"...";
-  b.title = "Rewrites one target on these widgets only (as drafts)";
+  b.textContent = "Find & replace in these "+items.length+"...";
+  b.title = "Find and replace on these widgets only (as drafts)";
   b.onclick = ()=>frOpen(items.map(i=>i.uid));
   row.appendChild(b);
   const anchor = P.querySelector(".k");
@@ -669,35 +669,6 @@ function rpMatch(suffix, names){ // how a target suffix relates to the replaceme
 }
 function rpOption(g, sel){ return '<option value="'+esc(g.key)+'"'+(g.key==sel?" selected":"")+'>'+esc(g.name)
   +" — "+g.ids.length+" slot(s)"+(g.dead?"":" · "+(g.builtin?"built-in":"AUv3"))+" · "+g.acts+" on-screen action(s) target it</option>"; }
-function rpOpen(){
-  const L = rpGroups();
-  RP = {list:L, retire:"", repl:"", src:"", drop:false};
-  const nInline = L.all.reduce((n,g)=>n+g.inline, 0), nExt = L.all.reduce((n,g)=>n+g.external, 0);
-  const deadSlots = L.dead.reduce((n,g)=>n+g.ids.length, 0);
-  document.getElementById("mbox").innerHTML = '<h2>Retire a plugin</h2>'
-    + '<div class="hint">Replace <b>every instance</b> of one plugin with another plugin that already exists in this project. Each slot keeps its <b>ID</b>, so no action, send or slot has to be re-pointed — the file changes only when you <b>Push</b>. Nothing is written yet.</div>'
-    + '<div class="k">1 · Plugin to retire</div>'
-    + '<select id="rpret" style="width:100%;background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px;padding:3px">'
-    + '<option value="">— pick the plugin to retire —</option>'
-    + '<optgroup label="Plugins in this project">' + L.named.map(g=>rpOption(g, RP.retire)).join("") + '</optgroup>'
-    + (L.dead.length ? '<optgroup label="Detectable dead class">' + L.dead.map(g=>rpOption(g, RP.retire)).join("") + '</optgroup>' : "")
-    + '</select>'
-    + '<div class="hint" style="font-size:11px">State read from the file: <b>'+nInline+'</b> slot(s) store it inline (<code>dictionaryRepresentation</code>), <b>'+nExt+'</b> in a <code>Resources/*.moduleState</code> file. '
-    + '<b>Detectable dead class: '+deadSlots+' slot(s)</b> — that means a <code>resourcePath</code> whose file is missing from the .zip, not a plugin that is simply not installed (the editor cannot see the iPad).'
-    + (deadSlots ? '' : ' Every stored plugin state in this project resolves.') + '</div>'
-    + '<div class="k">2 · Replacement</div>'
-    + '<select id="rprepl" style="width:100%;background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px;padding:3px"></select>'
-    + '<div class="hint" style="font-size:11px">The replacement must have an instance with <b>inline</b> state in this file — that state is what gets copied. If the plugin you want is not listed, it is not in this project yet; a plugin library (a list of what you have installed) is parked in <code>BACKLOG.md</code>.</div>'
-    + '<div id="rpprev" style="margin-top:8px"></div>'
-    + '<div class="row"><button class="tb" id="rpclose">Close</button><button class="tb primary" id="rpgo" disabled>Stage plugin swaps</button></div>';
-  document.getElementById("modal").style.display = "flex";
-  document.getElementById("rpclose").onclick = closeModal;
-  document.getElementById("rpgo").onclick = rpStage;
-  const R = document.getElementById("rpret");
-  R.onchange = ()=>{ RP.retire = R.value; RP.repl = ""; RP.src = ""; RP.drop = false; rpFillRepl(); rpDraw(); };
-  document.getElementById("rprepl").onchange = e=>{ RP.repl = e.target.value; RP.src = ""; RP.drop = false; rpDraw(); };
-  rpFillRepl(); rpDraw();
-}
 function rpFillRepl(){
   const sel = document.getElementById("rprepl"); if (!sel || !RP) return;
   const others = RP.list.named.filter(g=>g.key != RP.retire);
@@ -716,14 +687,15 @@ function rpDraw(){
   if (!R){ box.innerHTML = '<div class="hint">Pick the plugin to retire.</div>'; return; }
   if (!S){ box.innerHTML = '<div class="hint"><b>'+R.ids.length+' slot(s)</b> use <b>'+esc(R.name)+'</b>. Pick the replacement above.</div>'; return; }
   const src = rpSource(S), names = rpNames(src), ext = R.ids.filter(id=>rpState(MO[id])=="external");
-  let h = '<div class="hint"><b>'+R.ids.length+' slot(s)</b> of '+esc(R.name)+' become '+esc(S.name)+' — each slot keeps its ID, so nothing is re-pointed.</div>'
-    + '<div class="prow"><span>Plugin state from</span><select id="rpsrc" title="Which instance\'s inline plugin state is copied into every retired slot">'
-    + S.ids.filter(id=>rpState(MO[id])=="inline").map(id=>'<option value="'+id+'"'+(id==src?" selected":"")+'>#'+id+' · '+(MO[id].on!==false?"on":"off")+' · '+(fxOwners(id).map(x=>esc(mxName(x[0]))).join(", ")||"on no strip")+'</option>').join("")
+  const srcOpts = S.ids.filter(id=>rpState(MO[id])=="inline").map(id=>[id, fxName(id)+fxLetter(id)+" · "+(MO[id].on!==false?"on":"off")+" · "+plWhere(id)]);
+  let h = '<div class="hint"><b>'+R.ids.length+' slot(s)</b> of '+esc(R.name)+' become '+esc(S.name)+'</div>'
+    + '<div class="prow"><span>Plugin state from</span><select id="rpsrc" title="Which instance\'s plugin state is copied into every swapped slot">'
+    + srcOpts.map(o=>'<option value="'+o[0]+'"'+(o[0]==src?" selected":"")+'>'+esc(o[1])+'</option>').join("")
     + '</select></div>';
   if (ext.length){
-    h += '<div class="warn">⚠ <b>'+ext.length+' of these slot(s) keep their plugin state in a resource file, not inline</b> ('
-      + ext.slice(0,3).map(id=>'#'+id+' → <code>'+esc(MO[id].resourcePath||"?")+'</code>').join(", ") + (ext.length>3?" …":"") + '). '
-      + 'Replacing the plugin leaves that file unreferenced, so the editor refuses unless you say so explicitly:<br>'
+    h += '<div class="warn">⚠ <b>'+ext.length+' of these slot(s) keep their plugin state in a state file, not inline</b> ('
+      + ext.slice(0,3).map(id=>esc(fxOwners(id).map(x=>mxName(x[0])).join(", ") || "on no strip")).join("; ") + (ext.length>3?" …":"") + '). '
+      + 'The swap leaves that file unused:<br>'
       + '<label><input type="checkbox" id="rpdrop" '+(RP.drop?"checked":"")+'> also remove each slot\'s reference to its state file (the file itself stays in the .zip, just unused)</label></div>';
   }
   h += '<div style="max-height:24vh;overflow:auto;border:1px solid #2a2a33;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:11px">'
@@ -733,17 +705,17 @@ function rpDraw(){
     if (!ow.length) orphan++;
     const where = ow.length ? ow.map(x=>esc(mxName(x[0]))+" ("+x[1]+"-fader)").join(", ") : "⚠ on no strip";
     h += '<tr style="border-bottom:1px solid #1c1c22"><td style="padding:3px;color:var(--dim)">'+esc(R.name)+'</td>'
-      + '<td style="padding:3px">'+where+'</td><td style="padding:3px;color:#9cf">#'+id+' → '+esc(S.name)+'</td></tr>'; });
+      + '<td style="padding:3px">'+where+'</td><td style="padding:3px;color:#9cf">'+esc(S.name)+'</td></tr>'; });
   h += '</table></div>';
   let acts = 0, bare = 0; const suf = {};
   R.ids.forEach(id=>{ const t = rpTargets(id); acts += t.total; bare += t.bare;
     Object.keys(t.params).forEach(s=>suf[s]=(suf[s]||0)+t.params[s]); });
-  h += '<div class="hint" style="margin-top:6px"><b>'+acts+' on-screen action(s)</b> point at these slots — all of them keep working, because no ID changes'
-    + (bare? ' ('+bare+' of them without a parameter suffix)':"") + '.</div>';
+  h += '<div class="hint" style="margin-top:6px"><b>'+acts+' on-screen action(s)</b> point at these slots'
+    + (bare? ' ('+bare+' of them without a parameter name)':"") + '</div>';
   const keys = Object.keys(suf);
   if (keys.length){
     const miss = keys.filter(s=>rpMatch(s, names).k=="none");
-    h += '<div class="hint"><b>'+keys.length+' parameter target(s)</b> use a suffix after the ID (e.g. <code>#'+R.ids[0]+':'+esc(keys[0])+'</code>). They are <b>not rewritten</b>; each suffix is checked against the '+names.length+' parameter name(s) the editor reads from the replacement\'s blob:</div>'
+    h += '<div class="hint"><b>'+keys.length+' parameter target(s)</b> name a parameter (e.g. <code>:'+esc(keys[0])+'</code>). They are <b>not rewritten</b>; each name is checked against the '+names.length+' parameter name(s) the editor reads from the replacement\'s blob:</div>'
       + '<div style="max-height:15vh;overflow:auto;font-family:monospace;font-size:11px;margin:2px 0">'
       + keys.sort().map(s=>{ const m = rpMatch(s, names);
           const tag = m.k=="exact" ? '<span style="color:#6c6">the replacement has this name</span>'
@@ -779,13 +751,6 @@ function rpStage(){
   closeModal();
   openApply();
 }
-/* entry point: top bar, next to "Find & replace" (left of "Push to project") */
-(function(){ const ap = document.getElementById("apply"); if (!ap) return;
-  const b = document.createElement("button"); b.className = "tb"; b.id = "rpbtn";
-  b.title = "Replace every instance of one plugin with another plugin that is already in this project, in place (each slot keeps its ID)";
-  b.textContent = "Retire a plugin…";
-  b.onclick = ()=>rpOpen();
-  window.teToolsAdd(b, 11); })();
 ''' + '\n</script>\n</body>')
 
 # ---- 06.4 patches
@@ -928,9 +893,9 @@ function hwName(subj){                // a Subject as plain words (widget/clip/e
       if (it){ const pg = (D.pages[it.page]||{}).name || ("page "+(it.page+1));
         return (it.kind=="track" ? "clip \""+(it.label||"")+"\" ("+(it.group||"")+", "+pg+")"
                                  : (KINDNAME[it.kind]||it.kind)+" \""+(it.label||"")+"\" ("+pg+")")+par; }
-      return tok+" (not in this project)"; }
+      return "an object that is not in this project"+par; }
     const g = tok.match(/^Group #(\d+)(:.*)?$/);
-    if (g){ const o = MO[g[1]]; return "colour \""+((o&&o.name)||g[1])+"\""+(g[2]||""); }
+    if (g){ const o = MO[g[1]]; return (o&&o.name) ? "colour \""+o.name+"\""+(g[2]||"") : "a deleted colour"; }
     return tok; };
   return s.split(",").map(one).filter(Boolean).join(", ");
 }
@@ -1558,6 +1523,9 @@ rep('  CoreMIDISource:["gain","muted","solo","name"],', '  CoreMIDISource:["gain
 rep('  PluginMIDISource:["gain","muted","solo"],', '  PluginMIDISource:["gain","muted","solo","hidden"],')
 rep('  GroupMIDISource:["gain","muted","solo"],', '  GroupMIDISource:["gain","muted","solo","hidden"],')
 rep('  Effect:["on","blobFrom","dropResource"]};', '  Effect:["on","hidden","blobFrom","dropResource"]};')
+rep('  PluginAudioSource:["gain","balance","muted","solo","pre","post","hidden","monitor"],',
+    '  PluginAudioSource:["gain","balance","muted","solo","pre","post","hidden","monitor","blobFrom"],')   # Find & replace: swap the instrument itself
+rep('  PluginMIDISource:["gain","muted","solo","hidden"],', '  PluginMIDISource:["gain","muted","solo","hidden","blobFrom"],')
 rep('MXKEY.blobFrom = "plugin";   // 06.2 slice 3: a plugin swap is its own operation, never a raw field patch',
     'MXKEY.blobFrom = "plugin";   // 06.2 slice 3: a plugin swap is its own operation, never a raw field patch\n'
     'MXKEY.hidden = "hidden";      // 2026-11-21: Show / Hide button in layout')
@@ -1666,6 +1634,7 @@ rep('on("[data-o]","onchange", f=>upd(b=>{ const a=b.a[i]; a.o=a.o||{}; a.o[f.da
 # 21_controller_remap R2: read-only Controllers view, kept in its own files (lib\ctrl_view.*)
 _lib = pathlib.Path(__file__).parent
 rep('</style>', (_lib / 'ctrl_view.css').read_text(encoding='utf-8') + '</style>')
+rep('\n</script>\n</body', '\n' + (_lib / 'obj_names.js').read_text(encoding='utf-8') + '\n</script>\n</body')   # v0.19 TE-94: teObjName / teNoNum (names, never object numbers)
 rep('\n</script>\n</body', '\n' + (_lib / 'ctrl_view.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
 # 15_plugin_browser: the Plugins tab (lib\plugins_tab.*) + the mixer payload it needs:
@@ -1824,6 +1793,7 @@ function frKind(tok){                 // classifies by the page's own OTYPE (id 
 }
 function frShown(){                   // [{r, i}] of the rows the filters let through; a hardware row has no page
   return FR.rows.map((r,i)=>({r:r, i:i})).filter(x=>{ const r = x.r;
+    if (typeof frRowOk=="function" && !frRowOk(r)) return false;     // v0.19 Find: colour / widget kind / name filters (lib/find_replace_page.js)
     if (FR.fkind && FR.fkind!="all" && frKind(r.tok)!=FR.fkind) return false;
     if (FR.fpage!=null && FR.fpage>=0){ if (r.hw) return false; const it = itemByUid(r.uid); if (!it || it.page!==FR.fpage) return false; }
     return true; });
@@ -1847,7 +1817,7 @@ rep('''  FR.rows.forEach((r,i)=>{ const it = r.hw ? null : itemByUid(r.uid), w =
   if (!SH.length) h += '<div class="warn">The filters hide all '+FR.rows.length+' action(s). <button type="button" class="tb tbs" id="frclr">Clear filters</button></div>';
   SH.forEach(({r, i})=>{ const it = r.hw ? null : itemByUid(r.uid), w = r.hw''')
 rep('''      + '<td style="padding:3px;color:#9cf">'+esc(r.old)+' -> '+esc(frNewSubj(r.old, FR.find, FR.repl)||r.old)+'</td>\'''',
-    '''      + '<td style="padding:3px;color:#9cf" title="'+esc(r.old+' -> '+(frNewSubj(r.old, FR.find, FR.repl)||r.old))+'">'+frCell(r)+'</td>\'''')
+    '''      + '<td style="padding:3px;color:#9cf" title="'+esc(hwName(r.old)+' -> '+hwName(frNewSubj(r.old, FR.find, FR.repl)||r.old))+'">'+frCell(r)+'</td>\'''')
 rep('function frNewSubj(subj, find, repl){', r"""function frSw(tok){                  // an effect target: one small square per colour group it sits on (an input / instrument shows the colours it plays into)
   const m = String(tok==null?"":tok).trim().match(/^#(\d+)/); if (!m || frKind(tok)!="effect") return "";
   const ids = [];
@@ -2009,9 +1979,9 @@ rep('if (e.color && b.kind!="track") o.color = e.color;', 'if (e.color && b.kind
 # the On/off line is two lines: Feedback (written: feedbackMode) and the Toggle switch (only a Toggle gesture with actions is written, through the action lists)
 rep("""    if ("feedback" in e) parts.push("feedback "+(e.feedback?"on":"off")); if ("toggle" in e) parts.push("toggle "+(e.toggle?"on":"off"));
     if (parts.length) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`On/off · ${KINDNAME[b.kind]||b.kind} "${b.label||""}" #${b.id}`, s:parts.join(" · ")+" <i>[U]</i>"}); }""",
-"""    if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback · ${KINDNAME[b.kind]||b.kind} "${b.label||""}" #${b.id}`, s:"feedback "+(e.feedback?"on":"off")});
+"""    if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback · ${teItemName(b)}`, s:"feedback "+(e.feedback?"on":"off")});
     if ("toggle" in e){ const has = (E.actions[uid] || baseActs(uid) || []).some(g=>g.g=="Toggle" && (g.a||[]).length);
-      if (!!e.toggle !== has) out.push({uid, page:b.page, cls:"fix", fix:"toggle", t:`Toggle switch · ${KINDNAME[b.kind]||b.kind} "${b.label||""}" #${b.id}`, s:"toggle "+(e.toggle?"on":"off")}); } }""")
+      if (!!e.toggle !== has) out.push({uid, page:b.page, cls:"fix", fix:"toggle", t:`Toggle switch · ${teItemName(b)}`, s:"toggle "+(e.toggle?"on":"off")}); } }""")
 # the colour of an existing colour group is a writable mixer field now (lp_push05.MX_PATCH_TYPES, Group.color)
 rep('Group:["gain","balance","muted","solo","name","pre","post"],', 'Group:["gain","balance","muted","solo","name","pre","post","color"],')
 # a colour made with the palette's + button or the mixer is a NEW COLOUR like the one from "New colour...": a Group row the save writes
@@ -2069,15 +2039,13 @@ rep('''function fxLetter(fid){ const f=mo(fid); if(!f) return ""; const sameName
   const i = peers.slice().sort((a,b)=>+a-+b).indexOf(fid); if (i<0) return "";
   return " " + (i<26 ? String.fromCharCode(65+i) : String.fromCharCode(64+Math.floor(i/26)) + String.fromCharCode(65+i%26)); }''')
 # retire / swap dialogs: letter and place of every instance
-rep("""'>#'+id+' · '+(MO[id].on!==false?"on":"off")+' · '+(fxOwners(id).map(x=>esc(mxName(x[0]))).join(", ")||"on no strip")+'</option>'""",
-    """'>'+esc(fxName(id)+fxLetter(id))+' #'+id+' · '+(MO[id].on!==false?"on":"off")+' · '+esc(plWhere(id))+'</option>'""")
 rep("""out.push('<option value="'+i+'">'+esc(o.name)+(o.builtin?" (built-in)":"")+(o.comp===cur?" (current)":"")+'</option>'); });""",
     """out.push('<option value="'+i+'">'+esc(o.name+fxLetter(i))+(o.builtin?" (built-in)":"")+(o.comp===cur?" (current)":"")+' · '+esc(plWhere(i))+'</option>'); });""")
 rep('\n</script>\n</body', '\n' + (_lib / 'plugin_letters_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
 # ---- build 5 (13): a friendly plugin name (library_meta "names") shows wherever the editor shows an effect's name; the project file keeps its own name
-rep('const fxName = fid => { const f=mo(fid); return f ? f.name : "#"+fid; };',
-    'const fxName = fid => { const f=mo(fid); return f ? ((typeof plFriendly=="function" && plFriendly(fid)) || f.name) : "#"+fid; };')
+rep('const fxName = fid => { const f=mo(fid); return f ? f.name : "(deleted effect)"; };',
+    'const fxName = fid => { const f=mo(fid); return f ? ((typeof plFriendly=="function" && plFriendly(fid)) || f.name) : "(deleted effect)"; };')
 rep('const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==f.name)', 'const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==fxName(fid))')
 rep('<select data-newfx>${[...new Set(allFx().map(fxName))].sort().map(n=>`<option ${n==nm?"selected":""}>${esc(n)}</option>`).join("")}</select>',
     '<select data-newfx>${[...new Map(allFx().map(id=>[mo(id).name, fxName(id)])).entries()].sort((a,b)=>a[1]<b[1]?-1:a[1]>b[1]?1:0).map(([raw,fr])=>`<option value="${esc(raw)}"${fr==nm?" selected":""}>${esc(fr)}</option>`).join("")}</select>')
@@ -2179,6 +2147,38 @@ _new = ('\n    <div id="tbr1">' + _p["brand"] + _p["mode"] + _p["btnload"] + _p[
         '<div class="tbg" id="tbr"><div class="tbg">' + _p["chgbtn"] + _p["teapply"] + _p["tecancel"] + '</div><div class="tbg" id="tbsave">' + _p["apply"] + _p["tesavever"] + _p["btnsaveas"] + '</div></div></div>\n  ')
 out = out[:_a + len('<div id="top">')] + _new + out[_b:]
 rep('\n  <div id="main">', '\n  <script>\n' + (_lib / 'topbar_tools.js').read_text(encoding='utf-8') + '\n  </script>\n  <div id="main">')
+
+# ---- v0.19 Find & replace, build B: a widget kind swap lives in E.edits[uid] as kind / style (lib/find_replace_page.js: frRetypeSpec / frRetypePayload).
+# cleanEdits drops it when it equals the file, layoutEdits leaves a rotary encoder's label out (it has none in the file), changes() lists it, the payload carries "retype".
+rep('    if (e.dial){ if (b.kind!="steppeddial") delete e.dial;',
+    '    if (e.kind!==undefined && e.kind===b.kind && (e.style==null || e.style===b.style || (e.kind=="slider" && !b.style && e.style=="fader"))){ delete e.kind; delete e.style; delete e.lab0; }\n'
+    '    if (e.kind===undefined && e.lab0!==undefined) delete e.lab0;\n'
+    '    if (e.loop!==undefined && (e.loop!==false)===(b.loop!==false)) delete e.loop;\n'
+    '    if (e.dial){ if (b.kind!="steppeddial") delete e.dial;')
+rep('if (e.label!==undefined) o.label = e.label; if (e.color && b.kind!="track")', 'if (e.label!==undefined && (frRetypeSpec(uid)||{}).to!="rotaryencoder") o.label = e.label; if (e.color && b.kind!="track")')
+rep('    if (e.label!==undefined) parts.push(`renamed "${b.label||""}" → "${e.label}"`);',
+    '    { const sp = frRetypeSpec(uid); if (sp) parts.push(frSwapWords(b, sp)); }\n'
+    '    if (e.label!==undefined) parts.push(`renamed "${b.label||""}" → "${e.label}"`);')
+rep('return {edits, actions, added, deleted, deletedClips, create, refs, deletedGroups: DG,', 'return {edits, actions, added, deleted, deletedClips, create, refs, deletedGroups: DG, retype: frRetypePayload(),')
+# the plugin swap inside the popup: no instruction text
+rep("""if (!R){ box.innerHTML = '<div class="hint">Pick the plugin to retire.</div>'; return; }""", """if (!R){ box.innerHTML = ''; return; }""")
+rep("""use <b>'+esc(R.name)+'</b>. Pick the replacement above.</div>'; return; }""", """use <b>'+esc(R.name)+'</b></div>'; return; }""")
+
+# ---- v0.19 build F: Find & replace types "Controller bindings" and "MIDI": a binding's new message is a staged hardware edit {retrig, ntrig}
+rep('    if (FR.fpage!=null && FR.fpage>=0){ if (r.hw) return false;', '    if (FR.fpage!=null && FR.fpage>=0 && (typeof frFilterOn!="function" || frFilterOn("page"))){ if (r.hw) return false;')
+rep('    if (e.pop){ out.push({pop:e.pop, prof:e.prof, to:e.to, from:e.from, devices:e.devices}); continue; }',
+    '    if (e.retrig){ if (b && e.ntrig!==b.trig) out.push({retrig:true, prof:e.prof, dev:e.dev, i:e.i, trig:e.ntrig}); continue; }\n'
+    '    if (e.pop){ out.push({pop:e.pop, prof:e.prof, to:e.to, from:e.from, devices:e.devices}); continue; }')
+rep('    if (e.pop){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Controller profile", s:esc(e.label)}); continue; }',
+    '    if (e.retrig){ if (b && e.ntrig!==b.trig) out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Controller \u00b7 "+esc(e.dname)+" \u00b7 "+esc(e.prof), s:esc(e.label)}); continue; }\n'
+    '    if (e.pop){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Controller profile", s:esc(e.label)}); continue; }')
+rep('function hwDraftName(k){ const e = (E.hw||{})[k] || (E.hwd||{})[k]; return e ?',
+    'function hwDraftName(k){ const e = (E.hw||{})[k] || (E.hwd||{})[k]; return e && e.retrig ? e.label : e ?')
+
+# ---- v0.19 Find & replace, build A: the new popup (type, filters, hit list, Select ticked, Replace...) takes the place of frScan..frOpen
+_fa = out.index("function frScan(){"); _fb = out.index("function frMenuScope(")
+assert out.count("function frScan(){") == 1 and out.count("function frMenuScope(") == 1 and _fa < _fb, "find & replace: the old dialog was not found"
+out = out[:_fa] + (_lib / 'find_replace_page.js').read_text(encoding='utf-8') + "\n" + out[_fb:]
 
 (here / "editor_core.template.html").write_text(out, encoding="utf-8")
 print("ok", len(out))

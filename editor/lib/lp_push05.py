@@ -48,6 +48,7 @@ import lpproj_zip
 import lp_plist
 from lp_core import PushError, HardStop, Gone, NothingToWrite, ref, refs, WIDGET_TYPES
 import hw_set  # 21_controller_remap R3
+RE_RETRIG = re.compile(r"^(?:[a-z]:)?[89abc][0-9a-f][0-7][0-9a-f](?:[0-7][0-9a-f])?(?:#[0-9a-f]+)?$")   # v0.19 build F: a controller trigger as the page writes it
 import profile_ops  # 21_controller_remap R4
 import save_points  # 23_save_points
 import save_flow  # 2026-12-14 save flow: archive, versions, history
@@ -361,10 +362,10 @@ MX_PATCH_TYPES = {
     "MasterOutputChannel": {"gain", "balance", "muted", "solo", "pre", "post"},
     "HardwareAudioSource": {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor",
                             "inputConf", "mutedAuto"},   # 2026-11-22 dummy iPad-mic inputs (shape: #11208)
-    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "pre", "post", "hidden", "monitor"},
+    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "pre", "post", "hidden", "monitor", "blobFrom"},   # blobFrom: the instrument itself is swapped (Find & replace)
     "KeyboardMIDISource":  {"gain", "muted", "solo", "hidden"},
     "CoreMIDISource":      {"gain", "muted", "solo", "name", "hidden"},
-    "PluginMIDISource":    {"gain", "muted", "solo", "hidden"},
+    "PluginMIDISource":    {"gain", "muted", "solo", "hidden", "blobFrom"},
     "GroupMIDISource":     {"gain", "muted", "solo", "hidden"},
     "AudioBusSend":        {"amount", "pos", "bus"},
     "Effect":              {"on", "hidden", "blobFrom", "dropResource"},
@@ -499,6 +500,31 @@ def _instance_id_of(d, res_bytes=None):
     data = base64.b64decode(dr["_value"]) if isinstance(dr, dict) else (res_bytes or b"")
     m = RE_INSTANCE.search(data)
     return m.group().decode() if m else None
+
+
+STRIP_PLUGIN_KEYS = ("moduleIdentifier", "moduleName", "audioComponentDescription")
+
+
+def _swap_strip(p, pl, raw, src, what):
+    """Swap an instrument / MIDI plugin strip for another plugin of the same strip type: its plugin identity
+    (moduleIdentifier, moduleName, audioComponentDescription) and its plugin state are copied from the source
+    strip. The strip keeps its own id, moduleUID / audioUnitIdentifier, routing, gain, destinations and
+    targets, so every action, send and MIDI destination that points at it keeps working."""
+    sd = p.objs[src][1]
+    for k in STRIP_PLUGIN_KEYS:
+        if k not in sd:
+            raise HardStop(f"{what}: the source #{src} has no {k}. Nothing written.")
+        raw = _set_field(raw, k, lp_core.json_str(sd[k]))
+    raw = _del_field(raw, "state")
+    raw = _del_field(raw, "resourcePath")
+    if isinstance(sd.get("state"), dict):
+        raw = _set_field(raw, "state", json.dumps(sd["state"], separators=(",", ":")))
+    elif sd.get("resourcePath"):
+        data = _zip_bytes(p, "Resources/" + sd["resourcePath"])
+        raw, _rn = _attach_state(p, pl, raw, data, what)
+    else:
+        raise HardStop(f"{what}: the source #{src} stores no plugin state. Nothing written.")
+    return raw
 
 
 def _swap_plugin(raw, src_raw, drop_resource=False):
@@ -1403,8 +1429,8 @@ def make_plan(p, payload):
                     "ButtonGridWidget": "button grid", "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer",
                     "TextWidget": "text", "Track": "clip", "Scene": "page", "Group": "colour", "Effect": "effect"}.get(t, t)
             nm = d.get("title") or d.get("name") or ""
-            return f'{kind} "{nm}" (#{oid})' if nm else f"{kind} #{oid}"
-        return f"#{oid}"
+            return f'{kind} "{nm}"' if nm else f"{kind} without name"   # v0.19 TE-94: no object number
+        return "a deleted object"
     seq = int(p.meta.get("sequence", 0))
     project = next((d for t, d in O.values() if t == "Project"), {})
     scenes = refs(project.get("scenes")) or [i for i, (t, _) in O.items() if t == "Scene"]
@@ -1563,6 +1589,47 @@ def make_plan(p, payload):
             pl.sql_changed[oid] = new_raw
             pl.lines.append(lp_core.describe(p, oid, e))
     pl.edits = edits
+
+    # --- v0.19 build B: a widget swapped for another kind (retype = {id: {"to": "slider" | "rotaryencoder", "style": "fader" | "dial"}}).
+    # The id stays, so every action, binding and page entry keeps pointing at it. The row is rebuilt from the keys of the NEW kind (only
+    # swaps whose keys are all known are allowed: lp_core.retype_raw); the type column changes; typed references to it ({"_type": old, "_value": id},
+    # in the page's widget list and in a text label's anchor) are rewritten to the new type.
+    pl.sql_retype = {}
+    for k, spec in (payload.get("retype") or {}).items():
+        try:
+            rk = int(k)
+        except (TypeError, ValueError):
+            raise PushError(f"retype: {k!r} is not an object id")
+        if rk in deleted or rk in clip_gone or rk in scene_gone:
+            gone(f"widget kind swap of {name_of(rk)}", "it is deleted in this same save (a delete wins)")
+            continue
+        if rk not in O:
+            gone(f"widget kind swap of #{rk}", "it is not in the file any more (deleted by an earlier save)")
+            continue
+        if not isinstance(spec, dict):
+            raise PushError(f"retype of {name_of(rk)} is not in the expected shape")
+        cur = pl.sql_changed.get(rk, p.raw[rk])
+        if O[rk][0] == "Track":             # build D: a clip swapped between loop and one-shot (only the loop key changes)
+            ntyp, nraw = lp_core.retype_clip(cur, O[rk][0], spec.get("loop"))
+            if nraw == cur:
+                continue
+            pl.sql_changed[rk] = nraw
+            pl.lines.append(f"{name_of(rk)} becomes a " + ("loop" if spec.get("loop") else "one-shot") + " clip")
+            continue
+        ntyp, nraw = lp_core.retype_raw(cur, O[rk][0], spec.get("to"), spec.get("style"))
+        if nraw == cur and ntyp == O[rk][0]:
+            continue
+        pl.sql_changed[rk] = nraw
+        pl.sql_retype[rk] = ntyp
+        pl.lines.append(f"{name_of(rk)} becomes a {spec.get('style') if ntyp == 'SliderWidget' else lp_core.KIND_WORDS.get(ntyp, ntyp)}" + (" (its name and value are not kept: that kind has no keys for them)" if ntyp == "RotaryEncoderWidget" else ""))
+    if pl.sql_retype:
+        for oid_, raw_ in p.raw.items():
+            cur_ = pl.sql_changed.get(oid_, raw_)
+            new_ = cur_
+            for rk, ntyp in pl.sql_retype.items():
+                new_ = re.sub(rb'\{"_type":"\w+","_value":%d\}' % rk, ('{"_type":"%s","_value":%d}' % (ntyp, rk)).encode(), new_)
+            if new_ != cur_:
+                pl.sql_changed[oid_] = new_
 
     # --- new widgets
     uid2id, new_frames = {}, {}
@@ -1926,6 +1993,8 @@ def make_plan(p, payload):
     hw_by_file = {}   # n -> [(i, j, subj, gest)]: rewrites of existing actions; gest = None = 06.4 subject-only
     hw_new = {}       # n -> [{"Trigger": t, "Actions": [{"Identifier": g, "Subject": s}]}]: new bindings ("+ Add binding")
     hw_del = []       # [(n, i, j)]: deletions of an action ("✕" in the MIDI tab)
+    hw_retrig = {}    # n -> {i: new trigger}: v0.19 build F, Find & replace "Controller bindings" / "MIDI" (channel, number, message kind of a binding)
+    pl.hw_retrig = {}   # (n, i) -> new trigger, for validate()
     # R6: page <-> profile links. {link: true, scene: <page id>, prof: <profile name> | null (= unlink)}
     # Loopy stores them in the Internal profile as trigger "Select Scene:<page id>" -> "Switch Control Profile",
     # Subject = profile name, Parameters Context 1 (seen in JAM_BASE and Lp8x5_Clean; written by Loopy itself).
@@ -1969,6 +2038,21 @@ def make_plan(p, payload):
             if trig in hw_sets.setdefault(n, {}):
                 raise PushError(f"hw: {prof} / {trig} is listed twice")
             hw_sets[n][trig] = specs
+            continue
+        if e.get("retrig"):                                # v0.19 build F: a binding's trigger (channel / number / message kind)
+            try:
+                i = int(e.get("i"))
+            except (TypeError, ValueError):
+                raise PushError("hw: a trigger change needs an integer binding index i")
+            oldb = parsed[n].get("Bindings", [])
+            if not (0 <= i < len(oldb)):
+                raise PushError(f"hw: {prof} / {dev} has {len(oldb)} binding(s); #{i} does not exist")
+            nt = e.get("trig")
+            if not isinstance(nt, str) or not RE_RETRIG.match(nt):
+                raise PushError(f"hw: {nt!r} is not a valid controller trigger. Nothing written.")
+            if i in hw_retrig.setdefault(n, {}):
+                raise PushError(f"hw: binding {i} of {prof} / {dev} is changed twice")
+            hw_retrig[n][i] = nt
             continue
         if e.get("new") or e.get("gest") is not None:
             # 2026-11-29: these wrote a gesture word ("Press") as the action's Identifier, with no Parameters
@@ -2039,8 +2123,22 @@ def make_plan(p, payload):
             else:
                 drop.add(i)
                 act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} deleted (last action)")
+        if n in hw_retrig:                        # v0.19 build F: change the trigger of existing bindings, keep the actions
+            fin = {i: (hw_retrig[n].get(i) if i in hw_retrig[n] else b.get("Trigger")) for i, b in enumerate(old) if i not in drop}
+            for i, nt in sorted(hw_retrig[n].items()):
+                if i in drop:
+                    continue
+                if nt != old[i].get("Trigger"):
+                    clash = [k for k, t in fin.items() if k != i and t == nt]
+                    if clash:
+                        raise PushError(f"hw: {n.split('/')[-1][:40]}: the trigger {nt} is already used by another binding of that controller. Nothing written.")
+                base = newb[i] if keep[i] is None else old[i]
+                newb[i] = {**base, "Trigger": nt}
+                keep[i] = None
+                pl.hw_retrig[(n, i)] = nt
+                act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} now triggers on {nt}")
         if n in hw_sets:                          # 21_controller_remap R3
-            touched = {i for i, _, _, _ in hw_by_file.get(n, [])} | {i for dn, i, _ in hw_del if dn == n}
+            touched = {i for i, _, _, _ in hw_by_file.get(n, [])} | {i for dn, i, _ in hw_del if dn == n} | set(hw_retrig.get(n, {}))
             dev_file = n.split("/")[-1]
             known = {b.get("Trigger") for m in names if m.split("/")[-1] == dev_file for b in parsed[m].get("Bindings", [])}
             done, lines = hw_set.apply(n, hw_sets[n], old, newb, keep, drop, appended, known, O, deleted | set(clip_gone) | doomed_colour_rows, touched)
@@ -2352,6 +2450,15 @@ def make_plan(p, payload):
                     src = int(value)
                 except (TypeError, ValueError):
                     raise PushError(f"mixer: #{k}: blobFrom must be an effect id")
+                if typ != "Effect":
+                    if src not in O or O[src][0] != typ:
+                        raise PushError(f"mixer: #{k}: blobFrom #{value} is not a {typ} in this file")
+                    if src == oid:
+                        raise PushError(f"mixer: #{k}: blobFrom points at the same object")
+                    if not (isinstance(O[src][1].get("state"), dict) or O[src][1].get("resourcePath")):
+                        raise PushError(f"mixer: #{k}: the source #{src} stores no plugin state to copy. Nothing written.")
+                    todo[mk] = value
+                    continue
                 if src not in O or O[src][0] != "Effect":
                     raise PushError(f"mixer: #{k}: blobFrom #{value} is not an effect in this file")
                 if "dictionaryRepresentation" not in O[src][1]:
@@ -2420,6 +2527,11 @@ def make_plan(p, payload):
                 ids = _id_list(value)
                 new = _set_ref_list(new, MX_FILE_KEY[mk], ids)
                 parts.append(f"{mk}-fader effects {before} → {ids}")
+            elif mk == "blobFrom" and typ != "Effect":
+                src = int(value)
+                new = _swap_strip(p, pl, new, src, f"#{oid}")
+                parts.append(f"plugin {O[oid][1].get('moduleName')!r} → {O[src][1].get('moduleName')!r} "
+                             f"(identity and state copied from #{src}; the strip keeps its own instance id and routing)")
             elif mk == "blobFrom":
                 src = int(value)
                 drop = todo.get("dropResource") is True
@@ -2758,7 +2870,10 @@ def _write_temp(src, tmp_out, work, pl, steps):
             (work / "Project.sqlite").write_bytes(z.read("Project.sqlite"))
         con = sqlite3.connect(work / "Project.sqlite")
         for oid, raw in pl.sql_changed.items():
-            con.execute("update objects set contents=? where id=?", (raw, oid))
+            if oid in getattr(pl, "sql_retype", {}):
+                con.execute("update objects set type=?, contents=? where id=?", (pl.sql_retype[oid], raw, oid))
+            else:
+                con.execute("update objects set contents=? where id=?", (raw, oid))
         for oid, (typ, raw) in pl.sql_new.items():
             con.execute("insert into objects (id, type, contents) values (?,?,?)", (oid, typ, raw))
         for oid in sorted(pl.sql_deleted) + sorted(pl.mx_deleted):
@@ -2786,6 +2901,8 @@ def _write_temp(src, tmp_out, work, pl, steps):
         if pl.hw_sets:
             steps.append(f"Write controller remap: {len(pl.hw_sets)} control binding(s) set "
                          "(every other binding kept byte for byte)")
+        if getattr(pl, "hw_retrig", None):
+            steps.append(f"Write controller bindings: {len(pl.hw_retrig)} binding(s) now trigger on another channel, number or message kind (their actions stay)")
         if pl.hw_edits:
             steps.append(f"Write hardware bindings: {len(pl.hw_edits)} APC / nano controller binding(s) rewritten "
                          "(every other binding kept byte for byte)")
@@ -3065,6 +3182,8 @@ def validate(src, new, p, pl):
             elif oid in pl.sql_changed:
                 if r != pl.sql_changed[oid]:
                     problems.append(f"#{oid} differs from intended bytes")
+                if oid in getattr(pl, "sql_retype", {}) and objs[oid][0] != pl.sql_retype[oid]:
+                    problems.append(f"#{oid} has the wrong widget type after the swap")
             elif r != p.raw.get(oid):
                 problems.append(f"#{oid} changed but was not edited")
         # 07.4: every NEW row must still carry the §2 `always` keys of its type in the written bytes
@@ -3159,6 +3278,17 @@ def validate(src, new, p, pl):
             got = [b for b in plistlib.loads(prof_new[n]).get("Bindings", []) if b.get("Trigger") == trig]
             if (len(got) != (1 if actions else 0)) or (actions and not lp_plist.strict_equal(got[0]["Actions"], actions)):
                 problems.append(f"controller: {trig} in {n} did not read back as intended")
+        # v0.19 build F: a re-triggered binding has the new trigger and exactly its old actions
+        for (n, i), nt in getattr(pl, "hw_retrig", {}).items():
+            if n not in prof_new:
+                problems.append(f"hw: {n} was not rewritten")
+                continue
+            gotb = plistlib.loads(prof_new[n]).get("Bindings", [])
+            oldb_ = plistlib.loads(pl.raws[n]).get("Bindings", [])
+            if i >= len(gotb) or gotb[i].get("Trigger") != nt:
+                problems.append(f"hw: binding #{i} of {n} did not read back with its new trigger")
+            elif i < len(oldb_) and not lp_plist.strict_equal(gotb[i].get("Actions"), oldb_[i].get("Actions")) and not any(x[0] == n and x[1] == i for x in getattr(pl, "hw_edits", [])):
+                problems.append(f"hw: binding #{i} of {n} lost or changed its actions")
         # 06.4: a rewritten controller binding reads back as intended and changed nothing but its Subject
         for n, i, j, was, subj, gest in getattr(pl, "hw_edits", []):
             if n not in prof_new:
@@ -3178,6 +3308,8 @@ def validate(src, new, p, pl):
                 continue
             ob = plistlib.loads(pl.raws[n]).get("Bindings", [])[i]
             want = {**ob, "Actions": [dict(x) for x in ob.get("Actions", [])]}
+            if (n, i) in getattr(pl, "hw_retrig", {}):
+                want["Trigger"] = pl.hw_retrig[(n, i)]
             if gest is not None:
                 want["Actions"][j]["Identifier"] = gest
             else:
@@ -3343,6 +3475,15 @@ def validate(src, new, p, pl):
                     got = [r["_value"] for r in (d.get(MX_FILE_KEY[mk]) or []) if isinstance(r, dict)]
                     if got != _id_list(value):
                         problems.append(f"#{oid} {mk} read back as {got}, expected {_id_list(value)}")
+                    continue
+                if mk == "blobFrom" and typ != "Effect":
+                    src = int(value)
+                    for sk in STRIP_PLUGIN_KEYS:
+                        if d.get(sk) != p.objs[src][1].get(sk):
+                            problems.append(f"#{oid}: {sk} read back as {d.get(sk)!r}, expected the source's")
+                    for sk in ("audioUnitIdentifier", "moduleUID"):
+                        if d.get(sk) != p.objs[oid][1].get(sk):
+                            problems.append(f"#{oid}: {sk} changed in a plugin swap")
                     continue
                 if mk == "blobFrom":
                     src = int(value)

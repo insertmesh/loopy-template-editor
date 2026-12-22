@@ -286,7 +286,7 @@ def page_data(path):
     ents = []
     for e in lib["entries"]:
         x = {k: e.get(k) for k in ("key", "name", "orig", "type", "identifier", "code", "maker", "form", "preset", "captured")}
-        x["source"] = "%s #%s" % ((e.get("source") or {}).get("file") or "?", (e.get("source") or {}).get("object_id"))
+        x["source"] = (e.get("source") or {}).get("file") or "?"   # v0.19 TE-94: the file name, never the object number inside it
         x["stateOk"] = e["form"] != "external" or state_bytes(e) is not None
         ents.append(x)
     return {"entries": ents, "used": used, "makers": lib["meta"]["makers"], "names": lib["meta"]["names"], "dir": lib["dir"]}

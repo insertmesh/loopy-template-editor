@@ -2257,7 +2257,8 @@ document.addEventListener("pointerup", ev=>{
 window.addEventListener("resize", ()=>{renderPage(); renderCtrl();});
 let R0=null;
 try { const R = PW.CTRL_REOPEN; if (R){ PW.CTRL_REOPEN = null; R0 = R;   // coming back (profile change, Undo, or the page opened again): same page, controller, profiles
-  if (R.page>=0 && R.page<CM.pages.length) st.page=R.page; if (R.dev>=0 && R.dev<DEVICES.length) st.dev=R.dev; } } catch(e){}
+  if (R.page>=0 && R.page<CM.pages.length) st.page=R.page; if (R.dev>=0 && R.dev<DEVICES.length) st.dev=R.dev;
+  if (R.devKey){ const di = DEVICES.findIndex(d=>d.key===R.devKey); if (di>=0) st.dev=di; } } } catch(e){}   // v0.19 build G (TE-97): the Changes list opens the page on a named controller
 if (!R0){ const g=devGroups().find(x=>x.ctl===DEVICES[st.dev].ctl); if (g && !portUsed(DEVICES[st.dev]) && portUsed(DEVICES[g.first])) st.dev=g.first; }   // the port with mappings is the one shown first
 applyPageLink();
 try { if (R0 && R0.profs) Object.keys(R0.profs).forEach(k=>{ const v=R0.profs[k]; if (profilesOf(k).includes(v) || (isGlob(v) && GP.items.some(g=>g.device===k && GLOB_ICON+g.name===v))){ st.prof[k]=v; st.profWhy[k]="chosen by hand"; } });

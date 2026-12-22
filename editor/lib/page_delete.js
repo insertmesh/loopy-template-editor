@@ -24,7 +24,7 @@ function teDeletePage(i){
     <div class="row">${close}</div>`;
   else if (c.fresh) body = `<div class="warn">⚠ This page has <b>${c.fresh}</b> new item(s) that are not saved yet. Delete them first, or save, then delete the page.</div>
     <div class="row">${close}</div>`;
-  else body = `<div class="hint">Page <b>"${esc(p.name)}"</b> (#${p.sid}) holds <b>${c.widgets}</b> widget(s) and <b>${c.clips}</b> clip(s).</div>
+  else body = `<div class="hint">Page <b>"${esc(p.name)}"</b> holds <b>${c.widgets}</b> widget(s) and <b>${c.clips}</b> clip(s).</div>
     <ul class="hint" style="margin:6px 0 6px 18px;padding:0">
       <li>Its widgets go with it (their touch actions, hardware bindings and text labels too).</li>
       ${c.clips?`<li><b>Its ${c.clips} clip(s) are deleted too</b>, with their recordings' playback rows and layers, and are taken out of their colours in the mixer.</li>`:""}

@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import lpproj_zip  # noqa: E402  (tested writer from 02_prototype)
+import lp_names  # noqa: E402  (v0.19 TE-94: names, never object numbers)
 
 SUPPORTED_BUILD = "725"            # Loopy Pro 2.0.5 (build 725) - the only build the format is known for
 PROFILE = "Control Profile.lpcontrolprofile/Internal.Internal.controllerprofile"
@@ -273,6 +274,8 @@ def build_layout(p):
             for tr in refs(d.get("tracks")):
                 group_of[tr] = i
 
+    NAMER = lp_names.Namer(O)
+
     def subj_name(s):
         out = []
         for tok in [x for x in str(s or "").split(",") if x]:
@@ -359,7 +362,7 @@ def build_layout(p):
             layers = refs(d.get("layers"))
             items.append({"kind": "track", "id": tid, "label": d.get("title") or "",
                           "group": gd.get("name", "—"), "color": hexcol(gd.get("color")) or "#888888",
-                          "frame": ref_rect(d), "filled": bool(layers), "midiclip": d.get("type") == 1,
+                          "frame": ref_rect(d), "filled": bool(layers), "midiclip": d.get("type") == 1, "loop": d.get("loop", True) is not False,
                           "content": "empty" if not layers else "%d layer(s), %g beats" % (len(layers), d.get("duration", 0)),
                           "gestures": gl, "swipes": {k: v for k, v in ges.items() if k.startswith("Swipe") or k == "Two-Finger Tap"},
                           "midi": HW.get(tid, []), "flags": flags, "notes": notes})
@@ -417,6 +420,12 @@ def build_layout(p):
                 # the real settings of this dial in the file (a key that is not in the file is left out, so the page shows no value for it)
                 item["dial"] = {k: d[k] for k in DIAL_FLAGS if k in d}
             items.append(item)
+        # v0.19 TE-94: the numbers stay in the texts above while the flags are worked out (reach / ghost / hand notes read them);
+        # what the page SHOWS gets names instead
+        for _it in items:
+            for _k in ("gestures", "swipes", "notes"):
+                if _k in _it:
+                    _it[_k] = NAMER.scrub_all(json.loads(re.sub(r"⚠deleted#\d+", "⚠ deleted object", json.dumps(_it[_k]))))
         title = sd.get("title") or f"Page {pi + 1}"
         pages.append({"n": pi + 1, "name": title, "icon": title[:2].strip() or str(pi + 1),
                       "sid": sid,   # 2026-11-21: the Scene row id, so the page UI can stage an edits[sid] = {label: name} page rename
@@ -581,6 +590,71 @@ def edit_object(raw, edit, typ):
                 raise PushError(f"{k} found more than once")
     json.loads(out)  # still valid JSON
     return out
+
+
+# ---- v0.19 Find & replace, build B: swap one widget kind for another (same id, same place)
+# Only swaps whose every key is known from real rows Loopy wrote (docs/file-format/plugin-library.md, new-objects.md section 2, real files):
+#   SliderWidget         color, frame, type (1 = fader, 0 = dial), value / title when set
+#   RotaryEncoderWidget  color, frame  (the one real row, #139 in the base; no title, no value)
+# so: fader <-> dial (the `type` number), slider -> rotary encoder (frame + colour kept; title and value have no key there),
+# rotary encoder -> slider (frame + colour kept, title "" and value 0 like a new slider). Everything else is refused.
+RETYPE_FROM = {"SliderWidget": "slider", "RotaryEncoderWidget": "rotaryencoder"}
+RETYPE_STYLE = {"fader": 1, "dial": 0}
+KIND_WORDS = {"SliderWidget": "slider / dial", "RotaryEncoderWidget": "rotary encoder"}
+RE_TYPENUM = re.compile(rb'"type":(-?\d+)')
+
+
+def retype_raw(raw, typ, to, style=None):
+    """One widget row -> (new type name, new row bytes). Refuses (PushError) every swap that is not listed above."""
+    if typ not in RETYPE_FROM:
+        raise PushError(f"a {typ} cannot be swapped for another widget kind (only sliders / dials and rotary encoders can)")
+    if to not in ("slider", "rotaryencoder"):
+        raise PushError(f"a widget cannot be swapped for {to!r} (only slider / dial and rotary encoder)")
+    if to == "slider" and style not in RETYPE_STYLE:
+        raise PushError(f"swap to slider: the style must be fader or dial, not {style!r}")
+    fr, co, ti = RE_FRAME.findall(raw), RE_COLOR.findall(raw), RE_TITLE.findall(raw)
+    if len(fr) != 1 or len(co) != 1 or len(ti) > 1:
+        raise PushError("the widget row is not in the expected shape (frame / colour / title not found exactly once)")
+    if to == "slider" and typ == "SliderWidget":
+        if len(RE_TYPENUM.findall(raw)) != 1:
+            raise PushError("the slider has no single type key")
+        return "SliderWidget", RE_TYPENUM.sub(('"type":%d' % RETYPE_STYLE[style]).encode(), raw, count=1)
+    if to == "rotaryencoder":
+        if typ == "RotaryEncoderWidget":
+            return typ, raw
+        out = b"{" + co[0] + b"," + fr[0] + b"}"
+        json.loads(out)
+        return "RotaryEncoderWidget", out
+    out = b"{" + fr[0] + b"," + (ti[0] if ti else b'"title":""') + (',"value":0,"type":%d,' % RETYPE_STYLE[style]).encode() + co[0] + b"}"
+    json.loads(out)
+    return "SliderWidget", out
+
+
+# ---- v0.19 Find & replace, build D: a clip swapped between loop and one-shot (audio stays audio, MIDI stays MIDI).
+# The four clip variants are Track rows that differ only in `type` (0 audio / 1 MIDI) and `loop` (true / false); see docs/file-format/plugin-library.md 1.2.
+# So the swap flips the one `loop` key and nothing else: id, frame, title, colour group, layers and actions stay.
+RE_LOOPKEY = re.compile(rb'"loop":(true|false)')
+
+
+def retype_clip(raw, typ, loop):
+    """One clip row -> (type name, new row bytes) with loop set to `loop` (True = loop, False = one-shot). Refuses anything but a Track."""
+    if typ != "Track":
+        raise PushError(f"{typ} is not a clip (only clips swap between loop and one-shot)")
+    if not isinstance(loop, bool):
+        raise PushError("a clip swap must say loop or one-shot")
+    found = RE_LOOPKEY.findall(raw)
+    if len(found) > 1:
+        raise PushError("the clip row has more than one loop key")
+    new = b'"loop":true' if loop else b'"loop":false'
+    if found:
+        out = RE_LOOPKEY.sub(lambda m: new, raw, count=1)
+    elif loop:
+        out = raw                      # no key = Loopy's default, which is loop
+    else:
+        i = raw.rstrip().rfind(b"}")
+        out = raw[:i] + b"," + new + raw[i:]
+    json.loads(out)
+    return "Track", out
 
 
 RE_TITLES = re.compile(rb'"titles":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\}')

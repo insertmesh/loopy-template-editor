@@ -44,7 +44,7 @@ Download or clone this repository. Everything you need is in the `app` folder.
 
 ## A first look
 
-The editor shows the project like Loopy's own setup mode: the page in the middle, details on the right, and a top bar with all tools. The top bar has two rows: row 1 shows the brand, Setup / iPad preview, the file name, the page and profile, and the status chips (shown only when there is something to say); row 2 has Undo, Redo, Controllers…, Plugins…, Load…, Recent… and a **Tools ▾** menu on the left, and Changes, Apply to draft, Cancel draft and the three save buttons on the right. **Tools ▾** holds Find & replace, Retire a plugin…, Save points (N)…, Save as mockup and Export actions (CSV)…. A short tour:
+The editor shows the project like Loopy's own setup mode: the page in the middle, details on the right, and a top bar with all tools. The top bar has two rows: row 1 shows the brand, Setup / iPad preview, the file name, the page and profile, and the status chips (shown only when there is something to say); row 2 has Undo, Redo, Controllers…, Plugins…, Load…, Recent… and a **Tools ▾** menu on the left, and Changes, Apply to draft, Cancel draft and the three save buttons on the right. **Tools ▾** holds Find & replace, Save points (N)…, Save as mockup and Export actions (CSV)…. A short tour:
 
 | Area | Page in this guide |
 |---|---|
@@ -55,7 +55,7 @@ The editor shows the project like Loopy's own setup mode: the page in the middle
 | 🎚 Mixer | [Mixer](06-mixer.md) |
 | Controllers… | [Controllers](07-controllers.md) |
 | 🔌 Plugins… | [Plugins](09-plugins.md) |
-| Find & replace, Retire a plugin | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) |
+| Find & replace (including swapping a plugin) | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) |
 
 Every change stays a draft in the browser until you save. Nothing in the file changes before that.
 

@@ -33,6 +33,9 @@ Every page and view works the same way:
 
 Undo and redo (**Ctrl+Z** / **Ctrl+Y**) work across applies. **Discard all** drops every change.
 
+### Jumping to a change
+Click a line in the Changes list: the right panel stays open, the editor goes to the page of the changed widget, clip or control, selects it and shows it in the sidebar for editing. A controller change (a MIDI number, a shape, a bank set, a hardware control) opens the Controllers page on that device and control. A deleted widget opens its page. A mixer change selects its strip. Lines that belong to no single item (page order, a page rename, save points) do nothing when clicked. Lines that hold folded mappings open and close when clicked.
+
 ### Removing a change
 The **✕** on a line in the Changes list removes that change. If later changes depend on it (for example a page you made and then renamed, or a widget that got actions), the editor first lists which changes go with it. **Ctrl+Z** brings everything back.
 

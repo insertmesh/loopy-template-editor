@@ -127,7 +127,7 @@ function finish(name, g, extra){
     ck("6g letters are display only: the ids in the lists are the stored ids", J(`RT.sources.filter(x=>x.id=="9002").map(x=>x.id)`)[0] === "9002");
     R(`(()=>{ MO["9007"]=Object.assign({}, MO["9004"]); RT.midiSources.push({id:"9004",name:"Arp",kind:"Plugin"},{id:"9005",name:"Arp",kind:"Plugin"}); mxSyncTargets(); mxSyncTargets(); })()`);
     ck("6h refreshing the lists again does not stack letters", J(`RT.midiSources.filter(x=>x.id=="9004"||x.id=="9005").map(x=>x.name)`).join("|") === "Arp A|Arp B", q(J(`RT.midiSources.filter(x=>x.id=="9004"||x.id=="9005").map(x=>x.name)`)));
-    ck("6i the retire / swap lists use the same function", /esc\(fxName\(id\)\+fxLetter\(id\)\)/.test(html) && /esc\(o\.name\+fxLetter\(i\)\)/.test(html));
+    ck("6i the retire / swap lists use the same function", /fxName\(id\)\+fxLetter\(id\)/.test(html) && /esc\(o\.name\+fxLetter\(i\)\)/.test(html));
   }
   // ---- item 7: Setup | iPad preview
   { const g = loadPage(), R = g.R, J = g.J;

@@ -8,7 +8,9 @@ Output:
 
 Run:  py -3.15 -I make_actions_js.py
 """
-import collections, csv, io, json, os, re, sqlite3, tempfile, zipfile
+import collections, csv, io, json, os, re, sqlite3, sys, tempfile, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lp_names  # noqa: E402  (v0.19 TE-94: names, never object numbers)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TE = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -100,7 +102,7 @@ def targets(objs):
             for t in refids(d.get("tracks")):
                 group_of[t] = oid
             has_midi = any(t2 == "GroupMIDISource" and refids(d2.get("group")) == [oid] for t2, d2 in RAW.values())
-            T["colors"].append({"id": oid, "name": d.get("name") or f"Colour #{oid}", "color": hexcol(d.get("color")), "midi": has_midi})
+            T["colors"].append({"id": oid, "name": d.get("name") or "Colour without name", "color": hexcol(d.get("color")), "midi": has_midi})
     scenes = [(oid, d) for oid, (typ, d) in RAW.items() if typ == "Scene"]
     order = refids(RAW.get(next((k for k, (t, _) in RAW.items() if t == "Project"), ""), ("", {}))[1].get("scenes"))
     scenes.sort(key=lambda s: order.index(s[0]) if s[0] in order else 999)
@@ -129,16 +131,16 @@ def targets(objs):
         if typ == "Effect":
             T["effects"].append({"id": oid, "name": objs[oid][1], "on": bool(d.get("enabled")), "owner": owner.get(oid, "?")})
         elif typ == "AudioBus":
-            T["buses"].append({"id": oid, "name": d.get("title") or f"Bus #{oid}"})
+            T["buses"].append({"id": oid, "name": d.get("title") or "Bus without name"})
         elif typ in ("PluginAudioSource", "HardwareAudioSource"):
-            T["sources"].append({"id": oid, "name": d.get("moduleName") or d.get("title") or f"#{oid}",
+            T["sources"].append({"id": oid, "name": d.get("moduleName") or d.get("title") or ("AUv3 instrument without name" if typ == "PluginAudioSource" else "Input without name"),
                                  "kind": "AUv3 instrument" if typ == "PluginAudioSource" else "Hardware input",
                                  "au": d.get("audioUnitIdentifier", "")})
         elif typ in ("CoreMIDISource", "PluginMIDISource", "KeyboardMIDISource", "GroupMIDISource"):
             nm = d.get("name") or d.get("moduleName") or ("On-screen keyboard" if typ == "KeyboardMIDISource" else "")
             if typ == "GroupMIDISource":
                 nm = "MIDI colour: " + objs.get((refids(d.get("group")) or [""])[0], ("", "?"))[1]
-            T["midiSources"].append({"id": oid, "name": nm or f"#{oid}", "kind": typ.replace("MIDISource", "")})
+            T["midiSources"].append({"id": oid, "name": nm or lp_names.kind_word(typ), "kind": typ.replace("MIDISource", "")})
     for e in T["effects"]:
         e["owner"] = e["owner"] if isinstance(e["owner"], str) else "?"
     return T
@@ -153,18 +155,24 @@ def main():
                                            "params": collections.defaultdict(collections.Counter), "subjects": collections.Counter()})
     gest_by_kind = collections.defaultdict(collections.Counter)
     names = {}
+    NAMER = lp_names.Namer(RAW)
 
     def subject_name(s):
         """Readable name for a subject; '⚠ deleted #id' for IDs not in the project."""
         parts = []
         for tok in [t for t in s.split(",") if t]:
             m = re.fullmatch(r"#(\d+)", tok.strip())
+            g = re.fullmatch(r"Group #(\d+)(:AUDIO)?", tok.strip())
             if m:
                 o = objs.get(m.group(1))
                 if o:
-                    parts.append(f"{o[0].replace('Widget','')}: {o[1]}".rstrip(": ") + f" (#{m.group(1)})")
+                    parts.append(NAMER.name(m.group(1)))
                 else:
-                    parts.append(f"⚠ deleted #{m.group(1)}")
+                    parts.append("⚠ deleted object")
+            elif g and g.group(1) in RAW:
+                parts.append("Colour " + (RAW[g.group(1)][1].get("name") or "without name") + (" (audio part)" if g.group(2) else ""))
+            elif g:
+                parts.append("⚠ deleted colour")
             elif tok.startswith("Endpoint:"):
                 parts.append("MIDI out: " + tok.split("::")[-1])
             elif tok.startswith("Plugin:"):

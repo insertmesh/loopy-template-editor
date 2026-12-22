@@ -50,14 +50,14 @@ def _obj_name(p, oid):
     except (TypeError, ValueError):
         return str(oid)
     if oid not in p.objs:
-        return f"#{oid} (not in the file)"
+        return "a deleted object (not in the file)"
     t, d = p.objs[oid]
     kind = {"ButtonWidget": "button", "SliderWidget": "slider / dial", "SteppedDialWidget": "stepped dial",
             "ButtonGridWidget": "button grid", "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer",
             "TextWidget": "text", "Track": "clip", "Scene": "page", "Group": "colour", "Effect": "effect",
             "TutorialWidget": "info widget", "RotaryEncoderWidget": "rotary encoder"}.get(t, t)
     nm = d.get("title") or d.get("name") or ""
-    return f'{kind} "{nm}" (#{oid})' if nm else f"{kind} #{oid}"
+    return f'{kind} "{nm}"' if nm else f"{kind} without name"   # v0.19 TE-94: no object number
 
 
 def _page_of(p, oid):
@@ -130,6 +130,9 @@ def split(p, payload):
         where = f" on page {pg + 1}" if isinstance(pg, int) and not isinstance(pg, bool) else ""
         add("added", str(uid), a, f'new {a.get("kind", "widget") if isinstance(a, dict) else "widget"} '
             f'"{(a.get("label") if isinstance(a, dict) else "") or ""}"{where}', [str(uid)] if uid is not None else [])
+    for k, spec in (payload.get("retype") or {}).items():
+        what = "swap loop / one-shot of" if isinstance(spec, dict) and "loop" in spec else "swap the widget kind of"
+        add("retype", str(k), spec, f"{what} {_obj_name(p, k)}{_page_of(p, k)}")
     for k in payload.get("deleted") or []:
         add("deleted", str(k), k, f"delete {_obj_name(p, k)}{_page_of(p, k)}")
     for k in payload.get("deletedScenes") or []:
@@ -208,7 +211,7 @@ def split(p, payload):
 # ------------------------------------------------------------------ rebuild a payload from a set of items
 def build(options, items):
     out = {k: v for k, v in options.items() if not k.startswith("_")}
-    out.update(edits={}, actions={}, added=[], deleted=[], deletedScenes=[], deletedClips=[], deletedGroups=[],
+    out.update(edits={}, actions={}, retype={}, added=[], deleted=[], deletedScenes=[], deletedClips=[], deletedGroups=[],
                create=[], refs=[], hw=[])
     mixer = {"del": {}, "add": {}, "refs": [], "p": {}}
     mixer.update(options.get("_mixer_extra") or {})
@@ -218,6 +221,8 @@ def build(options, items):
             out["edits"][it.key] = v
         elif k == "actions":
             out["actions"][it.key] = v
+        elif k == "retype":
+            out["retype"][it.key] = v
         elif k in ("added", "create", "refs", "hw"):
             out[k].append(v)
         elif k in ("deleted", "deletedScenes", "deletedClips"):

@@ -40,7 +40,7 @@ function teSN(v){ // a number as short text
 }
 function teSNorm(s){ return String(s).toLowerCase().replace(/colour/g, "color"); }
 function teSOwner(o){ return String(o || "").replace(/^(Bus|Colour|Input|AUv3):\s*/, ""); }
-function teSMiss(id, what){ return {t: "⚠ missing " + (what || "target") + (/^\d+$/.test(String(id)) ? " #" + id : ""), ghost: true, id: String(id)}; }
+function teSMiss(id, what){ return {t: "⚠ missing " + (what || "target") + "", ghost: true, id: String(id)}; }
 function teSHint(k){ return ({clip_specific: "clip", page: "page", bus: "bus", effect: "effect", effect_parameter: "effect", audio_source: "source", audio_source_parameter: "source",
   midi_source: "MIDI source", widget: "widget", color_specific: "colour"})[k] || "target"; }
 function teSObj(id, hint){ // one "#id" -> {t, ty, ghost?}; hint = the target kind's word, used when the object is gone
@@ -89,7 +89,7 @@ function teSTargets(a, r, k, p){ // -> [{t, ty, col?, ghost?, fixed?}]
   const hint = teSHint(k);
   if (parts.length && parts.every(x => /^(#|Group #|Play Group #)/.test(x))){
     const out = parts.map(x => teSOne(x, hint)), gh = out.filter(x => x.ghost), ok = out.filter(x => !x.ghost);
-    if (gh.length > 1) ok.push({t: "⚠ " + gh.length + " " + hint + "s missing (" + gh.slice(0, 2).map(x => "#" + x.id).join(", ") + (gh.length > 2 ? " +" + (gh.length - 2) : "") + ")", ghost: true, ty: "missing", ids: gh.map(x => x.id)});
+    if (gh.length > 1) ok.push({t: "⚠ " + gh.length + " " + hint + "s missing", ghost: true, ty: "missing", ids: gh.map(x => x.id)});
     else ok.push(...gh);
     return ok;
   }
@@ -134,7 +134,7 @@ function teSDetails(a, r, k, p){
   else if ((code == 1 || code == 2) && p.Constant === undefined) d.push(code == 2 ? "by 0" : "= 0");   // Loopy stores no value for 0
   else if (typeof p.Value == "number" && teSN(p.Value) !== "") d.push("= " + teSN(p.Value));
   const vr = (a.x || {})["Value Range"]; if (Array.isArray(vr) && vr.length == 2 && vr.every(v => typeof v == "number")) d.push("range " + teSN(vr[0]) + " to " + teSN(vr[1]));
-  const dr = teDirOf(a, r); if (dr && !dr.d && dr.code) d.push(dr.vals[dr.code] || "code " + dr.code);
+  const dr = teDirOf(a, r); if (dr && !dr.d && dr.code) d.push((teTypeWords(dr) || dr.vals)[dr.code] || "code " + dr.code);
   if (typeof p.Position == "number" && teSN(p.Position) !== "") d.push("at " + teSN(p.Position));
   if (typeof p["Widget Action"] == "string" && p["Widget Action"]) d.push(p["Widget Action"]);
   const mid = teSMidi(p); if (mid) d.push(mid);

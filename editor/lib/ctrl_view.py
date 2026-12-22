@@ -156,7 +156,7 @@ def _pages(objs):
     # pages that were removed from the project's page list but whose objects are still in the file
     for sid, (typ, d) in objs.items():
         if typ == "Scene" and sid not in order:
-            pages.append({"id": sid, "n": None, "title": d.get("title") or f"#{sid}", "listed": False})
+            pages.append({"id": sid, "n": None, "title": d.get("title") or "page without name", "listed": False})
     for page in pages:                       # listed pages come first, so they win a double placement
         d = objs[page["id"]][1]
         for key in ("widgets", "tracks"):

@@ -56,6 +56,7 @@ The **Target** list shows only what fits the action, for example **Specific clip
 
 ### Options
 - Options with a field are written to the file. Choices are shown in words, sends by their name (**Send → MON A**).
+- **Type** or **Action** of an action: every action with a mode shows its mode as words, taken from that action (for example a mute action: toggle, unmute, mute, or follows the button on/off; solo: toggle, solo, unsolo). The **Raw values in the file** rows show the same words. The file still gets the same number as before. A mode with no known words stays a number.
 - **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (follows the button; offered only for the gestures Toggle and Long Press, and marked with a warning sign if an action has it with another gesture, because Loopy ticks none of its three options then). Solo, play, record and on/off actions: toggle, the one, the other, or **follows the button**. A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
 - A field called **… (code)** or **… (number)** holds a number whose meaning is not known.
 - **Only on the iPad:** lists settings Loopy has but the editor can't read yet. What the file holds stays as it is. If you really need one, look under **Raw values in the file** at the bottom of the card.
@@ -138,7 +139,11 @@ Pasted actions are drafts: apply them. Gestures the target widget doesn't have a
 Select several widgets (Shift+click or drag a box). The Actions tab then shows **N widgets selected** with:
 - one **Gesture** picker for all of them,
 - every action with its target and options; a field that differs shows **mixed (N)** and **— keep each —**,
-- **＋ Add action to all N**, **Delete all actions on these N**, **Find & replace a target in these N…**, **Apply drafts → these N**.
+- **＋ Add action to all N**, **Delete all actions on these N**, **Find & replace in these N…**, **Apply drafts → these N**.
+- **Change kind for all…** on each shared action: every widget that has it gets the new kind (for example Mute → Mute/Unmute Bus). The list is the same as the single-widget action list. **Timing** is kept; the **target** is kept when the new kind can take it, otherwise it becomes the new kind's default; options the new kind does not have (and direction codes such as "Type", which mean something else in another kind) are dropped. The toast and the **Changes** list say what was kept and dropped, by name.
+- **Move these actions to…** (under **Gesture**): moves every action of the chosen gesture to another gesture on all selected widgets (for example Press → Long Press). If a widget already has actions on the other gesture, the moved ones go after them. A widget that cannot have the other gesture is left alone; the list says **valid on N of M**. Cell gestures of a button grid (**Press · cell 1**) are not moved this way.
+
+Both are drafts, work on widgets of all pages, and are one **Ctrl+Z** step each.
 
 ## Export all actions (CSV)
 
@@ -150,21 +155,30 @@ Select several widgets (Shift+click or drag a box). The Actions tab then shows *
 
 ## Problems tab
 
-The **Problems** tab lists widgets that probably need a look, with a coloured dot on the page for each kind:
+The **Problems** tab lists only what is wrong in the file and what the editor can fix. Its count (the tab title, for example **Problems (3)**) counts only these:
 
 ![Problems tab](../images/actions/problems-tab.png)
 
 | Kind | Meaning |
 |---|---|
 | ghost | an action points at something that was deleted |
+| wrong target / label error | only for projects with the author's own notes |
+
+Each problem has quick fixes (for example **Delete widget**, **Turn feedback on**). **Mark OK** hides a problem you accept; **💬 Park as comment** keeps a note. Marks and comments are editor notes, never written into the project. The tick boxes at the top switch the dots on the page on and off.
+
+### Hints
+
+These five are hints, not problems. They are not listed in the Problems tab and not counted in it:
+
+| Hint | Meaning |
+|---|---|
 | no action | touching it does nothing |
 | no on/off state | a mute/solo button can't show whether it is on |
 | duplicate (same page) | same name and same actions twice on one page |
 | same name (same page) | same name, different actions |
 | copy on other pages | the same control on another page (often fine in a template) |
-| wrong target / label error | only for projects with the author's own notes |
 
-Each problem has quick fixes (for example **Add action… →**, **Delete widget**, **Turn feedback on** (written to the file as the button's feedback switch), **Make it a Toggle** (moves the mute / solo actions to the Toggle gesture)). **Mark OK** hides a problem you accept; **💬 Park as comment** keeps a note. Marks and comments are editor notes, never written into the project. The tick boxes at the top switch the dots on and off.
+A hint is a flag on the page like a problem. Its tick box below the page starts **unticked** at every start of the editor (nothing about it is remembered); tick it to see the dots. Select a flagged widget: its sidebar has a **Hints (N)** section next to **Problems (N)** with the same quick fixes (**Add action… →**, **Make it a Toggle**, **Mark OK**, **Delete widget** and so on). The tooltip of a dot says **Problems:** or **Hints:** in front of the kinds.
 
 **🧹 Leftover trigger IDs** lists actions of widgets that no longer exist. Tick **Remove them when you save** to clean them up at the next save. The save removes exactly the on-screen control profile bindings whose trigger ID is a number that is no object in the file, and nothing else. It tells you how many IDs and bindings it removed (in the **Notes** of the save window, before and after). An ID that some object in the file still points at could mean something else: it stays, and an amber warning names it.
 

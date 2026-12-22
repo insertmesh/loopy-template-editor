@@ -288,7 +288,7 @@ try:
         r = push(w, bp(deletedClips=[str(vid)], edits={str(ws[0]): {"label": "R1 GOOD"}}))
         p1 = lp_core.read_project(w) if r.get("ok") else None
         ck(f"{what} sent as a clip: the save works, that one item is skipped and named", r.get("ok") is True and len(r.get("skipped") or []) == 1
-           and "not a clip" in r["skipped"][0]["why"] and ("#%d" % vid) in (r["skipped"][0]["what"] + r["skipped"][0]["why"]), json.dumps(r.get("skipped") or r.get("error"))[:240])
+           and "not a clip" in r["skipped"][0]["why"] and not __import__("re").search(r"#\d{3,}", r["skipped"][0]["what"] + r["skipped"][0]["why"]), json.dumps(r.get("skipped") or r.get("error"))[:240])
         ck(f"  ... the good edit is written and the {what} is untouched", p1 is not None and p1.objs[ws[0]][1]["title"] == "R1 GOOD" and p1.raw[vid] == base.raw[vid] and set(p1.objs) == set(base.objs))
         ck("  ... the file is valid", p1 is not None and not dangling(p1))
     w = fresh()

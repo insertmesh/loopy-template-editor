@@ -20,9 +20,9 @@
   const targetState = t => t.gone ? "gone" : t.page == null ? "other" : isOld(t.page) ? "old" : "page";
   const RANK = {other: 1, page: 2, old: 3, gone: 4};
   const TAG = {gone: "DELETED", old: "OLD PAGE", page: "", other: ""};
-  const targetName = t => t.gone ? "deleted object #" + t.id : t.id == null ? t.name : (t.name || (KIND[t.type] || t.type) + " #" + t.id);
-  const tgName = t => (t.type === "Track" ? "Clip " + (t.name ? "“" + t.name + "”" : "#" + t.id) + " (" + t.group + ")"
-    : (KIND[t.type] || t.type) + (t.name ? " “" + t.name + "”" : " #" + t.id));
+  const targetName = t => t.gone ? "deleted object" : t.id == null ? t.name : (t.name || (KIND[t.type] || t.type) + " without name");
+  const tgName = t => (t.type === "Track" ? "Clip " + (t.name ? "“" + t.name + "”" : "without name") + " (" + t.group + ")"
+    : (KIND[t.type] || t.type) + (t.name ? " “" + t.name + "”" : " without name"));
   const cellText = (t, wa) => { const m = /^Press#(\d+)$/.exec(wa || ""); if (!m || !t) return wa || "";
     return "cell " + (+m[1] + 1) + (t.cells[+m[1]] ? " “" + t.cells[+m[1]] + "”" : ""); };
   function resolve(subj){

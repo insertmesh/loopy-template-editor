@@ -19,6 +19,7 @@ import html as _html
 import json
 from datetime import datetime
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -37,6 +38,7 @@ import data_build  # noqa: E402
 import ctrl_view  # noqa: E402  (21_controller_remap: data for the Controllers view)
 import make_page  # noqa: E402,F401  (regenerates page/editor_core.template.html on start)
 import lp_push05  # noqa: E402  (05_actions: Push incl. actions + new/deleted widgets)
+import lp_names  # noqa: E402  (v0.19 TE-94: names, never object numbers)
 import save_flow  # noqa: E402  (2026-12-14: archive, next version, history CSV)
 import ctrl_csv  # noqa: E402  (Controllers page: Export as CSV)
 import actions_csv  # noqa: E402  (top bar: Export actions (CSV))
@@ -49,7 +51,7 @@ RECENT_FILE = HERE / "recent_projects.json"
 # what a Push / Save as takes from the page (23_save_points: + savepoints {keep, remove}, version for archive\)
 PAYLOAD_KEYS = ("edits", "actions", "added", "deleted", "deletedScenes", "deletedGroups", "ghosts", "mixer", "hw",
                 "create", "refs", "savepoints", "withClips", "orphanClips", "deletedClips", "orphanTriggers",   # 24_ui_fixes: Delete page flags
-                "numbers", "pageOrder")   # build 5: page order; "numbers" = controller MIDI numbers (Controllers view): written to app\controllers, not into the .lpproj
+                "numbers", "pageOrder", "retype")   # build 5: page order; "numbers" = controller MIDI numbers (Controllers view): written to app\controllers, not into the .lpproj
 # 2026-12-14 save flow: sent next to the payload, never part of the .lpproj write: "numbers", "shapes" (controller shapes),
 # "globals" (global profile edits), "changeLog" (the page's change list for the history CSV). The old "version" key (archive
 # version for RELEASE files) is gone; a page that still sends it is ignored.
@@ -525,8 +527,8 @@ def history_log(action, req, rep, project_path, p_after=None):
             extra.append(("Global profile", "written " + Path(d["path"]).name + "; backup archive\\" + Path(d["backup"]).name))
         if rep.get("versionNotes"):
             extra += [("Version", n) for n in rep["versionNotes"]]
-        rows = save_flow.build_rows(action, path.name, ver, arch, req.get("changeLog"), rep.get("lines") or [],
-                                    rep.get("skipped") or [], extra)
+        rows = save_flow.build_rows(action, path.name, ver, arch, req.get("changeLog"), scrub_display({"lines": rep.get("lines") or []})["lines"],   # v0.19 TE-94: the history file shows names too
+                                    scrub_display({"skipped": rep.get("skipped") or []})["skipped"], extra)
         notes = save_flow.log_history(path, rows)
         rep["history"] = {"file": save_flow.history_name(path), "rows": len(rows), "notes": notes}
         if notes:
@@ -717,6 +719,34 @@ def controllers_api(op, req):
     return {"ok": False, "error": "unknown operation"}
 
 
+# ---- v0.19 TE-94: no object number in any text the page shows. The save / preview / error texts are written with the numbers
+# (the writer needs them); they are turned into names here, on the way out. The objects as they were BEFORE a save are kept so that
+# a deleted thing still has its name in the result.
+_DISPLAY_KEYS = ("error", "message", "lines", "ghost_lines", "warnings", "notes", "steps", "problems", "detail", "skipped")
+PRE = {"path": None, "objs": {}}
+
+
+def scrub_display(obj):
+    if not isinstance(obj, dict):
+        return obj
+    keys = [k for k in _DISPLAY_KEYS if k in obj]
+    if not keys or not re.search(r"#\d", json.dumps([obj[k] for k in keys], ensure_ascii=False)):
+        return obj
+    objs = {}
+    try:
+        if STATE.get("path") is not None:
+            if PRE["path"] == str(STATE["path"]):
+                objs.update(PRE["objs"])
+            objs.update(lp_core.read_project(STATE["path"]).objs)
+    except Exception:  # noqa: BLE001  (a missing / half-written file: the names of the old state still help)
+        pass
+    nm = lp_names.Namer(objs)
+    out = dict(obj)
+    for k in keys:
+        out[k] = nm.scrub_all(obj[k])
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "TemplateEditor/0.6"
 
@@ -741,7 +771,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def _json(self, obj):
-        self._send(200, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json")
+        self._send(200, json.dumps(scrub_display(obj), ensure_ascii=False).encode("utf-8"), "application/json")
 
     def do_GET(self):
         if not self._host_ok():
@@ -983,6 +1013,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(pv)
                 globals_prepare(req)                  # global profiles: still as read + backed up, or the whole save stops here
                 try:
+                    PRE["path"], PRE["objs"] = str(STATE["path"]), lp_core.read_project(STATE["path"]).objs   # v0.19 TE-94: names of things the save deletes
                     rep = lp_push05.push(STATE["path"], STATE["token"], payload)   # a stopped save raises: no numbers or profiles are written then
                 except BaseException:
                     globals_abort(req)

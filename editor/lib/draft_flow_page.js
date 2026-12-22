@@ -107,7 +107,8 @@ function teApplyPart(kind, uid){
   const known = teWith(teAP(), ()=>!!rawOf(uid));
   if (kind == "actions" && !known) return teApplyAll({quiet: true});
   if (!E.ap) E.ap = teBlankState();
-  if (kind == "actions"){ if (uid in E.actions) E.ap.actions[uid] = JSON.parse(JSON.stringify(E.actions[uid])); else delete E.ap.actions[uid]; }
+  if (kind == "actions"){ if (uid in E.actions) E.ap.actions[uid] = JSON.parse(JSON.stringify(E.actions[uid])); else delete E.ap.actions[uid];
+    if (E.anote && E.anote[uid]){ E.ap.anote = E.ap.anote || {}; E.ap.anote[uid] = JSON.parse(JSON.stringify(E.anote[uid])); } else if (E.ap.anote) delete E.ap.anote[uid]; }   // v0.19 build C: the notes of a kind change / gesture move
   else if (kind == "hw"){ E.ap.hw = JSON.parse(JSON.stringify(E.hw || {})); }
   teWith(E.ap, ()=>cleanEdits());
   teRestamp();
@@ -232,7 +233,7 @@ function teCoverage(X){   // X = the state to check (default: the applied state,
       if (JSON.stringify(teWith(Y, ()=>buildPushPayload())) !== base) return;
     } catch (err) { return; }
     out.push({what: strip(c.t), kind: "error", key: c.key,
-      why: c.fix == "toggle" ? "the Toggle checkbox alone cannot be written: a toggle is a Toggle action list (use Make Toggle in Problems, or add the actions); the button stays as it is"
+      why: c.fix == "toggle" ? "the Toggle checkbox alone cannot be written: a toggle is a Toggle action list (use Make Toggle in the widget sidebar (Hints), or add the actions); the button stays as it is"
          : c.mx ? "the editor cannot write this kind of mixer change yet"
          : "the editor has no way to write this kind of change yet; the file keeps what it has"});
   });
@@ -259,12 +260,34 @@ function teRemoveAsk(c){
 /* ---------- Changes tab ---------- */
 function teTime(ms){ if (!ms) return ""; const d = new Date(ms), z = n=>String(n).padStart(2, "0"); return z(d.getHours()) + ":" + z(d.getMinutes()); }
 const teKindWord = {new: "new", changed: "changed", gone: "no longer", other: "other"};
-function teGo(c, ev){
+/* v0.19 build G (TE-97): a click on a Changes entry keeps the side panel and goes to the changed item: its page, selected, shown in the sidebar.
+   (Before, this function was named teGo like the top bar's navigation function (page_nav.js), which replaced it: a click then ran the navigation with an entry and closed the panel.) */
+function teChangeCtrl(c){   // entries about a controller: open the Controllers page on that controller (and the control, when the entry names one)
+  const uid = String(c.uid), st = {};
+  let dev = null, ctl = null, prof = null;
+  if (c.rev == "num"){ const s = uid.slice(4), i = s.indexOf("\u0000"); dev = s.slice(0, i); const id = s.slice(i + 1); if (id.charAt(0) != "#") ctl = id; }
+  else if (c.rev == "shp") dev = uid.slice(4);
+  else if (c.rev == "hw"){ const e = (E.hw || {})[uid.slice(4)] || (E.ap && E.ap.hw || {})[uid.slice(4)]; if (e){ dev = e.device || null; prof = e.prof || null;
+    const own = e.ctl && e.ctl.id != null ? String(e.ctl.id) : null; if (own) ctl = own; } }
+  else if (c.rev == "glb"){ const g = (E.ctrlGlobals || {})[uid.slice(4)], k = g && g.kids ? Object.values(g.kids)[0] : null; if (k) dev = k.device || null; }
+  if (dev) st.devKey = dev;
+  if (dev && prof) st.profs = {[dev]: prof};
+  if (ctl) st.c = [ctl];
+  window.CTRL_LAST = Object.assign({}, window.CTRL_LAST || {}, {devKey: null, profs: undefined, c: []}, st);
+  if (typeof teGo == "function") teGo("ctrl");
+}
+function teChangeGo(c, ev){
+  if (c.rev == "num" || c.rev == "shp" || c.rev == "glb" || c.rev == "hw") return teChangeCtrl(c);
   if (c.mx){ if (c.strip) mxSelect(c.strip); else if (!mxOpen) mxToggle(true); return; }
-  if (c.page == null || c.page < 0 || c.page > 98 || !D.pages[c.page]) return;
-  if (mxOpen) mxToggle(false);
-  if (c.page !== cur) show(c.page);
-  if (c.cls != "del"){ sel = new Set([c.uid]); tab = c.cls == "act" ? "a" : "w"; drawSel(); renderPanel(); }
+  if (c.cls == "fix" && c.fix == "orphans"){ if (mode != "setup") setMode("setup"); tab = "p"; renderPanel(); return; }
+  const it = typeof itemByUid == "function" ? itemByUid(String(c.uid)) : null;
+  if (it && c.cls != "del" && it.page != null && it.page >= 0 && it.page <= 98 && D.pages[it.page]) return goWidget(it.uid, c.cls == "act" ? "a" : "w");
+  if (it && c.cls == "del" && it.page != null && it.page >= 0 && it.page <= 98 && D.pages[it.page]){   // a deleted widget: its page, nothing to select
+    if (mode != "setup") setMode("setup");
+    if (mxOpen) mxToggle(false);
+    if (it.page !== cur) show(it.page);
+  }
+  // anything else (page order, a page rename or delete, save points ...) has no single item: the list stays as it is
 }
 renderChanges = function(P){
   const C = changes(), d = tePendingDiff(), nw = new Set(teCoverage().map(x=>x.key));
@@ -289,7 +312,7 @@ renderChanges = function(P){
     const c = C[+el.dataset.i]; if (!c) return;
     if (e.target.dataset && e.target.dataset.r !== undefined){ e.stopPropagation(); return teRemoveAsk(c); }
     if (c.kids && c.kids.length){ const k = el.querySelector(".kids"), open = k.style.display == "none"; k.style.display = open ? "" : "none"; const t = el.querySelector(".kt"); if (t) t.textContent = open ? "▾" : "▸"; return; }   // a line with folded mappings opens / closes them
-    teGo(c, e);
+    teChangeGo(c, e);
   });
   const set = (id, fn)=>{ const b = P.querySelector("#" + id) || document.getElementById(id); if (b) b.onclick = fn; };
   set("teapp2", ()=>teApplyAll());

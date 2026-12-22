@@ -85,7 +85,7 @@ def rows_for(project_path):
         oid = int(oid_s) if oid_s.isdigit() else None
         if oid is not None:
             typ, d = objs.get(oid, ("", {}))
-            page, widget, kind = " | ".join(pages.get(oid, [])), d.get("title", "") or ("deleted object #%s" % oid if oid not in objs else ""), typ
+            page, widget, kind = " | ".join(pages.get(oid, [])), d.get("title", "") or ("deleted object" if oid not in objs else ""), typ
         elif oid_s == "Select Scene" and gesture.isdigit():
             page = objs.get(int(gesture), ("", {}))[1].get("title", "")
             widget, kind, gesture = "", "Page", "Select page"

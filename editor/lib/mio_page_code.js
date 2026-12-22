@@ -59,7 +59,7 @@ function renderMidi(P){
     });
     h += `<div class="pa" style="margin-bottom:8px">
       <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
-        <b style="color:#ddd">${esc(it.label||KINDNAME[it.kind])}</b><span style="color:var(--dim);font-size:11px">#${it.id} · ${esc(it.kind)}</span>
+        <b style="color:#ddd">${esc(it.label||KINDNAME[it.kind])}</b><span style="color:var(--dim);font-size:11px">${esc(it.kind)}</span>
       </div>`;
     if (!binds.length){
       h += `<div class="hint" style="margin:2px 0 6px">No MIDI bindings${devs.length?" (shown for the selected controllers)":""}.</div>`;

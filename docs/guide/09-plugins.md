@@ -109,7 +109,7 @@ It writes only the library files in the editor's `plugins` folder, never a proje
 
 ## Related
 
-- Swap one plugin for another everywhere: [Retire a plugin](10-find-replace-and-bulk-tools.md#retire-a-plugin).
+- Swap one plugin for another everywhere: [Find & replace, type Plugin](10-find-replace-and-bulk-tools.md#replace-for-plugin).
 - Effect buttons in the layout, sends and routing: [Mixer](06-mixer.md).
 - Technical notes: [plugin library format](../file-format/plugin-library.md), [presets](../file-format/presets.md).
 

@@ -39,7 +39,7 @@ A widget without mappings shows **No MIDI bindings.**
 
 ## Change many mappings at once
 
-- **Find & replace** with **include hardware bindings** ticked changes a target in actions **and** in controller mappings: [Find & replace](10-find-replace-and-bulk-tools.md#find--replace-a-target).
+- **Find & replace** with the type **Controller bindings** changes the MIDI channel, number or message kind of many controller mappings; the type **MIDI** changes the destination, channel or number of many Send MIDI actions: [Find & replace](10-find-replace-and-bulk-tools.md#controller-bindings-and-midi).
 - **Export as CSV…** on the [Controllers](07-controllers.md#export-as-csv) page lists every mapping of the project and the global profiles in one spreadsheet file.
 
 Next: [Mixer](06-mixer.md)

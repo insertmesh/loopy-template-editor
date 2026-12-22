@@ -166,6 +166,7 @@ body.setup #canvas{background-image:linear-gradient(to right,#1a1a22 1px,transpa
 #pagebar button.on{border-color:#fff;filter:none}
 #pagebar button i{position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--acc);display:none}
 #pagebar button.dirty i{display:block}
+#pagebar button u.selcnt{position:absolute;bottom:-3px;right:-3px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--act);color:#fff;font:700 10px/16px 'Segoe UI',system-ui,sans-serif;text-decoration:none;text-align:center;filter:none}
 #panel{display:none;border-left:1px solid #1a1a20;background:var(--panel);min-height:0;overflow:hidden;flex-direction:column}
 body.setup #panel{display:flex}
 #tabs{display:flex;border-bottom:1px solid #222}
@@ -435,9 +436,10 @@ function cleanEdits(){
   E.actions = E.actions || {}; E.drafts = E.drafts || {};
   for (const uid in E.drafts){ if (!rawOf(uid) || same(E.drafts[uid], actsOf(uid))) delete E.drafts[uid]; }
   for (const uid in E.actions){ if (!rawOf(uid) || same(E.actions[uid], baseActs(uid))) delete E.actions[uid]; }
+  if (E.anote){ for (const uid in E.anote){ if (!E.drafts[uid] && !E.actions[uid]) delete E.anote[uid]; } if (!Object.keys(E.anote).length) delete E.anote; }
   mxCleanup();
 }
-function afterChange(){ [...sel].forEach(u=>{ const it=itemByUid(u); if(!it||it.page!==cur) sel.delete(u); }); mxSyncTargets(); render(); renderPanel(); updateTop(); renderMixer(); }
+function afterChange(){ [...sel].forEach(u=>{ const it=itemByUid(u); if(!it||(E.edits[u]&&E.edits[u].deleted)) sel.delete(u); }); mxSyncTargets(); render(); renderPanel(); updateTop(); renderMixer(); }  // v0.19 Find: the selection can span pages
 
 function colorFor(it){
   if (it.kind=="track" && typeof mxTrackColour=="function"){ const c = mxTrackColour(it); if (c) return c; }
@@ -457,7 +459,8 @@ function colorFor(it){
 }
 const esc = s => String(s??"").replace("(no label)","").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = v => String(Math.round(v*100)/100);
-const idText = it => it.isNew ? "new (ID at Apply)" : "#"+it.id;
+const idText = it => it.isNew ? "new (ID at Apply)" : "";   // v0.19 TE-94: never the object number
+const idSep = it => idText(it) ? idText(it)+" · " : "";
 
 /* ---------- page bar, mode, top bar ---------- */
 function pageBar(){
@@ -477,10 +480,20 @@ function setMode(m){
   hideMenu(); requestAnimationFrame(()=>{ render(); renderPanel(); });
 }
 function show(i){
-  cur = i; sel.clear(); const p = D.pages[i];
+  cur = i; const p = D.pages[i];   // v0.19 Find: the selection stays when you change page
   document.getElementById("pname").textContent = p.name;
   document.getElementById("pprof").textContent = p.profile;
   render(); renderPanel(); updateTop();
+}
+/* v0.19 Find: how many selected widgets each page holds (a small number on the page button, only when > 0) */
+function selOnPage(j){ let n = 0; sel.forEach(u=>{ const it = itemByUid(u); if (it && it.page===j) n++; }); return n; }
+function selCur(){ return [...sel].filter(u=>{ const it = itemByUid(u); return it && it.page===cur; }); }   // move / resize / nudge work on the page you see
+function pageSelBadges(){
+  const pb = document.getElementById("pagebar"); if (!pb) return;
+  [...pb.children].forEach((b,k)=>{ const old = b.querySelector ? b.querySelector("u.selcnt") : null; if (old) old.remove();
+    if (b.id=="pgadd" || b.id=="clipadd" || mode!="setup") return;
+    const j = b.dataset.pg===undefined ? k : +b.dataset.pg, n = selOnPage(j); if (!n) return;
+    const u = document.createElement("u"); u.className = "selcnt"; u.textContent = n; u.title = n+" selected on this page"; b.appendChild(u); });
 }
 function updateTop(){
   const n = changes().length, N = document.getElementById("chgn");
@@ -489,7 +502,7 @@ function updateTop(){
   document.getElementById("undo").disabled = !undoS.length;
   document.getElementById("redo").disabled = !redoS.length;
   const dirty = new Set(changes().map(c=>c.page));
-  [...document.getElementById("pagebar").children].forEach((b,k)=>{ const j = b.dataset.pg===undefined ? k : +b.dataset.pg; b.classList.toggle("on",j==cur); b.classList.toggle("dirty",dirty.has(j)); }); const mxb = document.getElementById("temixtop"); if (mxb) mxb.classList.toggle("dirty",dirty.has(99));
+  [...document.getElementById("pagebar").children].forEach((b,k)=>{ const j = b.dataset.pg===undefined ? k : +b.dataset.pg; b.classList.toggle("on",j==cur); b.classList.toggle("dirty",dirty.has(j)); }); pageSelBadges(); const mxb = document.getElementById("temixtop"); if (mxb) mxb.classList.toggle("dirty",dirty.has(99));
 }
 
 /* ---------- render ---------- */
@@ -531,6 +544,7 @@ function groupBox(){ // union of the selected frames: [x,y,w,h]
   return x1<x0 ? null : [x0,y0,x1-x0,y1-y0];
 }
 function drawSel(){
+  pageSelBadges();
   const L = document.getElementById("sel"); if (!L) return; L.innerHTML = "";
   if (mode!="setup") return;
   // edit marks: ✎ = changed, NEW = duplicated (drawn above the widgets, not as an outline)
@@ -542,7 +556,7 @@ function drawSel(){
   const multi = sel.size>1;
   sel.forEach(uid=>{ const it=itemByUid(uid); if (!it || it.page!==cur) return; const [x,y,w,h]=it.frame;
     box(it.frame, multi?"thin":"", multi?"":`<div class="dim">x ${fmt(x)} · y ${fmt(y)} · ${fmt(w)} × ${fmt(h)}</div><div class="rh" title="Drag to resize"></div>`); });
-  if (multi){ const g=groupBox(); if (g) box(g,"group",`<div class="dim">${sel.size} widgets · ${fmt(g[2])} × ${fmt(g[3])}</div><div class="rh" title="Drag to resize the whole group"></div>`); }
+  if (multi){ const g=groupBox(); if (g) box(g,"group",`<div class="dim">${selCur().length} widgets · ${fmt(g[2])} × ${fmt(g[3])}</div><div class="rh" title="Drag to resize the whole group"></div>`); }
 }
 
 function pressAnim(el){ el.classList.add("pressed"); setTimeout(()=>el.classList.remove("pressed"),110); }
@@ -696,7 +710,7 @@ function drag(onMove, onUp){
 const snapV = (v,free)=> free ? Math.round(v*100)/100 : Math.round(v/SNAP)*SNAP;
 function startMove(e){
   const sx=e.clientX, sy=e.clientY, start={}, before=snap(); let moved=false;
-  sel.forEach(uid=>{ const it=itemByUid(uid); if(it) start[uid]=it.frame.slice(); });
+  selCur().forEach(uid=>{ const it=itemByUid(uid); if(it) start[uid]=it.frame.slice(); });
   drag(ev=>{
     if (!moved && Math.hypot(ev.clientX-sx, ev.clientY-sy) < 4) return;
     moved = true;
@@ -715,7 +729,7 @@ function startMove(e){
 function startResize(e){
   const g = groupBox(); if (!g) return;
   const sx=e.clientX, sy=e.clientY, before=snap(), start={}; let moved=false;
-  sel.forEach(uid=>{ const it=itemByUid(uid); if(it) start[uid]=it.frame.slice(); });
+  selCur().forEach(uid=>{ const it=itemByUid(uid); if(it) start[uid]=it.frame.slice(); });
   drag(ev=>{
     moved = true;
     const free = ev.altKey;
@@ -750,7 +764,7 @@ function startMarquee(e){
 }
 
 /* ---------- edit commands ---------- */
-function nudge(dx,dy){ if(!sel.size) return; commit(()=>sel.forEach(uid=>{ const f=itemByUid(uid).frame; setEdit(uid,{frame:[Math.max(0,Math.round((f[0]+dx)*100)/100),Math.max(0,Math.round((f[1]+dy)*100)/100),f[2],f[3]]}); })); }
+function nudge(dx,dy){ if(!selCur().length) return; commit(()=>selCur().forEach(uid=>{ const f=itemByUid(uid).frame; setEdit(uid,{frame:[Math.max(0,Math.round((f[0]+dx)*100)/100),Math.max(0,Math.round((f[1]+dy)*100)/100),f[2],f[3]]}); })); }
 function deleteSel(){
   if (!sel.size) return;
   let acts=0, hw=0; const n=sel.size;
@@ -761,20 +775,20 @@ function deleteSel(){
 }
 function duplicateSel(){
   if (!sel.size) return;
-  const ns = new Set(), [mx,my] = DIMS[cur];
-  commit(()=>{ sel.forEach(uid=>{
-    const it=itemByUid(uid), [x,y,w,h]=it.frame, nid="new"+(E.next++);
-    const [nx,ny] = freeSpot(x,y,w,h,mx,my);
-    const a = {uid:nid, page:cur, isNew:true, from: it.isNew ? it.from : it.id, kind:it.kind, label:it.label, color:colorFor(it), frame:[nx,ny,w,h],
+  const ns = new Set();
+  commit(()=>{ [...sel].forEach(uid=>{
+    const it=itemByUid(uid), [x,y,w,h]=it.frame, nid="new"+(E.next++), [mx,my] = DIMS[it.page];
+    const [nx,ny] = freeSpot(x,y,w,h,mx,my,it.page);
+    const a = {uid:nid, page:it.page, isNew:true, from: it.isNew ? it.from : it.id, kind:it.kind, label:it.label, color:colorFor(it), frame:[nx,ny,w,h],
       options:it.options, titles:it.titles, count:it.count, index:it.index, style:it.style, value:it.value, on:false, toggle:it.toggle, feedback:it.feedback,
       group:it.group, content:"new, empty", filled:false, midiclip:it.midiclip, gestures:[], midi:[], flags:[],
-      notes:["New widget, duplicate of #"+(it.isNew?it.from:it.id)+". Gets its real ID at Apply. Actions are not copied (open question)."]};
+      notes:["New widget, duplicate of "+teObjName(it.isNew?it.from:it.id)+". Gets its real ID at Apply. Actions are not copied (open question)."]};
     E.added.push(a); ns.add(nid);
   }); sel = ns; });
 }
 // first free place for a copy: right, below, left, above, then a ring search on the 0.25 grid; else a small offset
-function freeSpot(x,y,w,h,mx,my){
-  const others = itemsOf(cur).map(o=>o.frame);
+function freeSpot(x,y,w,h,mx,my,pg){
+  const others = itemsOf(pg===undefined?cur:pg).map(o=>o.frame);
   const free = (a,b)=> a>=0 && b>=0 && a+w<=mx+1e-6 && b+h<=my+1e-6 && !others.some(([ox,oy,ow,oh])=> a<ox+ow-1e-6 && a+w>ox+1e-6 && b<oy+oh-1e-6 && b+h>oy+1e-6);
   const tries = [[x+w,y],[x,y+h],[x-w,y],[x,y-h]];
   for (const [a,b] of tries) if (free(a,b)) return [a,b];
@@ -817,6 +831,7 @@ function swatches(){
 }
 const SW = swatches();
 let lastPanelUid = null;
+function selHead(items){ const pg = new Set(items.map(i=>i.page)).size; return pg>1 ? items.length+" widgets on "+pg+" pages" : items.length+" widgets selected"; }
 function renderPanel(){
   const one = sel.size==1 ? [...sel][0] : null;
   if (lastPanelUid && lastPanelUid!==one && E.drafts && E.drafts[lastPanelUid]) toast("Draft not applied", draftName(lastPanelUid)+" still has an action draft. It stays a draft until you Apply it (Changes tab lists all drafts).");
@@ -835,15 +850,17 @@ function renderPanel(){
     return;
   }
   if (items.length>1){
-    P.innerHTML = `<h4>${items.length} widgets selected</h4><div class="sub">${esc(items.slice(0,6).map(i=>i.label||KINDNAME[i.kind]).join(", "))}${items.length>6?" …":""}</div>
+    P.innerHTML = `<h4>${selHead(items)}</h4><div class="sub">${esc(items.slice(0,6).map(i=>i.label||KINDNAME[i.kind]).join(", "))}${items.length>6?" …":""}</div>
+      ${wMultiFields(items)}
       ${items.some(i=>i.kind=="track")?`<div class="k">Colour group of the ${items.filter(i=>i.kind=="track").length} selected clip(s)</div>${colourPaletteUI(items.filter(i=>i.kind=="track"))}`:""}
-      ${items.some(i=>i.kind!="track")?`<div class="k">Widget colour (${items.filter(i=>i.kind!="track").length} widget(s)) · editor extra</div><div class="hint" style="font-size:11px">Loopy can't recolour several widgets at once; the editor can.</div><div class="colrow"><input type="color" id="fcol" value="${colorFor(items.find(i=>i.kind!="track")).toLowerCase()}"></div><div class="sw" id="fsw"></div>`:""}
+      ${items.some(i=>i.kind!="track")?`<div class="k">Widget colour (${items.filter(i=>i.kind!="track").length} widget(s)) · editor extra${wMixed(items.filter(i=>i.kind!="track").map(i=>colorFor(i).toLowerCase()))}</div><div class="hint" style="font-size:11px">Loopy can't recolour several widgets at once; the editor can.</div><div class="colrow"><input type="color" id="fcol" value="${colorFor(items.find(i=>i.kind!="track")).toLowerCase()}"></div><div class="sw" id="fsw"></div>`:""}
       <div class="hint" style="margin-top:8px">Move: drag any of them, or arrow keys.<br>Resize as a group: drag the white corner of the dashed box. The group box snaps to 0.25 (Alt = free); everything inside scales evenly. Hold Shift to keep proportions (round clips stay round).</div>
       <div class="acts"><button class="tb" id="bsnap" title="Every edge to the nearest 0.25">Snap to grid (G)</button><button class="tb" id="bdup">Duplicate (Ctrl+D)</button><button class="tb" id="bdel">Delete (Del)</button><button class="tb" id="brev">Revert all</button></div>`;
     document.getElementById("bsnap").onclick=snapSel;
     const setCol = c=>commit(()=>items.forEach(it=>{ if(it.kind!="track") setEdit(it.uid,{color:c}); }));
     const fc=document.getElementById("fcol"); if (fc){ fc.onchange = e=>setCol(e.target.value); fillSw(setCol); }
     bindPalette(items.filter(i=>i.kind=="track"));
+    wMultiBind(P, items);
     document.getElementById("bdup").onclick=duplicateSel; document.getElementById("bdel").onclick=deleteSel;
     document.getElementById("brev").onclick=()=>commit(()=>items.forEach(it=>{ if(it.isNew) E.added=E.added.filter(a=>a.uid!==it.uid); delete E.edits[it.uid]; }));
     return;
@@ -851,7 +868,7 @@ function renderPanel(){
   const it = items[0], [x,y,w,h] = it.frame, isTrack = it.kind=="track", changed = !!E.edits[it.uid] || it.isNew;
   const multiTitle = it.kind=="buttongrid" || it.kind=="steppeddial";
   P.innerHTML = `<h4>${esc(it.label)||"(no label)"}</h4>
-    <div class="sub">${KINDNAME[it.kind]||it.kind} · ${idText(it)} · ${esc(D.pages[it.page].name)}${changed?' · <span style="color:var(--acc)">changed</span>':""}</div>
+    <div class="sub">${KINDNAME[it.kind]||it.kind} · ${idSep(it)}${esc(D.pages[it.page].name)}${changed?' · <span style="color:var(--acc)">changed</span>':""}</div>
     ${(it.flags||[]).map(f=>`<span class="fchip" style="background:${FLAGC[f]}">${FLAGT[f]}</span>`).join("")}
     ${(it.notes||[]).map(n=>`<div class="note">⚠ ${esc(n)}</div>`).join("")}
     <div class="k">${isTrack?"Track name":"Label"}</div><input type="text" id="flab" value="${esc(it.label)}">
@@ -875,6 +892,32 @@ function renderPanel(){
   document.getElementById("bdup").onclick=duplicateSel; document.getElementById("bdel").onclick=deleteSel;
   if (changed) document.getElementById("brev").onclick=()=>revertUid(it.uid);
 }
+/* several widgets: one value for all (v0.19 build C). Fields = the single-widget panel: Label, Colour, X, Y, W, H.
+   A field only some kinds have (a rotary encoder has no name in the file; clips take a colour group, not a widget colour) applies to those and says how many. */
+const wDistinct = vals => [...new Set(vals)];
+function wMixed(vals){ const n = wDistinct(vals).length; return n>1 ? ` <span class="mixed">mixed (${n})</span>` : ""; }
+const W_FIELDS = [
+  {k:"label", lab:items=>items.every(i=>i.kind=="track")?"Track name":"Label", ok:it=>it.kind!="rotaryencoder", get:it=>it.label||""},
+  {k:"x", lab:()=>"X", ok:()=>true, get:it=>it.frame[0], i:0}, {k:"y", lab:()=>"Y", ok:()=>true, get:it=>it.frame[1], i:1},
+  {k:"w", lab:()=>"W", ok:()=>true, get:it=>it.frame[2], i:2}, {k:"h", lab:()=>"H", ok:()=>true, get:it=>it.frame[3], i:3}];
+function wMultiFields(items){
+  const m = items.length, one = k=>W_FIELDS.find(f=>f.k==k);
+  const row = f=>{ const who = items.filter(f.ok), vals = wDistinct(who.map(f.get)), mixed = vals.length>1;
+    return `<div class="k">${esc(f.lab(who))}${who.length<m?` <span class="hint">· applies to ${who.length} of ${m}</span>`:""}${mixed?` <span class="mixed">mixed (${vals.length})</span>`:""}</div>
+      <input type="${f.i===undefined?"text":"number"}" ${f.i===undefined?"":'step="0.25" min="'+(f.i>1?"0.25":"0")+'"'} data-wf="${f.k}" value="${mixed||!who.length?"":esc(f.get(who[0]))}" placeholder="${mixed?"— keep each —":""}" ${who.length?"":"disabled"}>`; };
+  const xy = ["x","y","w","h"].map(k=>one(k)), cell = f=>{ const vals = wDistinct(items.map(f.get)), mixed = vals.length>1;
+    return `<div><label>${f.lab(items)}${mixed?` <span class="mixed" title="mixed (${vals.length})">mixed (${vals.length})</span>`:""}</label><input type="number" step="0.25" min="${f.i>1?"0.25":"0"}" data-wf="${f.k}" value="${mixed?"":fmt(vals[0])}" placeholder="${mixed?"keep each":""}"></div>`; };
+  return row(one("label")) + `<div class="k">Position and size (grid units)</div><div class="xywh">${xy.map(cell).join("")}</div>`;
+}
+function wSetField(items, key, raw){
+  const f = W_FIELDS.find(x=>x.k==key), who = items.filter(f.ok);
+  if (f.i===undefined){ commit(()=>who.forEach(it=>setEdit(it.uid,{label:raw}))); toast("Label set on "+who.length+" widget(s)", (who.length<items.length?"Only on the "+who.length+" of "+items.length+" that have one. ":"")+"Ctrl+Z = undo"); return true; }
+  const v = parseFloat(raw); if (isNaN(v)){ renderPanel(); return false; }
+  const nv = Math.max(f.i>1?0.25:0, Math.round(v*100)/100);
+  commit(()=>who.forEach(it=>{ const fr = it.frame.slice(); fr[f.i] = nv; setEdit(it.uid,{frame:fr}); }));
+  toast(f.lab(who)+" set on "+who.length+" widget(s)", "Ctrl+Z = undo"); return true;
+}
+function wMultiBind(P, items){ P.querySelectorAll("[data-wf]").forEach(inp=>inp.onchange = ()=>wSetField(items, inp.dataset.wf, inp.value)); }
 function fillSw(fn){ const S=document.getElementById("fsw"); SW.forEach(c=>{ const b=document.createElement("b"); b.style.background=c; b.title=c; b.onclick=()=>fn(c); S.appendChild(b); }); }
 
 /* ---------- action editor (v03): all Loopy actions (manual) + target pickers ---------- */
@@ -937,12 +980,12 @@ const colorById = id => RT.colors.find(c=>c.id==id);
 const nameOfV3 = s => {
   if (!s) return "(no target)";
   if (s.startsWith("[")) return KLABEL[s.slice(1,s.indexOf("]"))] || s;
-  const g = s.match(/^Group #(\d+)(:AUDIO)?$/); if (g){ const c=colorById(g[1]); return (c?"Colour "+c.name:"Colour #"+g[1]) + (g[2]?" (audio part)":""); }
+  const g = s.match(/^Group #(\d+)(:AUDIO)?$/); if (g){ const c=colorById(g[1]); return (c?"Colour "+c.name:"⚠ deleted colour") + (g[2]?" (audio part)":""); }
   if (/^#\d+(,#\d+)+,?$/.test(s)){ const ids=s.split(",").filter(Boolean); return ids.length+" clips: "+ids.slice(0,4).map(x=>nameOfV3(x)).join(", ")+(ids.length>4?" …":""); }
   if (/^#\d+:[^,]*(,#\d+:[^,]*)*$/.test(s)) return s.split(",").map(x=>{ const [o,p]=x.split(":"), id=o.slice(1);
     const e=RT.effects.find(y=>y.id==id), so=RT.sources.find(y=>y.id==id); return `${e?e.name:so?so.name:o} · ${p}`; }).join(", ");
   const c = s.match(/^#(\d+)$/); if (c){ const cl=RT.clips.find(x=>x.id==c[1]); if (cl) return `${cl.name} (${pageName(cl.page)})`;
-    if (!OTYPE[c[1]] && !ACT.names[s] && c[1]!="1") return "⚠ deleted #"+c[1]; }
+    if (!OTYPE[c[1]] && !ACT.names[s] && c[1]!="1") return "⚠ deleted object"; }
   return ACT.names[s] || s;
 };
 
@@ -1014,7 +1057,7 @@ function targetUI(it, B, a, i, r){
         h += `<div class="pall"><button class="tb tbs" data-pall="1" ${on==listed.length?"disabled":""}>Select all (${listed.length})</button><button class="tb tbs" data-pall="0" ${on?"":"disabled"}>Select none</button>` +
           `<label title="Show only the clips on the page this widget is on"><input type="checkbox" data-ponly ${pickPage==it.page?"checked":""}> Only this page (${esc(pageName(it.page))})</label></div><div class="plist">`; }
       RT.clips.filter(c=>pickPage<0||c.page==pickPage).forEach(c=>{ const col=(RT.colors.find(x=>x.name==c.color)||{}).color||"#888";
-        h += `<label class="pitem"><input type="checkbox" data-clip="${c.id}" ${ids.includes(c.id)?"checked":""}><i class="sq" style="background:${col}"></i>${esc(c.name)}${c.midi?" · MIDI":""}<span>${esc(pageName(c.page))} · #${c.id}</span></label>`; });
+        h += `<label class="pitem"><input type="checkbox" data-clip="${c.id}" ${ids.includes(c.id)?"checked":""}><i class="sq" style="background:${col}"></i>${esc(c.name)}${c.midi?" · MIDI":""}<span>${esc(pageName(c.page))}</span></label>`; });
       h += `</div><div class="hint" style="font-size:11px">${ids.length} chosen · Select all / none act on the clips listed (${pickPage<0?"all pages":esc(pageName(pickPage))}) · tick clips on any page (Loopy: "Specific Clip(s)" → clip browser, one view per page).</div></div>`;
     }
   } else if (k=="color_specific"){
@@ -1077,7 +1120,8 @@ function midiEncode(m){ const h=v=>Math.max(0,Math.min(127,v|0)).toString(16).pa
 function paramRows(a){
   return Object.entries(a.p||{}).filter(([k])=>!(a.act=="Send MIDI" && (k=="Message"||k=="Message Is Custom"))).map(([k,v])=>{
     let inp;
-    if (typeof v=="boolean") inp = `<input type="checkbox" data-k="${esc(k)}" data-ty="b" ${v?"checked":""}>`;
+    if (typeof v=="number" && typeof teTypeRaw=="function" && teTypeRaw(a,k,v)) inp = teTypeRaw(a,k,v);
+    else if (typeof v=="boolean") inp = `<input type="checkbox" data-k="${esc(k)}" data-ty="b" ${v?"checked":""}>`;
     else if (typeof v=="number") inp = `<input type="number" step="any" data-k="${esc(k)}" data-ty="n" value="${v}">`;
     else if (typeof v=="string") inp = `<input type="text" data-k="${esc(k)}" data-ty="s" value="${esc(v)}">`;
     else inp = `<input type="text" data-k="${esc(k)}" data-ty="j" value="${esc(JSON.stringify(v))}" title="JSON">`;
@@ -1133,10 +1177,10 @@ function renderPageActions(P){
 function renderActions(P){
   const items = [...sel].map(itemByUid).filter(Boolean);
   if (!items.length) return renderPageActions(P);
-  if (items.length>1){ P.innerHTML = `<h4>${items.length} widgets selected</h4><div class="acts" style="margin:4px 0 10px"><button class="tb" id="mdelall">Delete all actions on these ${items.length}</button>${ACLIP?`<button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button>`:""}</div><div class="hint">Select one widget to edit its actions.<br><br>Editing the actions of many widgets at once (copy actions to all, replace a target everywhere = "change once, update everywhere") is a bulk tool → later version / stage 06_bulk.</div>`; P.querySelector("#mdelall").onclick=()=>clearActions(items.map(i=>i.uid)); const mp=P.querySelector("#mpaste"); if(mp) mp.onclick=()=>pasteActions(items.map(i=>i.uid),"add"); return; }
+  if (items.length>1){ P.innerHTML = `<h4>${selHead(items)}</h4><div class="acts" style="margin:4px 0 10px"><button class="tb" id="mdelall">Delete all actions on these ${items.length}</button>${ACLIP?`<button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button>`:""}</div><div class="hint">Select one widget to edit its actions.<br><br>Editing the actions of many widgets at once (copy actions to all, replace a target everywhere = "change once, update everywhere") is a bulk tool → later version / stage 06_bulk.</div>`; P.querySelector("#mdelall").onclick=()=>clearActions(items.map(i=>i.uid)); const mp=P.querySelector("#mpaste"); if(mp) mp.onclick=()=>pasteActions(items.map(i=>i.uid),"add"); return; }
   const it = items[0], L = draftOf(it.uid), isDraft = !!E.drafts[it.uid];
   if (!L.find(b=>b.g===selG)) selG = L.length ? L[0].g : null;
-  let h = `<h4>${esc(it.label)||"(no label)"}</h4><div class="sub">${KINDNAME[it.kind]||it.kind} · ${idText(it)} · ${L.length} gesture(s) with actions${E.actions[it.uid]?' · <span style="color:var(--act)">actions changed</span>':""}</div>`;
+  let h = `<h4>${esc(it.label)||"(no label)"}</h4><div class="sub">${KINDNAME[it.kind]||it.kind} · ${idSep(it)}${L.length} gesture(s) with actions${E.actions[it.uid]?' · <span style="color:var(--act)">actions changed</span>':""}</div>`;
   if (isDraft) h += `<div class="draftbar"><b>✎ Draft</b> — not active yet. Apply makes it active in the editor; it reaches the file only with <i>Push to project…</i><div class="acts" style="margin-top:6px"><button class="tb primary" id="dapply">Apply</button><button class="tb" id="ddiscard">Discard draft</button>${draftCount()>1?`<button class="tb" id="dapplyall">Apply all drafts (${draftCount()})</button>`:""}</div></div>`;
   h += `<div class="k">Gestures</div><div class="gchips">` + L.map((b,i)=>`<button class="gchip ${b.g===selG?"on":""} ${b.b==null?"new":""}" data-gi="${i}">${esc(gLabel(it,b.g))}<i>${b.a.length}</i></button>`).join("") +
        `<select id="addg"><option value="">＋ gesture…</option>${gestureOptions(it,L)}</select></div>`;
@@ -1267,7 +1311,7 @@ function changes(){
   const out = [];
   for (const uid in E.edits){
     const b = BYUID[uid]; if (!b) continue;
-    const e = E.edits[uid], nm = `${KINDNAME[b.kind]||b.kind} "${b.label||""}" #${b.id}`;
+    const e = E.edits[uid], nm = teItemName(b);
     if (e.deleted){ out.push({uid, page:b.page, cls:"del", t:"Delete "+nm, s:`also removes ${(b.gestures||[]).length} touch action(s), ${(b.midi||[]).length} hardware binding(s)`}); continue; }
     const parts = [];
     if (e.frame){ const o=b.frame, f=e.frame;
@@ -1279,7 +1323,7 @@ function changes(){
     if (parts.length) out.push({uid, page:b.page, cls:"edit", t:nm, s:parts.join(" · ")});
   }
   E.added.forEach(a=>{ const it=itemByUid(a.uid); if (!it || it.deleted) return;
-    out.push({uid:a.uid, page:a.page, cls:"new", t:`New ${KINDNAME[it.kind]||it.kind} "${it.label||""}"`, s:`${a.src||"duplicate of #"+a.from} · x ${fmt(it.frame[0])} y ${fmt(it.frame[1])} · ${fmt(it.frame[2])}×${fmt(it.frame[3])} · ID at Apply`}); });
+    out.push({uid:a.uid, page:a.page, cls:"new", t:`New ${KINDNAME[it.kind]||it.kind} "${it.label||""}"`, s:`${a.src||"duplicate of "+teObjName(a.from)} · x ${fmt(it.frame[0])} y ${fmt(it.frame[1])} · ${fmt(it.frame[2])}×${fmt(it.frame[3])} · ID at Apply`}); });
   for (const uid in (E.actions||{})){
     const it = itemByUid(uid); if (!it || (E.edits[uid]&&E.edits[uid].deleted)) continue;
     const base = baseActs(uid), now = E.actions[uid], parts = [];
@@ -1290,7 +1334,7 @@ function changes(){
       else if (!same(o,n)){ const on=o.a.map(a=>aName(a)), nn=n.a.map(a=>aName(a));
         parts.push(same(on,nn) ? `${gl}: settings changed (${nn.join(", ")})` : `${gl}: ${on.join(", ")||"—"} → ${nn.join(", ")||"—"}`); }
     });
-    if (parts.length) out.push({uid, page:it.page, cls:"act", rev:"act", t:`Actions · ${KINDNAME[it.kind]||it.kind} "${it.label||""}" ${idText(it)}`, s:esc(parts.join(" · "))});
+    if (parts.length){ const nt = (E.anote||{})[uid]; out.push({uid, page:it.page, cls:"act", rev:"act", t:`Actions · ${teItemName(it)}`, s:esc(parts.join(" · "))+(nt&&nt.length?`<br>${esc(nt.join(" · "))}`:"")}); }
   }
   out.push(...mxChanges());
   return out.sort((a,b)=>a.page-b.page);
@@ -1399,7 +1443,7 @@ function targetsOf(it){
 }
 function infoOf(it){
   const p=D.pages[it.page];
-  return [`Lp8x5_v0.5 · page ${p.n} ${p.name} · ${it.kind} "${it.label||""}" · ID ${idText(it)}`,
+  return [`Lp8x5_v0.5 · page ${p.n} ${p.name} · ${it.kind} "${it.label||""}" · ID ${it.isNew?"new (ID at Apply)":"#"+it.id}`,
     `Position x${fmt(it.frame[0])} y${fmt(it.frame[1])} (${fmt(it.frame[2])}×${fmt(it.frame[3])})`,
     ...(it.flags||[]).length?["Flags: "+it.flags.join(", ")]:[],
     "Touch:", ...(it.gestures||[]).map(g=>"  - "+g),
@@ -1409,11 +1453,11 @@ function infoOf(it){
 function hideMenu(){ document.getElementById("menu").style.display="none"; }
 function openMenu(it,e){
   e.preventDefault(); const M=document.getElementById("menu"), tg=targetsOf(it);
-  const items=[["Copy ID  ("+idText(it)+")",()=>copyText(it.isNew?"new":String(it.id))],
+  const items=[["Copy ID",()=>copyText(it.isNew?"new":String(it.id))],
     ["Copy target"+(tg.length>1?"s ("+tg.length+")":""),()=>copyText(tg.join("\n")||"(no target)")],
     ["Copy full info (for Claude)",()=>copyText(infoOf(it))],
     ["Copy APC / nano binding",()=>copyText((it.midi||[]).join("\n")||"(not bound)")]];
-  M.innerHTML='<div class="h">'+esc((it.label||"(no label)")+" · "+idText(it))+'</div>';
+  M.innerHTML='<div class="h">'+esc((it.label||"(no label)")+" · "+(KINDNAME[it.kind]||it.kind))+'</div>';
   items.forEach(([t,f])=>{const d=document.createElement("div");d.textContent=t;d.onclick=()=>{hideMenu();f();};M.appendChild(d);});
   M.appendChild(document.createElement("hr"));
   if (mode=="setup"){
@@ -1451,7 +1495,7 @@ function toast(t, body){ const T=document.getElementById("toast"); T.innerHTML="
 
 function tip(it, e){
   const T = document.getElementById("tip");
-  let h = `<h3>${esc(it.label)||"(no label)"}</h3><div style="color:var(--dim)">${idText(it)} · ${it.kind=="track"?"Clip / track · group "+esc(it.group)+" · "+esc(it.content):esc(it.kind)}</div>`;
+  let h = `<h3>${esc(it.label)||"(no label)"}</h3><div style="color:var(--dim)">${idSep(it)}${it.kind=="track"?"Clip / track · group "+esc(it.group)+" · "+esc(it.content):esc(it.kind)}</div>`;
   if (it.flags && it.flags.length) h += "<div>"+it.flags.map(f=>`<span class="chip" style="background:${FLAGC[f]}">${FLAGT[f]}</span>`).join("")+"</div>";
   if (it.notes && it.notes.length) h += it.notes.map(n=>`<div class="note">⚠ ${esc(n)}</div>`).join("");
   if (it.kind=="button") h += `<div class="k">Shows on/off</div>${it.toggle?"yes (Toggle gesture)":it.feedback?"yes (feedback on)":"no (momentary: lights only while pressed)"}`;
@@ -1508,7 +1552,7 @@ function mxCleanup(){ // drop patches that equal the original (called from clean
   for (const id in x.del) if (!x.del[id]) delete x.del[id];
 }
 const secOf = id => MX.secOf[(mo(id)||{}).t];
-const mxName = id => { const o = mo(id); if (!o) return "#"+id+" (gone)"; return o.t=="Group" ? o.name : o.t=="MasterOutputChannel" ? "Main output" : (o.name || TNAME[o.t]); };
+const mxName = id => { const o = mo(id); if (!o) return "(deleted object)"; return o.t=="Group" ? o.name : o.t=="MasterOutputChannel" ? "Main output" : (o.name || TNAME[o.t]); };
 const mxColour = id => { const o = mo(id); return o && o.t=="Group" ? o.color : o && o.t=="GroupMIDISource" ? (mo(o.group)||{}).color : null; };
 function mxStrips(t){ return mxOrder().filter(id=>!t || (Array.isArray(t)?t:[t]).includes(mo(id).t)); }
 function mxColours(){ return mxStrips("Group"); }
@@ -1573,7 +1617,7 @@ function mxAddClip(gid){
 /* --- model helpers --- */
 function fxOwners(fid){ const out=[]; mxOrder().forEach(id=>{ const o=mo(id); ["pre","post"].forEach(w=>{ if ((o[w]||[]).includes(fid)) out.push([id,w]); }); }); return out; }
 function allFx(){ const s=new Set(); mxOrder().forEach(id=>{ const o=mo(id); (o.pre||[]).concat(o.post||[]).forEach(f=>s.add(f)); }); return [...s]; }
-const fxName = fid => { const f=mo(fid); return f ? f.name : "#"+fid; };
+const fxName = fid => { const f=mo(fid); return f ? f.name : "(deleted effect)"; };
 function fxLetter(fid){ const f=mo(fid); if(!f) return ""; const sameName = allFx().filter(x=>fxName(x)==f.name).sort((a,b)=>+a-+b); return sameName.length>1 ? " "+String.fromCharCode(65+sameName.indexOf(fid)) : ""; }
 function sourcesOf(id){ // what feeds this strip (computed from the other strips' destinations)
   const o = mo(id), out = [];
@@ -1770,7 +1814,7 @@ function stripHTML(id){
   const changed = isNewMx(id) || (x.p&&x.p[id]) || (o.sends||[]).some(s=>x.p&&x.p[s]) || (o.dest||[]).some(d=>x.p&&x.p[d]);
   let h = `<div class="strip ${mxSel==id?"sel":""} ${o.muted?"muted":""}" data-strip="${id}" style="--sc:${col||"#8a8a96"}">`;
   const skey = "strip|"+id+"|"+id+"|";
-  h += `<div class="sth${mxIsSel(skey)?" msel":""}" draggable="true" data-pick="${id}" data-mi="${skey}" title="${esc(TNAME[o.t])}: ${esc(mxName(id))} (#${isNewMx(id)?"new":id})\nClick = select (panel: Mixer tab) · Ctrl/Shift+click = select several · drag = reorder · right-click = menu / Select all …">${col?`<b class="cbar"></b>`:""}<span>${TICON[o.t]||""}</span><em>${esc(mxName(id))}</em>${isNewMx(id)?'<i class="mk n">NEW</i>':changed?'<i class="mk">✎</i>':""}</div>`;
+  h += `<div class="sth${mxIsSel(skey)?" msel":""}" draggable="true" data-pick="${id}" data-mi="${skey}" title="${esc(TNAME[o.t])}: ${esc(mxName(id))}${isNewMx(id)?" (new)":""}\nClick = select (panel: Mixer tab) · Ctrl/Shift+click = select several · drag = reorder · right-click = menu / Select all …">${col?`<b class="cbar"></b>`:""}<span>${TICON[o.t]||""}</span><em>${esc(mxName(id))}</em>${isNewMx(id)?'<i class="mk n">NEW</i>':changed?'<i class="mk">✎</i>':""}</div>`;
   if (!mxSimple) ROWS.forEach(([k])=>{ h += `<div class="cell r_${k} ${mxRowColl[k]?"coll":""}" data-row="${k}" data-s="${id}">`;
     const items = cellItems(id, k);
     if (mxRowColl[k]) h += items.length ? `<i class="dotc"></i>` : "";
@@ -1795,7 +1839,7 @@ function cellItems(id, k){
   if (k=="src") return sourcesOf(id).map(s=>{ const key = "src|"+id+"|"+s.id+"|"+s.k+":"+(s.via||"");
     return `<span class="chipx${ms(key)}" data-mi="${key}" data-pick="${s.id}" title="${s.k=="resample"?"Colour "+esc(mxName(s.id))+" is recorded into this colour (resample)":s.k=="midi"?"MIDI from "+esc(mxName(s.id)):"Audio from "+esc(mxName(s.id))}${tip}" style="${mxColour(s.id)?"border-color:"+mxColour(s.id):""}">${s.k=="midi"?"♪ ":s.k=="resample"?"⤳ ":""}${esc(mxName(s.id))}</span>`; });
   if (k=="pre"||k=="post") return (o[k]||[]).map(f=>{ const fx = mo(f)||{name:"?"}, ow = fxOwners(f).length, ch = isNewMx(f) || (x.p&&x.p[f]), key = "fx|"+id+"|"+f+"|"+k;
-    return `<div class="fx ${fx.on?"":"off"} ${mxSub&&mxSub.kind=="fx"&&mxSub.id==f&&mxSel==id?"sel":""}${ms(key)}" draggable="true" data-mi="${key}" data-fx="${f}" data-w="${k}" data-s="${id}" title="${esc(fx.name)}${fxLetter(f)} (#${isNewMx(f)?"new":f}) · ${fx.on?"on":"OFF"}${ow>1?" · same instance on "+ow+" strips":""}\nClick = select · double-click = on/off · drag = move (Alt = share)${tip}">${esc(fx.name)}${fxLetter(f)}${ow>1?`<i title="shared instance">🔗${ow}</i>`:""}${ch?"<i>✎</i>":""}</div>`; });
+    return `<div class="fx ${fx.on?"":"off"} ${mxSub&&mxSub.kind=="fx"&&mxSub.id==f&&mxSel==id?"sel":""}${ms(key)}" draggable="true" data-mi="${key}" data-fx="${f}" data-w="${k}" data-s="${id}" title="${esc(fx.name)}${fxLetter(f)}${isNewMx(f)?" (new)":""} · ${fx.on?"on":"OFF"}${ow>1?" · same instance on "+ow+" strips":""}\nClick = select · double-click = on/off · drag = move (Alt = share)${tip}">${esc(fx.name)}${fxLetter(f)}${ow>1?`<i title="shared instance">🔗${ow}</i>`:""}${ch?"<i>✎</i>":""}</div>`; });
   if (k=="dest") return destsOf(id).map(d=>{ const key = "dest|"+id+"|"+d.id+"|"+d.k+":"+(d.ref||"");
     return `<span class="chipx ${d.off?"off":""} ${mxSub&&mxSub.id==d.id&&mxSel==id?"sel":""}${ms(key)}" data-mi="${key}" ${d.k=="mididest"?`data-dest="${d.id}" data-s="${id}"`:`data-pick="${d.id}"`} style="${d.color?"border-color:"+d.color:""}" title="${esc(d.label)}${tip}">${esc(d.label)}</span>`; });
   if (k=="sends") return (o.sends||[]).map((s,i)=>{ const sd = mo(s); if (!sd) return ""; const a = sd.amount||0, ch = isNewMx(s)||(x.p&&x.p[s]), key = "send|"+id+"|"+s+"|";
@@ -2189,7 +2233,7 @@ function renderMixPanel(P){
     return;
   }
   const id = mxSel, o = mo(id), audio = AUDIO_T.includes(o.t), x = E.mx||{};
-  let h = `<h4>${TICON[o.t]||""} ${esc(mxName(id))}</h4><div class="sub">${TNAME[o.t]} · ${isNewMx(id)?"new (ID at Push)":"#"+id}${(x.p&&x.p[id])||isNewMx(id)?' · <span style="color:var(--acc)">changed</span>':""}</div>`;
+  let h = `<h4>${TICON[o.t]||""} ${esc(mxName(id))}</h4><div class="sub">${TNAME[o.t]}${isNewMx(id)?" · new (ID at Push)":""}${(x.p&&x.p[id])||isNewMx(id)?' · <span style="color:var(--acc)">changed</span>':""}</div>`;
   if (mxSub && mo(mxSub.id)) h += subPanel(mxSub);
   if (o.t!="MasterOutputChannel" && o.t!="GroupMIDISource") h += `<div class="k">Name</div><input type="text" id="mxname" value="${esc(o.name)}">`;
   if (o.t=="GroupMIDISource") h += `<div class="hint">MIDI part of colour <a href="#" data-goto="${o.group}" style="color:var(--acc)">${esc(mxName(o.group))}</a>. Name and colour come from the colour.</div>`;
@@ -2259,9 +2303,9 @@ function renderMixPanel(P){
 function subPanel(s){
   const o = mo(s.id); let h = `<div class="draftbar" style="border-style:solid;border-color:var(--acc);background:#08161a">`;
   if (s.kind=="fx"){ const ow = fxOwners(s.id);
-    h += `<b style="color:var(--acc)">Effect: ${esc(o.name)}${fxLetter(s.id)}</b> <span class="hint">${isNewMx(s.id)?"new":"#"+s.id} · ${o.builtin?"built-in":"AUv3"} ${esc(o.comp||"")}</span>
+    h += `<b style="color:var(--acc)">Effect: ${esc(o.name)}${fxLetter(s.id)}</b> <span class="hint">${isNewMx(s.id)?"new · ":""}${o.builtin?"built-in":"AUv3"} ${esc(o.comp||"")}</span>
       <div class="prow"><span>On</span><input type="checkbox" id="sfxon" ${o.on?"checked":""}></div>
-      <div class="hint" style="margin-top:4px">Used on: ${ow.map(([st,w])=>`<a href="#" data-goto="${st}" style="color:#ddd">${esc(mxName(st))}</a> (${w})`).join(", ")}${ow.length>1?"<br>🔗 one shared instance: on/off and settings are the same on all of them.":""}${o.copyOf?"<br>Independent copy of #"+o.copyOf+".":""}</div>
+      <div class="hint" style="margin-top:4px">Used on: ${ow.map(([st,w])=>`<a href="#" data-goto="${st}" style="color:#ddd">${esc(mxName(st))}</a> (${w})`).join(", ")}${ow.length>1?"<br>🔗 one shared instance: on/off and settings are the same on all of them.":""}${o.copyOf?"<br>Independent copy of "+esc(teObjName(o.copyOf))+".":""}</div>
       ${Object.keys(o.params||{}).length?`<details class="raw"><summary>Stored parameters (${Object.keys(o.params).length}, read-only)</summary>${Object.entries(o.params).map(([k,v])=>`<div>${esc(k)}: ${esc(v)}</div>`).join("")}</details>`:`<div class="hint">No parameter list stored${o.isNew?" (new effect: default settings)":""}.</div>`}
       <div class="acts" style="margin-top:6px">${ow.length>1?'<button class="tb tbs" id="sfxun">Make independent copy</button>':""}<button class="tb tbs" id="sfxmv">Move to ${s.where=="pre"?"post":"pre"}-fader</button><button class="tb tbs" id="sfxrm">Remove</button><button class="tb tbs" id="sfxx">Close</button></div>`;
   }
@@ -2646,32 +2690,87 @@ function spTargetChoices(grp){
 }
 function renderMulti(P, items){
   const cnt = {}; items.forEach(it=>{ const l = it.label||"(no label)"; cnt[l]=(cnt[l]||0)+1; });
-  SP_LBL = it=>{ const l = it.label||"(no label)"; return cnt[l]>1 ? l+" #"+it.id : l; };
+  const ordL = {}, seenL = {}; items.forEach(it=>{ const l = it.label||"(no label)"; seenL[l] = (seenL[l]||0)+1; ordL[it.uid] = seenL[l]; });
+  SP_LBL = it=>{ const l = it.label||"(no label)"; return cnt[l]>1 ? l+" ("+TE_ORD(ordL[it.uid])+")" : l; };
   const gs = [...new Set(items.flatMap(it=>draftOf(it.uid).map(b=>b.g)))];
   if (!gs.includes(mSelG)) mSelG = gs[0] || null;
   const m = items.length, nDr = items.filter(it=>E.drafts[it.uid]).length;
-  let h = `<h4>${m} widgets selected</h4><div class="sub">${esc(items.slice(0,6).map(SP_LBL).join(", "))}${m>6?" …":""}</div>
+  let h = `<h4>${selHead(items)}</h4><div class="sub">${esc(items.slice(0,6).map(SP_LBL).join(", "))}${m>6?" …":""}</div>
     ${nDr?`<div class="draftbar"><b>✎ ${nDr} draft(s)</b> in this selection <div class="acts" style="margin-top:6px"><button class="tb primary" id="mapply">Apply drafts → these ${nDr}</button></div></div>`:""}
     <div class="acts" style="margin:4px 0 8px"><button class="tb" id="mdelall">Delete all actions on these ${m}</button>${ACLIP?`<button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button>`:""}</div>`;
   if (!gs.length){ P.innerHTML = h + `<div class="hint">None of these widgets has actions yet.</div>`; spMultiBind(P, items, []); return; }
   h += `<div class="k">Gesture</div><select id="mgest">${gs.map(g=>{ const n = items.filter(it=>draftOf(it.uid).some(b=>b.g===g)).length; return `<option value="${esc(g)}" ${g===mSelG?"selected":""}>${esc(gLabel(items[0],g))} · on ${n} of ${m}</option>`; }).join("")}</select>`;
+  h += spMoveHtml(items);
   const groups = spGroups(items, mSelG);
   groups.forEach((grp, gi)=>{
     const k = grp.hits.length, have = new Set(grp.hits.map(x=>x.uid)), others = items.filter(it=>!have.has(it.uid));
     const rep = grp.hits[0].a, tc = spTargetChoices(grp);
     h += `<div class="acard mcard" data-g="${gi}"><div class="ah"><b>${esc(aName(rep))}${grp.n>1?" ("+grp.n+")":""}</b><span class="${k==m?"spok":"spw"}" style="margin-left:auto">on ${k} of ${m}</span></div>
+      <select data-mk title="Change the kind of this action on every widget that has it (target and timing are kept where the new kind has them)"><option value="">Change kind${k>1?" for all "+k:""}…</option>${spKindOptions(grp.hits[0].a)}</select>
       ${k<m?`<div class="spg">has it: ${esc(grp.hits.map(x=>SP_LBL(x.it)).join(", "))}</div>`:""}
       <label>Target</label>${tc.vals.length>1?`<div class="mixed">mixed (${tc.vals.length} values): ${esc(tc.vals.map(v=>grp.hits.filter(x=>(x.a.subj||"")==v).map(x=>SP_LBL(x.it)).join("+")+": "+nameOfV3(v)).join(" · "))}</div>`:`<div>${esc(nameOfV3(tc.vals[0]))}</div>`}
       <select data-mt><option value="">${tc.vals.length>1?"set for all…":"change for all…"}</option><optgroup label="Values on these widgets">${tc.vals.map(v=>`<option value="${esc(v)}">${esc(nameOfV3(v))}</option>`).join("")}</optgroup>${tc.list.length?`<optgroup label="All">${tc.list.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("")}</optgroup>`:""}</select>`;
     const keys = [...new Set(grp.hits.flatMap(x=>Object.keys(x.a.p||{}).filter(q=>q!="Message Is Custom")))];
     const rowsF = [["t","Timing", x=>x.a.t]].concat(keys.map(q=>["p:"+q, q, x=>(x.a.p||{})[q]]));
+    const typeWord = (fk, v)=>{ if (fk!="p:Type" && fk!="p:Action") return v; const r = resolveR(rep), x = r && typeof teDirOf=="function" ? teDirOf(rep, r) : null, w = typeof teTypeWords=="function" ? teTypeWords(x) : null;   // TE-98: the name of a Type code
+      return w && x.key==fk.slice(2) && /^[0-3]$/.test(String(v)) ? w[+v] : v; };
     rowsF.forEach(([fk, lab, get])=>{ const vals = [...new Set(grp.hits.map(x=>spVal(get(x))))];
-      h += `<label>${esc(lab)}</label><div class="mrow">${vals.length>1?`<span class="mixed">mixed (${vals.length})</span>`:""}<select data-mf="${esc(fk)}">${vals.length>1?`<option value="">— keep each —</option>`:""}${(fk=="t"?[...new Set([...vals, ...ACT.timings])]:vals).map(v=>`<option value="${esc(v)}" ${vals.length==1&&v==vals[0]?"selected":""}>${esc(fk=="t"?teTimWord(v):v)}${vals.length>1&&vals.includes(v)?" · "+grp.hits.filter(x=>spVal(get(x))==v).length+"×":""}</option>`).join("")}</select>${fk!="t"?`<input type="text" data-mv="${esc(fk)}" placeholder="other value" title="Type a value (number, true/false, text or JSON) → Enter = set on all ${k}">`:""}</div>`; });
+      h += `<label>${esc(lab)}</label><div class="mrow">${vals.length>1?`<span class="mixed">mixed (${vals.length})</span>`:""}<select data-mf="${esc(fk)}">${vals.length>1?`<option value="">— keep each —</option>`:""}${(fk=="t"?[...new Set([...vals, ...ACT.timings])]:vals).map(v=>`<option value="${esc(v)}" ${vals.length==1&&v==vals[0]?"selected":""}>${esc(fk=="t"?teTimWord(v):typeWord(fk,v))}${vals.length>1&&vals.includes(v)?" · "+grp.hits.filter(x=>spVal(get(x))==v).length+"×":""}</option>`).join("")}</select>${fk!="t"?`<input type="text" data-mv="${esc(fk)}" placeholder="other value" title="Type a value (number, true/false, text or JSON) → Enter = set on all ${k}">`:""}</div>`; });
     h += `<div class="acts" style="margin-top:6px"><button class="tb" data-mrm>Remove from ${k==1?esc(grp.hits[0].it.label||"this widget"):"all "+k}</button>${others.length?`<button class="tb" data-madd>Add to the other ${others.length}</button>`:""}</div></div>`;
   });
   h += `<div class="acts" style="margin-top:6px"><button class="tb" id="maddall">＋ Add action to all ${m}</button></div>
     <div class="hint" style="font-size:11px">Same action = same gesture + same action type (2nd of a type matches the 2nd). Changing a field sets it on every widget that has this action; "keep each" leaves mixed values alone. Every change is a draft per widget (one Ctrl+Z).</div>`;
   P.innerHTML = h; spMultiBind(P, items, groups);
+}
+/* change the kind of a shared action / move a gesture's actions, for all selected widgets (v0.19 build C) */
+function spKindOptions(a){
+  const cur = (resolveR(a)||{}).name;
+  return RGROUPS.map(gr=>{ const L = RA.filter(x=>x.group==gr && x.name!=cur); return L.length ? `<optgroup label="${esc(gr)}">${L.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}${x.seen_in_sample?"":" ⚠ not in your file"}</option>`).join("")}</optgroup>` : ""; }).join("");
+}
+function spKindSwap(a, r2){ // a new action of kind r2 that keeps what the old one shares with it; returns {na, dropped, target}
+  const r1 = resolveR(a), na = makeActionR(r2), sameFile = !!r1 && fileId(r1)==fileId(r2), dropped = [];
+  na.t = a.t;
+  const k = kindOf(a, r1), fits = [...new Set(RA.filter(x=>fileId(x)==fileId(r2)).flatMap(x=>x.target_kinds))].includes(k);
+  if (fits) na.subj = a.subj;
+  Object.keys(a.p||{}).forEach(key=>{ if (key=="Message Is Custom") return;
+    if (key in na.p && (sameFile || (key!="Type" && key!="Action"))) na.p[key] = clone(a.p[key]); else dropped.push(key); });   // a direction code means something else in another kind
+  if (sameFile && a.x) na.x = clone(a.x); else if (a.x) dropped.push(...Object.keys(a.x).map(q=>q));
+  const names = new Set(((r2.parameters)||[]).map(q=>q.name));
+  Object.keys(a.o||{}).forEach(key=>{ if (names.has(key)) { na.o = na.o||{}; na.o[key] = clone(a.o[key]); } else if (!dropped.includes(key)) dropped.push(key); });
+  return {na, dropped, target:fits};
+}
+function spNote(uid, line){ E.anote = E.anote||{}; const L = E.anote[uid] = E.anote[uid]||[]; if (!L.includes(line)) L.push(line); }
+function spChangeKind(grp, name){
+  const r2 = RA.find(x=>x.name==name); if (!r2) return;
+  const g = mSelG, old = aName(grp.hits[0].a), drop = new Set(); let kept = 0, reset = 0;
+  commit(()=>{ E.drafts = E.drafts||{};
+    grp.hits.forEach(h=>{ const L = clone(draftOf(h.uid)), B = L.find(b=>b.g===g); if (!B || !B.a[h.i]) return;
+      const r = spKindSwap(B.a[h.i], r2); B.a[h.i] = r.na; r.dropped.forEach(d=>drop.add(d)); r.target ? kept++ : reset++;
+      spNote(h.uid, `${gLabel(h.it,g)}: "${aName(h.a)}" → "${r2.name}" (timing kept; target ${r.target?"kept":"set to the new kind's default"}${r.dropped.length?"; options dropped: "+r.dropped.join(", "):""})`);
+      E.drafts[h.uid] = L; }); });
+  const n = grp.hits.length;
+  toast(`"${old}" → "${r2.name}" on ${n} widget(s)`, `Timing kept. Target kept on ${kept}${reset?`, set to the default on ${reset} (the new kind can't use the old target)`:""}.${drop.size?` Options the new kind doesn't have were dropped: ${[...drop].join(", ")}.`:""} Drafts · Ctrl+Z = undo`);
+}
+const spGOk = (it, g)=>!String(g).includes("#") && manualFor(it).has(g) && g!==CELL_GESTURE[it.kind];
+function spMoveHtml(items){
+  if (!mSelG || String(mSelG).includes("#")) return "";
+  const src = items.filter(it=>draftOf(it.uid).some(b=>b.g===mSelG));
+  const gs = [...new Set(src.flatMap(it=>[...manualFor(it)]))].filter(g=>g!==mSelG && !g.includes("#") && src.some(it=>spGOk(it,g)));
+  if (!gs.length) return "";
+  return `<select id="mmove" title="Move every action of this gesture to another gesture on these widgets; if a widget already has actions there, the moved ones go after them"><option value="">Move these actions to…</option>${gs.map(g=>{ const n = src.filter(it=>spGOk(it,g)).length; return `<option value="${esc(g)}">${esc(g)}${n<src.length?` · valid on ${n} of ${src.length}`:""}</option>`; }).join("")}</select>`;
+}
+function spMoveGesture(items, to){
+  const from = mSelG, src = items.filter(it=>draftOf(it.uid).some(b=>b.g===from)), ok = src.filter(it=>spGOk(it,to));
+  if (!ok.length) return toast("Nothing moved", "None of these widgets can have "+to+".");
+  let app = 0; const nA = [];
+  commit(()=>{ E.drafts = E.drafts||{};
+    ok.forEach(it=>{ const L = clone(draftOf(it.uid)), si = L.findIndex(b=>b.g===from), s = L[si], d = L.find(b=>b.g===to);
+      nA.push(s.a.length);
+      if (d){ d.a.push(...s.a); L.splice(si,1); app++; } else L[si] = {b:null, g:to, a:s.a};
+      spNote(it.uid, `${from} → ${to}: ${s.a.length} action(s) moved${d?" (after the "+(d.a.length-s.a.length)+" already there)":""}`);
+      E.drafts[it.uid] = L; }); });
+  mSelG = to;
+  toast(`${from} → ${to} on ${ok.length} widget(s)`, `${nA.reduce((x,y)=>x+y,0)} action(s) moved${app?`; on ${app} widget(s) they went after the actions already on ${to}`:""}.${src.length>ok.length?` ${src.length-ok.length} widget(s) can't have ${to} and were left alone.`:""} Drafts · Ctrl+Z = undo`);
 }
 function spParse(v){ if (v=="true") return true; if (v=="false") return false; if (v!=="" && !isNaN(+v)) return +v; try{ return JSON.parse(v); }catch(e){ return v; } }
 function spMultiBind(P, items, groups){
@@ -2680,8 +2779,10 @@ function spMultiBind(P, items, groups){
   const mp = P.querySelector("#mpaste"); if (mp) mp.onclick = ()=>pasteActions(items.map(i=>i.uid),"add");
   const ma = P.querySelector("#mapply"); if (ma) ma.onclick = ()=>{ const d = items.filter(it=>E.drafts[it.uid]); commit(()=>d.forEach(it=>{ E.actions[it.uid]=E.drafts[it.uid]; delete E.drafts[it.uid]; })); toast(`Applied ${d.length} draft(s)`,""); };
   const mg = P.querySelector("#mgest"); if (mg) mg.onchange = ()=>{ mSelG = mg.value; renderPanel(); };
+  const mm = P.querySelector("#mmove"); if (mm) mm.onchange = ()=>{ if (mm.value) spMoveGesture(items, mm.value); };
   const aa = P.querySelector("#maddall"); if (aa) aa.onclick = ()=>{ if (!mSelG) return; commit(()=>{ E.drafts = E.drafts||{}; items.forEach(it=>{ const L = clone(draftOf(it.uid)); let B = L.find(b=>b.g===mSelG); if (!B){ B = {b:null, g:mSelG, a:[]}; L.push(B); } B.a.push(defaultAction(it.kind, mSelG)); E.drafts[it.uid] = L; }); }); toast("Added an action to "+items.length+" widget(s)", "As drafts. Ctrl+Z = undo."); };
   on(".mcard", card=>{ const grp = groups[+card.dataset.g];
+    const mk = card.querySelector("[data-mk]"); if (mk) mk.onchange = ()=>{ if (mk.value) spChangeKind(grp, mk.value); };
     const t = card.querySelector("[data-mt]"); if (t) t.onchange = ()=>{ if (!t.value) return; const v = t.value; spEditGroup(grp, a=>{ a.subj = v; }); toast("Target set on "+grp.hits.length+" widget(s)", nameOfV3(v)+" · drafts · Ctrl+Z = undo"); };
     const setF = (fk, v)=>spEditGroup(grp, a=>{ if (fk=="t") a.t = v; else { a.p = Object.assign({}, a.p); a.p[fk.slice(2)] = v; } });
     card.querySelectorAll("[data-mf]").forEach(f=>f.onchange = ()=>{ if (f.value==="") return; setF(f.dataset.mf, f.dataset.mf=="t" ? f.value : spParse(f.value)); });
@@ -2713,9 +2814,12 @@ const FK = ["ghost","target","label","noaction","nostate","dupsame","samename","
 const FKDESC = {ghost:"ghost: action points at a deleted object", target:"wrong target", label:"label error", noaction:"no action", nostate:"no on/off state",
   dupsame:"duplicate: same page, same name, identical actions", samename:"same name on the same page, different actions", copies:"same control on other pages (overview)"};
 const FKSHORT = {ghost:"ghost", target:"wrong target", label:"label error", noaction:"no action", nostate:"no on/off state", dupsame:"duplicate (same page)", samename:"same name (same page)", copies:"copy on other pages"};
-let FLAGVIS = {ghost:1,target:1,label:1,noaction:1,nostate:1,dupsame:1,samename:1,copies:0};
-try { const s = JSON.parse(localStorage.getItem("te_flagvis_v06")||"null"); if (s) Object.assign(FLAGVIS, s); } catch(e){}
-const saveVis = ()=>{ try{ localStorage.setItem("te_flagvis_v06", JSON.stringify(FLAGVIS)); }catch(e){} };
+/* TE-96: only the file errors the editor can fix are Problems; the other kinds are hints (flags on the page, not listed or counted in the Problems tab). Hint boxes always start unticked and are never stored. */
+const FKHINT = ["noaction","nostate","dupsame","samename","copies"], FKPROB = FK.filter(k=>!FKHINT.includes(k));
+let FLAGVIS = {ghost:1,target:1,label:1,noaction:0,nostate:0,dupsame:0,samename:0,copies:0};
+try { const s = JSON.parse(localStorage.getItem("te_flagvis_v06")||"null"); if (s) FKPROB.forEach(k=>{ if (k in s) FLAGVIS[k] = s[k]?1:0; }); } catch(e){}
+const saveVis = ()=>{ try{ const o = {}; FKPROB.forEach(k=>o[k] = FLAGVIS[k]); localStorage.setItem("te_flagvis_v06", JSON.stringify(o)); }catch(e){} };
+const isHint = k => FKHINT.includes(k);
 function fxE(){ E.ok = E.ok||{}; E.park = E.park||{}; return E; }
 const okKey = (uid,k)=>uid+"|"+k;
 const isOk = (uid,k)=>!!(E.ok && E.ok[okKey(uid,k)]);
@@ -2821,7 +2925,7 @@ function problemRow(it, f){
   const u = it.uid, k = f.k, pk = parkOf(u,k);
   let d = "", b = "";
   if (k=="ghost"){ const n = f.list.reduce((t,x)=>t+x.ids.length,0);
-    d = `${f.list.length} action(s) point at ${n} deleted object(s): ${esc(f.list.slice(0,3).map(x=>`${gLabel(it,x.g)} → ${aName({act:x.act})} (#${x.ids.slice(0,3).join(", #")}${x.ids.length>3?" …":""})`).join(" · "))}`;
+    d = `${f.list.length} action(s) point at ${n} deleted object(s): ${esc(f.list.slice(0,3).map(x=>`${gLabel(it,x.g)} → ${aName({act:x.act})} `).join(" · "))}`;
     b = `<button class="tb tbs" data-fx="ghostrm">Remove deleted targets</button><button class="tb tbs" data-fx="ghostpick" data-g="${esc(f.list[0].g)}">Pick a new target →</button>`; }
   if (k=="target"){ d = esc((it.notes||[]).find(n=>/retarget|Edits|Drives|opens/i.test(n)) || "Target looks wrong (inventory note).");
     b = `<button class="tb tbs" data-fx="retarget">Retarget →</button><button class="tb tbs" data-fx="ok">${E.actions[u]||E.drafts[u]?"Mark fixed":"Mark OK"}</button>`; }
@@ -2842,9 +2946,9 @@ function problemRow(it, f){
   return `<div class="prob" data-k="${k}" ${f.g?`data-g="${esc(f.g)}"`:""}><div class="ph"><span class="fchip" style="background:${FLAGC[k]}">${FLAGT[k]}</span></div><div class="pd">${d}</div>${pk?`<div class="pk">💬 ${esc(pk)}</div>`:""}<div class="pb">${b}</div><div class="pkin" style="display:none"><input type="text" value="${esc(pk||"")}" placeholder="Comment, e.g. 'ask: keep both?'" data-pkv><button class="tb tbs" data-fx="parksave">Save</button></div></div>`;
 }
 function problemsSection(it){
-  const F = openFlags(it.uid), okd = (allFlags()[it.uid]||[]).filter(f=>isOk(it.uid,f.k));
-  if (!F.length && !okd.length) return "";
-  return `<div class="probs"><div class="k" style="margin-top:2px">Problems (${F.length})</div>${F.map(f=>problemRow(it,f)).join("")}
+  const F = openFlags(it.uid).filter(f=>!isHint(f.k)), H = openFlags(it.uid).filter(f=>isHint(f.k)), okd = (allFlags()[it.uid]||[]).filter(f=>isOk(it.uid,f.k));
+  if (!F.length && !H.length && !okd.length) return "";
+  return `<div class="probs">${F.length?`<div class="k" style="margin-top:2px">Problems (${F.length})</div>${F.map(f=>problemRow(it,f)).join("")}`:""}${H.length?`<div class="k" style="margin-top:2px">Hints (${H.length})</div>${H.map(f=>problemRow(it,f)).join("")}`:""}
     ${okd.length?`<div class="hint" style="font-size:11px">Marked OK: ${okd.map(f=>`${FKSHORT[f.k]} <a href="#" data-unok="${f.k}">undo</a>`).join(" · ")}</div>`:""}</div>`;
 }
 function bindProblems(P, it){
@@ -2876,7 +2980,7 @@ function bindProblems(P, it){
 /* --- Problems tab --- */
 const probOpen = {}; // which groups are expanded
 function probCounts(){ const c = {}; FK.forEach(k=>c[k]=0); const map = allFlags(); for (const u in map) map[u].forEach(f=>{ if (!isOk(u,f.k)) c[f.k]++; }); return c; }
-const probTotal = ()=>{ const c = probCounts(); return FK.filter(k=>k!="copies").reduce((t,k)=>t+c[k],0); };
+const probTotal = ()=>{ const c = probCounts(); return FKPROB.reduce((t,k)=>t+c[k],0); };
 function renderProblems(P){
   const map = allFlags(), byK = {}; FK.forEach(k=>byK[k]=[]);
   for (const u in map) map[u].forEach(f=>{ if (!isOk(u,f.k)) byK[f.k].push([u,f]); });
@@ -2886,8 +2990,8 @@ function renderProblems(P){
     const out = []; L.forEach(([u,f])=>{ const hit = out.find(g=>f.group.some(x=>g.set.has(x)));
       if (hit) f.group.forEach(x=>hit.set.add(x)); else out.push({set:new Set(f.group)}); });
     return out.map(g=>({group:[...g.set].filter(x=>itemByUid(x))})); };
-  let h = `<h4>Problems</h4><div class="sub">${probTotal()} open (+${byK.copies.length} copies on other pages, overview) · computed live: fixing a problem removes it here and its dot on the canvas</div>
-    <div class="k">Dots on the canvas</div><div class="fvis">${FK.map(k=>`<label title="${esc(FKDESC[k])}"><input type="checkbox" data-vis="${k}" ${FLAGVIS[k]?"checked":""}><i class="dot" style="background:${FLAGC[k]}"></i>${FKSHORT[k]}</label>`).join("")}</div>`;
+  let h = `<h4>Problems</h4><div class="sub">${probTotal()} open · computed live: fixing a problem removes it here and its dot on the canvas</div>
+    <div class="k">Dots on the canvas</div><div class="fvis">${FKPROB.map(k=>`<label title="${esc(FKDESC[k])}"><input type="checkbox" data-vis="${k}" ${FLAGVIS[k]?"checked":""}><i class="dot" style="background:${FLAGC[k]}"></i>${FKSHORT[k]}</label>`).join("")}</div>`;
   const sec = (k, title, bulk, body)=>{ const n = byK[k].length; if (!n) return `<div class="psec empty"><span class="fchip" style="background:${FLAGC[k]}">${FLAGT[k]}</span> 0 ✓</div>`;
     const op = !!probOpen[k];
     return `<div class="psec"><div class="psh" data-tog="${k}">${op?"▾":"▸"} <span class="fchip" style="background:${FLAGC[k]}">${FLAGT[k]}</span> <b>${title}</b></div><div class="pbulk">${bulk}</div>${op?`<div class="plist">${body()}</div>`:""}</div>`; };
@@ -2899,16 +3003,6 @@ function renderProblems(P){
   const sug = byK.label.filter(([u,f])=>f.sugg && !f.onlyOne); // "one of the two" suggestions are never applied in bulk
   h += sec("label", `${byK.label.length} widget(s)`, sug.length?`<button class="tb tbs" data-bulk="rensugg">Apply the ${sug.length} suggested rename(s)</button>`:"",
     ()=>byK.label.map(([u,f])=>row(u, esc(((itemByUid(u).notes||[]).find(n=>/rename|renumber|Text|Numbered|Selects|Label/i.test(n))||"").slice(0,90)), f.sugg && !f.onlyOne?`<button class="tb tbs" data-one="rensugg" data-v="${esc(f.sugg)}" data-u="${u}">→ "${esc(f.sugg)}"</button>`:`<button class="tb tbs" data-one="go" data-u="${u}">Rename →</button>`)).join(""));
-  h += sec("noaction", `${byK.noaction.length} widget(s)`, `<button class="tb tbs" data-bulk="okall" data-k="noaction">Mark all OK</button><button class="tb tbs" data-bulk="delall">Delete all ${byK.noaction.length}</button>`,
-    ()=>byK.noaction.map(([u])=>row(u, KINDNAME[itemByUid(u).kind]||"", `<button class="tb tbs" data-one="addact" data-u="${u}">Add action →</button>`)).join(""));
-  h += sec("nostate", `${byK.nostate.length} button(s)`, `<button class="tb tbs" data-bulk="fbon">Turn feedback on for all ${byK.nostate.length}</button><button class="tb tbs" data-bulk="tog">Make all ${byK.nostate.length} Toggles</button>`,
-    ()=>byK.nostate.map(([u,f])=>row(u, esc(f.gs.join(", ")), `<button class="tb tbs" data-one="fbon" data-u="${u}">Feedback</button><button class="tb tbs" data-one="tog" data-u="${u}">Toggle</button>`)).join(""));
-  const gRow = (f, k)=>{ const it = itemByUid(f.group[0]); return `<div class="prow"><a href="#" data-gsel="${f.group.join(",")}">${esc(lbl(it))} ×${f.group.length} · ${esc(pageName(it.page))}</a><span class="pt"></span><span><button class="tb tbs" data-gsel="${f.group.join(",")}">Select</button><button class="tb tbs" data-gok="${f.group.join(",")}" data-k="${k}">OK</button></span></div>`; };
-  const ds = grpRows(byK.dupsame), sn = grpRows(byK.samename), cp = grpRows(byK.copies);
-  h += sec("dupsame", `${byK.dupsame.length} widget(s) in ${ds.length} group(s)`, `<span class="hint">Select a group → delete the extras (Del) or rename; or mark it OK.</span>`, ()=>ds.map(f=>gRow(f,"dupsame")).join(""));
-  h += sec("samename", `${byK.samename.length} widget(s) in ${sn.length} group(s)`, `<button class="tb tbs" data-bulk="okall" data-k="samename">Mark all OK</button>`, ()=>sn.map(f=>gRow(f,"samename")).join(""));
-  h += sec("copies", `${byK.copies.length} widget(s) in ${cp.length} control(s) · overview`, `<button class="tb tbs" data-bulk="okall" data-k="copies">Mark all OK</button>`,
-    ()=>cp.map(f=>{ const its = f.group.map(itemByUid); return `<div class="prow"><span>${esc(lbl(its[0]))} ×${f.group.length}</span><span class="pt">${[...new Set(its.map(i=>i.page))].map(p=>`<a href="#" data-gsel="${f.group.filter(u=>itemByUid(u).page==p).join(",")}">${esc(pageName(p))}</a>`).join(" ")}</span><span><button class="tb tbs" data-gok="${f.group.join(",")}" data-k="copies">OK</button></span></div>`; }).join(""));
   const md = mxDupProblems();
   h += `<div class="psec"><div class="psh">🎚 <b>Mixer: same names / double sends</b> · ${md.length}</div>${md.length?`<div class="plist">${md.map((m,i)=>`<div class="prow"><span>${esc(m.t)}</span><span></span><span><button class="tb tbs" data-mxgo="${m.ids[0]}">Show in mixer →</button></span></div>`).join("")}</div>`:`<div class="hint">0 found (colours, buses, two sends on one strip to the same bus).</div>`}</div>`;
   const orph = ACT.notInProject.length;
@@ -2940,7 +3034,7 @@ function renderProblems(P){
     if (x=="fbon") feedbackOn(byK.nostate.map(([u])=>u));
     if (x=="tog") makeToggle(byK.nostate.map(([u])=>u)); });
   const oc = P.querySelector("#orph"); if (oc) oc.onchange = ()=>{ commit(()=>{ if (oc.checked) E.orphans = true; else delete E.orphans; }); toast(oc.checked?"Leftover trigger IDs: removed at Push":"Leftover trigger IDs kept", "Ctrl+Z = undo"); };
-  const pc = P.querySelector("#pcopy"); if (pc) pc.onclick = ()=>copyText(["Template Editor · parked comments"].concat(parks.map(([key,t])=>{ const [u,k] = key.split("|"); return `- ${where(itemByUid(u))} #${u} · ${FKSHORT[k]||k}: ${t}`; })).join("\n"));
+  const pc = P.querySelector("#pcopy"); if (pc) pc.onclick = ()=>copyText(["Template Editor · parked comments"].concat(parks.map(([key,t])=>{ const [u,k] = key.split("|"); return `- ${where(itemByUid(u))} · ${FKSHORT[k]||k}: ${t}`; })).join("\n"));
   const ua = P.querySelector("#unokall"); if (ua) ua.onclick = ()=>{ const n = oks.length; commit(()=>{ E.ok = {}; }); toast(`Un-marked ${n}`, "Ctrl+Z = undo"); };
 }
 
@@ -2949,7 +3043,7 @@ const _renderV05 = render;
 render = function(){ _renderV05(); const map = allFlags();
   for (const uid in ELS){ const el = ELS[uid]; const old = el.querySelector(".flagdot"); if (old) old.remove();
     const F = (map[uid]||[]).filter(f=>FLAGVIS[f.k] && !isOk(uid,f.k)); if (!F.length) continue;
-    const d = document.createElement("div"); d.className = "flagdot"; d.title = "Problems: "+F.map(f=>FKSHORT[f.k]).join(", ")+" · click = fix in the sidebar";
+    const d = document.createElement("div"); d.className = "flagdot"; const FP = F.filter(f=>!isHint(f.k)), FH = F.filter(f=>isHint(f.k)); d.title = [FP.length?"Problems: "+FP.map(f=>FKSHORT[f.k]).join(", "):"", FH.length?"Hints: "+FH.map(f=>FKSHORT[f.k]).join(", "):""].filter(Boolean).join(" · ")+" · click = fix in the sidebar";
     F.forEach(f=>{ const b = document.createElement("b"); b.style.background = FLAGC[f.k]; d.appendChild(b); }); el.appendChild(d); } };
 const _tipV05 = tip;
 tip = function(it, e){ _tipV05(Object.assign({}, it, {flags: openFlags(it.uid).map(f=>f.k)}), e); };
@@ -2973,7 +3067,7 @@ renderPanel = function(){
 const _renderActionsV05 = renderActions; // mark every card whose target holds a deleted object (also "#id:param" forms the v03 check missed)
 renderActions = function(P){ _renderActionsV05(P); if (sel.size!=1) return; const uid = [...sel][0], B = draftOf(uid).find(b=>b.g===selG); if (!B) return;
   P.querySelectorAll(".acard").forEach(card=>{ const a = B.a[+card.dataset.i]; if (!a) return; const ids = subjGhostIds(a.subj); if (!ids.length || card.querySelector(".ghostl")) { if (ids.length) card.classList.add("ghost"); return; }
-    card.classList.add("ghost"); card.insertAdjacentHTML("beforeend", `<div class="ghostl">⚠ Deleted object(s) in this target: #${ids.join(", #")}. Pick a new one, or use "Remove deleted targets" (Widget tab → Problems).</div>`); }); };
+    card.classList.add("ghost"); card.insertAdjacentHTML("beforeend", `<div class="ghostl">⚠ ${ids.length} deleted object(s) in this target. Pick a new one, or use "Remove deleted targets" (Widget tab → Problems).</div>`); }); };
 const _cleanEditsV05 = cleanEdits;
 cleanEdits = function(){ for (const uid in E.edits){ const b = rawOf(uid), e = E.edits[uid]; if (!b) continue;
     ["feedback","toggle"].forEach(k=>{ if (k in e && !!e[k]===!!b[k]) delete e[k]; }); }

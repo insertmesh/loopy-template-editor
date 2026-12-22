@@ -9,7 +9,7 @@ Personal project, work in progress. Not made by or connected to A Tasty Pixel.
 ## What it can do
 - Open a `.lpproj` and show its pages, widgets, clips and mixer.
 - Move and resize widgets; edit their actions; add, delete and duplicate widgets; create pages, clips and colours.
-- Bulk tools: find & replace targets, retire a plugin, edit hardware (MIDI controller) bindings.
+- Bulk tools: find & replace (targets, actions, widgets, names, plugins, swap a plugin), edit hardware (MIDI controller) bindings.
 - Controllers view: see a MIDI controller next to the page, click a control to see what it does, remap it. Maps included: APC Key 25 mk2, MPD232, nanoKONTROL2, Circuit Tracks, Haken Slim21.
 - Save back into the same file, or save as a new project.
 

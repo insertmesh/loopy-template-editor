@@ -53,6 +53,9 @@ The label above the selection (for example `x 2 · y 1.25 · 0.5 × 1`) shows th
 ### Stepped dial
 With one stepped dial selected, the Widget tab shows the heading **Stepped dial settings** directly under the label, with its three settings (the values in the file, or the defaults for a new dial): **Perform actions on change**, **Apply on release** and **Title size**. Changing them is an edit like any other (Apply to draft, then save).
 
+### Several widgets
+With several widgets selected (also on different pages), the Widget tab sets one value for all of them: **Label** (**Track name** for clips), **X**, **Y**, **W**, **H**, the widget **colour** and, for clips, the **colour group**. A field where they differ shows **mixed (N)**, with N the number of different values; type a value to set it on all of them. A field that only some of them have (a rotary encoder has no name in the file, a clip has a colour group instead of a widget colour) says **applies to N of M** and changes only those. Each change is one **Ctrl+Z** step.
+
 ### About the grid
 When nothing is selected, the Widget tab names the page and its grid, for example `grid 5 × 3 units`. The editor shows the page grid; it does not change it.
 
@@ -154,7 +157,7 @@ A new clip does not start recording by itself. More about colours (new, rename, 
 
 ## Check your changes, then save
 
-Every change waits in the **Changes** tab until you save. Each line has a **↶** button to undo just that change.
+Every change waits in the **Changes** tab until you save. Each line has a **↶** button to undo just that change. Click a line to jump to that widget, clip or control (see [Load and save](02-load-and-save.md#jumping-to-a-change)).
 
 ![Changes tab with a moved widget and a new page](../images/layout/changes-tab.png)
 

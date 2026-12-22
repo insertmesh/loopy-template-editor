@@ -23,6 +23,17 @@ function teDirOf(a, r){ // {key, vals, d, code} when the action has a direction 
   const key = "Type" in p || d || (c && c.params && "Type" in c.params) ? "Type" : "Action" in p ? "Action" : "";
   return {key, vals: q.values, d, code: key && typeof p[key] == "number" ? p[key] : null, q};
 }
+/* v0.19 build G (TE-98): the names of the "Type" codes, per action. Every action whose catalog entry has a "Type or Action" parameter has its own three words
+   (catalog values: Mute toggle / unmute / mute, Solo toggle / solo / unsolo, Play/Stop toggle / play / stop, Record, Enable/Disable Effect, the Open ... interface
+   actions, Toggle Metronome ...); code 0 = the first word (also when nothing is stored), 1 = the second, 2 = the third, 3 = follows the button.
+   Codes outside 0-3 and actions without such a parameter in the catalog keep their number. The stored numbers are never changed by showing names. */
+function teTypeWords(x){ return x && x.vals && x.vals.length == 3 ? [x.vals[0], x.vals[1], x.vals[2], TE_FOLLOW] : null; }
+function teTypeRaw(a, k, v){ // the raw-values row for the key k of action a: a select with the names, or "" when k holds no named code (the row keeps its number box)
+  if (k != "Type" && k != "Action") return "";
+  const r = typeof resolveR == "function" ? resolveR(a) : null, x = r ? teDirOf(a, r) : null, w = teTypeWords(x);
+  if (!w || x.key != k || typeof v != "number" || v < 0 || v > 3 || Math.floor(v) !== v) return "";
+  return `<select data-k="${esc(k)}" data-ty="n">${w.map((n, i) => `<option value="${i}"${i === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+}
 function teDirWord(x){ // the folded line's verb ("Unmute"), or "" when the action keeps Loopy's own name
   if (!x || !x.d) return "";
   return x.d.w[x.code == null ? 0 : x.code] || "";
@@ -63,11 +74,11 @@ function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names]}
     if (r.name == "Send MIDI Message" && q.name == "Message") return;
     if (/^Type or Action/.test(fk)){ const d = teDirOf(a, r);
       if (!d.key){ unknown.push(q.name + " (" + vals.join(" / ") + "; nothing stored = " + vals[0] + ")"); return; }
-      const seen = (d.d && d.d.seen) || [0], lik = c => seen.indexOf(c) < 0 && d.code !== c ? " (likely)" : "";
+      const tw = teTypeWords(d) || vals;
       const gb = g == null ? null : String(g).split("#")[0], fo = d.d && d.d.follow;
       const f3 = !fo || gb === null || fo.indexOf(gb) >= 0, bad3 = d.code === 3 && !f3;   // follows the button: offered for its gestures; stored with another one = kept and marked
-      const o = [[p[d.key] === undefined ? "" : "0", vals[0]], ["1", vals[1] + lik(1)], ["2", vals[2] + lik(2)]];
-      if (f3 || bad3) o.push(["3", (bad3 ? "⚠ " : "") + TE_FOLLOW + lik(3)]);
+      const o = [[p[d.key] === undefined ? "" : "0", tw[0]], ["1", tw[1]], ["2", tw[2]]];
+      if (f3 || bad3) o.push(["3", (bad3 ? "⚠ " : "") + tw[3]]);
       rows.push(teOptRow(q.name, tip, teOptSel(d.key, o, p[d.key], bad3 ? "Loopy shows no option ticked for this gesture" : ""))); return; }
     if (/^Action \(int: 1=assign/.test(fk)){
       const w = {assign: "set to a value", nudge: "nudge (add / subtract)", toggle: "toggle", save: "save the current value", restore: "restore the saved value"}, n = ["assign", "nudge", "toggle", "save", "restore"];

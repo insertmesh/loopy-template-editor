@@ -57,13 +57,13 @@ def _project_rows(binds, pages, pics, prof):
             names, where = [], []
             for x in a["targets"]:
                 if x.get("gone"):
-                    names.append("deleted object #%s" % x.get("id"))
+                    names.append("deleted object")
                     where.append("")
                 elif x.get("id") is None:
                     names.append(x.get("name") or "")
                     where.append("")
                 else:
-                    names.append(((x.get("type") or "Object") + (" “" + x["name"] + "”" if x.get("name") else " #%s" % x["id"])))
+                    names.append(((x.get("type") or "Object") + (" “" + x["name"] + "”" if x.get("name") else " without name")))
                     pg = page_of.get(x.get("page"))
                     where.append(("page %s %s" % (pg["n"], pg["title"]) if pg and pg["listed"] else
                                   "removed page " + pg["title"] if pg else "not on a page"))
