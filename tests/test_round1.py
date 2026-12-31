@@ -221,13 +221,18 @@ try:
             new_b = [b for b in B if b not in _pl.loads(base.profile_bytes)["Bindings"]]
             subs = [a["Subject"] for b in new_b for a in b["Actions"]]
             ck("the action Subjects hold the REAL ids of the new input and the new bus, no placeholder text is left", subs == ["#%d" % hw, "#%d" % bus] and not any("mx" in x for x in subs), str(subs))
-            ck("the profile is read back with no binding lost", all(b in B for b in _pl.loads(base.profile_bytes)["Bindings"]) and len(B) == len(_pl.loads(base.profile_bytes)["Bindings"]) + 1)
+            kept_b = [b for b in _pl.loads(base.profile_bytes)["Bindings"] if not (str(b["Trigger"]).partition(":")[0].isdigit() and int(str(b["Trigger"]).partition(":")[0]) not in base.objs)]   # TE-116: the save removes leftover triggers
+            ck("the profile is read back with no binding lost but the leftover triggers", all(b in B for b in kept_b) and len(B) == len(kept_b) + 1)
 
     # ------------------------------------------------------------------ B3 leftover trigger IDs
     print("B3) leftover trigger IDs")
     if "orphans" in summ:
         import plistlib
         pay = payload("orphans")
+        w = fresh()
+        r = push(w, pay)
+        ck("leftover triggers alone are no change: a save with nothing else leaves the file untouched", r.get("nothing") is True and sha(w) == src_sha, json.dumps(r)[:200])
+        pay = dict(pay, orphanAlone=True)   # what push() sets for a new file (Save as / Save new version): they are removed
         ob = plistlib.loads(base.profile_bytes)["Bindings"]
         heads = lambda B: [str(b["Trigger"]).partition(":")[0] for b in B]
         left_b = [b for b in ob if heads([b])[0].isdigit() and int(heads([b])[0]) not in base.objs]
@@ -235,9 +240,9 @@ try:
         ck("the sample has leftover trigger IDs, and they are the ones the page counts", left_ids == {int(x) for x in summ["_orph"]["ids"]}, "%d ids / %d bindings" % (len(left_ids), len(left_b)))
         w = fresh()
         pv = lp_push05.preview(w, pay)
-        ck("the preview names the count before the save", any("Removed %d leftover trigger ID(s) (%d binding(s))" % (len(left_ids), len(left_b)) in x for x in pv.get("notes", [])), json.dumps(pv.get("notes")))
+        ck("the preview names the count before the save", any("Removed %d leftover trigger(s)" % len(left_b) in x for x in pv.get("notes", [])), json.dumps(pv.get("notes")))
         r = push(w, pay)
-        ck("the save works and its result carries the count", r.get("ok") is True and any("Removed %d leftover" % len(left_ids) in x for x in r.get("notes", [])), json.dumps(r.get("notes") or r.get("error")))
+        ck("the save works and its result carries the count", r.get("ok") is True and any("Removed %d leftover" % len(left_b) in x for x in r.get("notes", [])), json.dumps(r.get("notes") or r.get("error")))
         p1 = lp_core.read_project(w)
         nb = plistlib.loads(p1.profile_bytes)["Bindings"]
         ck("read back: no leftover trigger ID is left", not [b for b in nb if heads([b])[0].isdigit() and int(heads([b])[0]) not in p1.objs])
@@ -273,7 +278,7 @@ try:
         if r.get("ok"):
             p2 = lp_core.read_project(v)
             nb2 = plistlib.loads(p2.profile_bytes)["Bindings"]
-            ck("an id an object still points at is left in place and named in a warning", any(str(tgt) == heads([b])[0] for b in nb2) and any("left in place" in x and "#%d" % tgt in x for x in r.get("warnings", [])), json.dumps(r.get("warnings")))
+            ck("an id an object still points at is left in place and said in a note (no object number)", any(str(tgt) == heads([b])[0] for b in nb2) and any("stay: something in the file still points at them" in x and "#" not in x for x in r.get("notes", [])), json.dumps(r.get("notes")))
         else:
             ck("variant with an object pointing at a leftover id can be saved", False, json.dumps(r.get("error")))
         shutil.rmtree(tmpd, ignore_errors=True)

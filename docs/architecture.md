@@ -1,6 +1,6 @@
 # Architecture
 
-How the Template Editor is built: one local Python server (standard library only), one browser page, and one shared write path into the Loopy Pro `.lpproj` file. A `.lpproj` is a renamed ZIP that holds `Project.sqlite` plus plists; only Loopy Pro build **725** (2.0.5) is accepted.
+How the Template Editor is built: one local Python server (standard library only), one browser page, and one shared write path into the Loopy Pro `.lpproj` file. A `.lpproj` is a renamed ZIP that holds `Project.sqlite` plus plists; the editor is made for Loopy Pro build **725** (2.0.5); a project of another build is checked first (`structure_check.py`).
 
 Loopy on the iPad saves a project **in place as a package folder** (`X.lpproj/`), which iCloud for Windows shows as a 0-byte file. The editor also opens such a folder, or the zip the iOS Files app makes of it (top folder `X.lpproj/` + `__MACOSX/`, ignored). It reads them through a normal `.lpproj` zip built in `%TEMP%\te_import\` and saves them in place (see "iPad-saved projects").
 
@@ -14,6 +14,7 @@ Loopy on the iPad saves a project **in place as a package folder** (`X.lpproj/`)
 | `editor/lib/lp_core.py` | Reads a project into the page data (`LP_DATA`), layout build, hardware bindings (`build_hw` → `window.LP_HW`). |
 | `editor/lib/save_flow.py` | The save flow (2026-12-14): archive copy / move and pruning, next version name, version text, in-place write for the three file kinds, history CSV. API for the page: `docs/save-flow-api.md`. |
 | `editor/lib/lp_push05.py` | **The one write path** (Push): plan, create/refs, validation. |
+| `editor/lib/lp_targets.py` | The one rule for object numbers in the texts of an action (`#12`, `Group #12:AUDIO`, lists; `Press#2` is a cell). The page has the same rule: `teTargets()` in the base template. |
 | `editor/lib/lpproj_zip.py`, `lp_plist.py` | ZIP re-pack of the `.lpproj`; Loopy-style XML plist writer. |
 | `editor/lib/save_points.py`, `save_points_ui.js` | Loopy save points: read, trim to the newest N / remove all, resources they need; the page's "Save points" dialog (removal is an entry in Changes, not a save of its own). |
 | `editor/lib/draft_flow_page.js`, `save_overhaul_page.js` | The page's edit sequence (Apply to draft, Changes list, removal with dependants, the three save windows, controller shapes / global profiles / save points as entries) and the result / stop dialogs, auto-backup and overlap marks. See "The edit sequence" below. |
@@ -24,10 +25,10 @@ Loopy on the iPad saves a project **in place as a package folder** (`X.lpproj/`)
 | `editor/lib/hw_set.py` | Remap: "this trigger now does exactly these actions" for one controller device file. |
 | `editor/lib/profile_ops.py` | Create, copy, rename and delete controller profiles. |
 | `editor/lib/actions_catalog.json`, `mio_css.css`, `mio_page_code.js` | Action/target catalog; MIDI tab styles and code patched into the page. |
-| `editor/data/hand_notes.json` | Optional notes shown on widgets. |
+| `editor/data/hand_notes.json` | Not read any more (its notes belonged to removed flags). |
 | `controllers/` | One file per controller (`<name>.tecontroller`: MIDI map, layout, photo), the list of shown controllers (`controllers.list.json`), sources (`SOURCES.md`). |
 | `plugins/` | Plugin library (`PLUGIN_LIBRARY.json`), maker and display names (`library_meta.json`), exact plugin states (`plugin_states/`). Captured plugins go to `PLUGIN_LIBRARY_CAPTURED.json`. |
-| `tests/` | `test_save_flow.py` (save flow, runs on `samples/TE_Demo.lpproj`), `test_draft_flow.py` (the page's edit sequence: the real generated page in node with a stubbed DOM, payload equality with the old flow, plugin library removal), `test_ctrl_v2.py`, `test_remap.py`, `test_profiles.py`, `test_globals.py`, `test_plugins.py`, `test_r9.py`, `test_r10.py`, `test_save_points.py`. Run with `PYTHONIOENCODING=utf-8`. Inputs in `TEMPLATES\` (`SAVE_POINTS\` holds two Files-app zips of Loopy-saved projects). |
+| `tests/` | Run all with `py -3 -I -X utf8 tests/run_all.py` (4 files at a time, one line per file, exit code 1 on a failure; `TE_BASE_PROJECT` names the second test project). `test_save_flow.py` (save flow, runs on `samples/TE_Demo.lpproj`), `test_draft_flow.py` (the page's edit sequence: the real generated page in node with a stubbed DOM, payload equality with the old flow, plugin library removal), `test_ctrl_v2.py`, `test_remap.py`, `test_profiles.py`, `test_global_save.py`, `test_plugins.py`, `test_knob_range_speed.py`, `test_save_points.py` (builds its own project with save points and recordings from `samples/TE_Demo.lpproj`). Run with `PYTHONIOENCODING=utf-8`. |
 
 ## The edit sequence (page side)
 One sequence on every page and view: **edit → Apply to draft → Changes list → Save project / Save new version / Save as new project.** The code is `editor/lib/draft_flow_page.js` (appended last to the generated page, so it wraps everything above it) and `save_overhaul_page.js`.
@@ -69,7 +70,7 @@ All write endpoints require the header `X-TE: 1`, a `Host` of `127.0.0.1` or `lo
 
 ## The write path
 Every save goes through `lp_push05.push`. Any failure leaves the project file untouched.
-1. **Build check:** the file must be build `725`.
+1. **Build check:** a project of another build than `725` must pass `structure_check.py` and is written only into a new file; otherwise the save is refused.
 2. **Stale check:** `Info.plist` saved-date, size and SHA-256 must match what the page loaded. The hash decides, because cloud sync tools touch timestamps. A stale file is refused and the page offers **Reload**.
 3. **Plan:** all edits are computed first. Refusals happen here, before any backup.
 4. **Archive** (`save_flow.archive_copy`; rule of 2026-12-14, replaces the RELEASE-only rule): before a Save project replaces a file, **every** project in **any** folder gets one copy of the unedited file in `<its folder>\archive\<stem>_<YYYY-MM-DD_HHMMSS><suffix>` (a package folder is archived as a folder, a Files zip as a zip). The copy is verified by SHA-256 against what the save read; if it cannot be made the save stops before writing. A name clash in the same second gets `-2`, `-3`; nothing is overwritten. Dates appear only in these names. It is made only when there is something valid to write (no copy for "nothing to write", and none is left behind when validation or the final replace fails).

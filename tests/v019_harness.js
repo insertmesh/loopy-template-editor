@@ -33,8 +33,10 @@ const fetchImpl = async (u) => ({ok: true, json: async () => ({ok: true, items: 
   const scan = (label) => {
     where.n++;
     for (const [k, e] of Object.entries(pg.els)) for (const v of [e.innerHTML, e.textContent]) {
-      if (!v) continue;
+      // no "#123" in the raw text = none in the visible text either (tags become spaces): skips the slow search, same result
+      if (!v || !/#\d{3}/.test(v)) continue;
       const t = visible(v), re = /.{0,40}#\d{3,}(?![0-9a-fA-F]).{0,25}/g; let m;
+      if (!/#\d{3,}(?![0-9a-fA-F])/.test(t)) continue;                 // the same number without its context: none = the slow search finds none
       while ((m = re.exec(t))) { const key = label.split(" ")[0] + "|" + k + "|" + m[0].replace(/\d{3,}/g, "N").replace(/[A-Za-z\u0080-\uffff]+/g, "w").replace(/\s+/g, " "); if (!hits.has(key)) hits.set(key, label + " [" + k + "] " + JSON.stringify(m[0])); }
     }
   };

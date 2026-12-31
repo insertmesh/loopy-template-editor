@@ -18,10 +18,10 @@ let nameOf; const isGhost = s => /⚠/.test(nameOf(s));
 const KINDNAME = {button:"Button", track:"Clip", slider:"Slider", text:"Text", buttongrid:"Button grid", steppeddial:"Stepped dial", xypad:"XY pad", clipslicer:"Clip slicer"};
 const clone = o=>JSON.parse(JSON.stringify(o));
 `, ctx);
+vm.runInContext(cut("const KNOWN = ACT.known", "let undoS"), ctx, {filename: "page:isTested"});
 vm.runInContext(cut("const RS = ACT.research", "/* gestures: what this widget type offers") + "\nnameOf = nameOfV3;", ctx, {filename: "page:targets"});
 vm.runInContext(cut("/* gestures: what this widget type offers", "// manual trigger name") , ctx, {filename: "page:gestures"});
 vm.runInContext(cut("function fileGesture(t)", "function gestureOptions"), ctx, {filename: "page:fileGesture"});
-vm.runInContext(cut("function isTested(kind, g, act)", "let undoS"), ctx, {filename: "page:isTested"});
 vm.runInContext(cut("const MIDI_T", "function paramRows"), ctx, {filename: "page:midi"});
 vm.runInContext(cut("function makeActionR(r)", "function renderPageActions"), ctx, {filename: "page:makeAction"});
 vm.runInContext(cut("function gesturesFor(it)", "function copyActions(it, g)"), ctx, {filename: "page:gesturesFor"});
@@ -44,6 +44,7 @@ function undo(){ if(!undoS.length) return; redoS.push(snap()); E=JSON.parse(undo
 function setDraft(uid, fn){ commit(()=>{ E.drafts=E.drafts||{}; const L=clone(draftOf(uid)); fn(L); E.drafts[uid]=L; }); }
 function toast(t, body){ toasts.push(t + " | " + (body||"")); }
 function updateClipChip(){}
+let openPick = null;
 function spGuessHome(it){ return {id:null, why:""}; }
 let untestedG = [], ACLIP = null;
 function smartPaste(uids, mode, clip){ clip = clip || ACLIP; return spPasteCommit(uids.map(u=>({uid:u, binds:clip.bindings})), mode, clip, [], {}); }  // what the page does when the copy has no home to remap
@@ -123,7 +124,7 @@ ids.forEach(u => F("draftOf")(u).forEach(b => { if (b.a.length >= 2) groups.push
 const hasInf = (u, g) => F("draftOf")(u).find(b => b.g === g).a.some(a => Object.values(a.p || {}).some(v => v === -Infinity));
 const gi = groups.find(x => hasInf(x[0], x[1])) || groups[0], gp = groups.find(x => x[0] !== gi[0] && !hasInf(x[0], x[1])) || groups.find(x => x[0] !== gi[0]);
 O.groups = groups.length; O.src = {uid: gi[0], g: gi[1], n: gi[2], hasInf: hasInf(gi[0], gi[1])}; O.dst = {uid: gp[0], g: gp[1], n: gp[2]};
-const stubP = {querySelector: () => null};
+const stubP = {querySelector: () => null, querySelectorAll: () => []};
 F("var __P = " + JSON.stringify({}) + ";");
 ctx.__stub = stubP;
 const grp = (uid, g) => F("draftOf")(uid).find(b => b.g === g);
@@ -170,6 +171,27 @@ const undoN = () => F("undoS.length");
   const dis = html => [...html.matchAll(/<button[^>]*data-(acall|agrp)="(\w+)"[^>]*?( disabled)?>/g)].map(m => m[1] + ":" + m[2] + (m[3] ? ":off" : ":on"));
   O.barStates = {n0: dis(bar(u, g, 0)), n1: dis(bar(u, g, 1)), n3: dis(bar(u, g, 3))};
   F("ACLIP = null"); O.barStatesNoClip = {n3: dis(bar(u, g, 3)), n0: dis(bar(u, g, 0))}; }
+/* ---------- one action: Copy / Paste next to Duplicate (TE-158) ---------- */
+{ const [u, g] = gi, [u2, g2] = [gp[0], gp[1]], P1 = O.one = {};
+  ctx.__stub = {querySelector: () => null, querySelectorAll: () => []};
+  F("ACLIP = null"); const off = F(`teActPasteBtn(${JSON.stringify(g)}, 0)`); P1.off = off;
+  const s0 = clone(grp(u, g).a), d0 = clone(grp(u2, g2).a), k = s0.length - 1;
+  const uc = undoN(); F(`teActCopy(__stub, ${JSON.stringify(u)}, ${JSON.stringify(g)}, ${k})`); const clip = F("ACLIP");
+  P1.copy = {bindings: clip.bindings.length, n: clip.bindings[0].a.length, same: clip.bindings[0].a[0].act === s0[k].act && clip.bindings[0].a[0].subj === s0[k].subj, independent: clip.bindings[0].a[0] !== grp(u, g).a[k], src: Array.isArray(clip.bindings[0].a[0].src), noUndo: undoN() === uc};
+  P1.on = F(`teActPasteBtn(${JSON.stringify(g2)}, 0)`);
+  F(`teColSet(${JSON.stringify(u2)}, ${JSON.stringify(g2)}, 1, true)`);   // the 2nd action is collapsed: its mark has to follow it
+  const u0 = undoN(); F(`teActPaste(${JSON.stringify(u2)}, ${JSON.stringify(g2)}, 0)`); const a = grp(u2, g2).a;
+  const key = x => JSON.stringify([x.act, x.subj, x.t]);
+  P1.paste = {uid: u2, g: g2, below: a.length === d0.length + 1 && key(a[0]) === key(d0[0]) && key(a[1]) === key(s0[k]) && d0.slice(1).every((x, i) => key(a[i + 2]) === key(x)), steps: undoN() - u0,
+    marks: [...(F("teColStore")()[u2 + "|" + g2] || [])], sourceUntouched: JSON.stringify(grp(u, g).a) === JSON.stringify(s0), draft: a, list: clone(F("draftOf")(u2))};
+  F("undo()"); P1.paste.afterUndo = grp(u2, g2).a.length === d0.length;
+  F("teColStore()")[u2 + "|" + g2] = undefined;
+  // Paste all takes the single action too: at the end, and into an emptied group
+  run(u2, g2, "paste"); P1.pasteAll = grp(u2, g2).a.length === d0.length + 1 && key(grp(u2, g2).a[d0.length]) === key(s0[k]); F("undo()");
+  run(u2, g2, "rm"); run(u2, g2, "paste"); P1.intoEmpty = grp(u2, g2).a.length === 1 && key(grp(u2, g2).a[0]) === key(s0[k]); F("undo()"); F("undo()");
+  // a whole group on the clipboard goes below the action as a block
+  run(u, g, "copy"); F(`teActPaste(${JSON.stringify(u2)}, ${JSON.stringify(g2)}, 0)`); const b = grp(u2, g2).a;
+  P1.block = b.length === d0.length + s0.length && s0.every((x, i) => key(b[1 + i]) === key(x)); F("undo()"); }
 out.toasts = F("toasts");
 // -Infinity survives the page-side deep copy? (it does not: that is why the writer takes it back from the saved action)
 out.cloneInf = JSON.stringify(JSON.parse(JSON.stringify({x: -Infinity})));

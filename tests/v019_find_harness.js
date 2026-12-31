@@ -17,122 +17,100 @@ const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|a
   const R = pg.R, J = pg.J, els = pg.els;
   ck("0.1 the generated page runs without a startup error", pg.errs.length === 0, pg.errs.join(" | "));
   R("mode='setup'");
-  const mbox = () => els.mbox.innerHTML, prev = () => els.frprev.innerHTML;
-  const open = () => R("frOpen(null)");
-  const setup = (type, find) => { open(); R(`FR.type=${JSON.stringify(type)}; FR.find=${JSON.stringify(find || "")}; FR.hw=false; FR.fpage=-1; FR.fcol=""; FR.fwk=""; FR.fnm="is"; FR.fnt=""; FR.fkind="all"; FR.scope="project"; FR.repOpen=false; FR.repl=""; frRender(); ` + (find ? "frFind()" : "frDraw()")); };
+  const mbox = () => els.mbox.innerHTML, prev = () => els.frprev.innerHTML, rep = () => els.frrp.innerHTML;
+  /* a search as the popup holds it: the Type, the What and the filters; everything else at its start value */
+  const setup = (type, find, f, more) => { R("mode='setup'; FR_LAST=null; frOpen(null)"); R(`Object.assign(FR, {type:${JSON.stringify(type)}, find:${JSON.stringify(find === undefined ? "@any" : find)}, f:${JSON.stringify(f || {})}, rows:[], scope:"project", uids:null, rmode2:"", repl:"", repOpen:false, aopt:"", aval:"", oval:null}, ${JSON.stringify(more || {})}); frNewValue(); frRender(); frFind()`); };
+  const open = () => R("mode='setup'; FR_LAST=null; frOpen(null)");
   const shown = () => J("frShown().map(x=>x.r.uid)");
   const pageOf = u => R(`itemByUid(${JSON.stringify(u)}).page`);
   const labelOf = u => R(`String(itemByUid(${JSON.stringify(u)}).label||"")`);
-  const tickedUids = () => J("[...FR.tick].map(i=>FR.rows[i]).filter(r=>r&&!r.hw).map(r=>r.uid)");
+  const byColor = id => setup("target", "colorgroup", {tcol: String(id)});
 
   /* choose a colour that has hits on several pages, and another one to replace it with */
   const cols = J("RT.colors");
-  const info = cols.map(c => { setup("colors", "Group #" + c.id); const u = J("FR.rows.map(r=>r.uid)"); return {c, n: u.length, pages: [...new Set(u.map(pageOf))]}; });
+  const own = c => { setup("target", "colorgroup", {tname: {m: "is", t: c.name}}); const u = shown(); return {c, n: u.length, pages: [...new Set(u.map(pageOf))]}; };
+  const info = cols.map(own);
   const A = info.filter(x => x.pages.length >= 2 && x.n >= 5).sort((a, b) => b.n - a.n)[0];
   const B = info.find(x => x.c.id !== A.c.id && x.n >= 1);
   ck("0.2 the sample has a Color with actions on 2+ pages (the test data)", !!A && !!B, info.map(x => [x.c.name, x.n, x.pages]));
   const tokA = "Group #" + A.c.id, tokB = "Group #" + B.c.id;
+  const findA = (more, f) => setup("target", "colorgroup", Object.assign({tname: {m: "is", t: A.c.name}}, f || {}), more);
 
   /* 1. types */
   open();
-  const typeOpts = (mbox().match(/<select id="frtype"[^>]*>(.*?)<\/select>/) || [, ""])[1].match(/<option value="([^"]*)"[^>]*>([^<]*)</g) || [];
-  ck("1.1 the type picker holds Targets, Colors, Action, Gesture, Widget, Names, Plugin, Controller bindings, MIDI (in that order; the last two are build F)", typeOpts.map(o => o.replace(/<[^>]*>|^.*>/g, "").replace(/<$/, "")).join("|") === "Targets|Colors|Action|Gesture|Widget|Names|Plugin|Controller bindings|MIDI", typeOpts);
+  const typeOpts = [...(mbox().match(/<select id="frtype"[^>]*>(.*?)<\/select>/) || [, ""])[1].matchAll(/<option [^>]*>([^<]*)</g)].map(m => m[1]);
+  ck("1.1 the type picker: Widget / clip, Plugin, Target, Action, Gesture, Controller bindings, MIDI", typeOpts.join("|") === "Widget / clip|Plugin|Target|Action|Gesture|Controller bindings|MIDI", typeOpts);
   ck("1.2 no placeholder text", !/coming soon|not built|todo/i.test(mbox()), "");
   ck("1.3 the popup has a What picker, Find, Select ticked, Replace…", /id="frwhat"/.test(mbox()) && /id="frfind"/.test(mbox()) && /id="frselect"[^>]*>Select ticked</.test(mbox()) && /id="frrepl"[^>]*>Replace…</.test(mbox()));
-  setup("targets");
-  ck("1.4 Targets: the What picker holds every kind of target (Colours, Effects, Buses ... by name)", /optgroup label="Colours"/.test(mbox()) && /optgroup label="Effects"/.test(mbox()) && /optgroup label="Buses"/.test(mbox()) && /optgroup label="Pages"/.test(mbox()));
-  const what = t => { setup(t); return els.mbox.innerHTML.match(/<select id="frwhat"[^>]*>(.*?)<\/select>/)[1]; };
-  const colOpts = what("colors").match(/<option value="Group #\d+">[^<]+<\/option>/g) || [];
-  ck("1.5 Colors: the What picker lists the Loopy Colors by name, nothing else", colOpts.length === cols.length && !/optgroup/.test(what("colors")) && cols.every(c => what("colors").includes(">" + c.name + "<")), colOpts.length);
-  ck("1.6 switching the type clears the What and the hit list", (() => { setup("targets", tokA); const n1 = R("FR.rows.length"); R("document.getElementById('frtype').value='colors'; document.getElementById('frtype').onchange()"); return n1 > 0 && R("FR.type") === "colors" && R("FR.find") === "" && R("FR.rows.length") === 0; })());
+  setup("target");
+  ck("1.4 Target: the What picker holds the kinds of target in three groups, with counts", /optgroup label="Mixer"/.test(mbox()) && /optgroup label="Clips"/.test(mbox()) && /optgroup label="Other"/.test(mbox()) && />Color group \(\d+\)</.test(mbox()));
+  ck("1.5 the Target Color filter lists the Loopy Colors by name", (() => { setup("target", "colorgroup"); const h = String(els.frfilters2.innerHTML), list = (h.match(/data-frf="tcol"[^>]*>(.*?)<\/select>/) || [, ""])[1]; return cols.some(c => list.includes(">" + c.name + "<")); })());
+  ck("1.6 switching the type clears the What, the filters and the hit list of the old one", (() => { findA(); R("document.getElementById('frtype').value='plugin'; document.getElementById('frtype').onchange()"); return R("FR.type") === "plugin" && R("FR.find") === "@any" && J("Object.keys(FR.f)").length === 0 && J("FR.rows.every(r=>r.plug)"); })());
 
-  /* 2. filters: always the same row; greyed when they cannot apply */
-  const ids = h => (h.match(/id="frl(?:pg|col|kind|name)"/g) || []).join(",");
-  setup("targets"); const hT = mbox(); setup("colors"); const hC = mbox();
-  ck("2.1 the filter row is the same for both types (page, Loopy Color, widget kind, name)", ids(hT) === 'id="frlpg",id="frlcol",id="frlkind",id="frlname"' && ids(hT) === ids(hC), [ids(hT), ids(hC)]);
-  const off = (h, id) => new RegExp('<select id="' + id + '" disabled').test(h);
-  ck("2.2 Targets: no filter is greyed out", !off(hT, "frfp") && !off(hT, "frfc") && !off(hT, "frfw") && !off(hT, "frfm") && !/<input type="text" id="frfn" value="" disabled/.test(hT));
-  ck("2.3 Colors: only the Loopy Color filter is greyed out (disabled, faded); the others stay", off(hC, "frfc") && !off(hC, "frfp") && !off(hC, "frfw") && !off(hC, "frfm") && /id="frlcol"[^>]*opacity:\.4/.test(hC) && !/id="frlpg"[^>]*opacity:\.4/.test(hC), "");
-  ck("2.4 the name filter offers is exactly / contains / does not contain", /is exactly/.test(hT) && />contains</.test(hT) && /does not contain/.test(hT));
-  setup("colors", tokA); R("FR.fcol=" + JSON.stringify(String(B.c.id)) + "; frFind()");
-  ck("2.5 a greyed filter is ignored: Colors with a Loopy Color value in the field finds the same hits", R("FR.rows.length") === A.n && shown().length === A.n, [R("FR.rows.length"), A.n]);
+  /* 2. filters: the name of the property they belong to */
+  setup("target"); const hT = String(els.frfilters2.innerHTML);
+  ck("2.1 Target: Widget page, Widget Color, Widget name, Widget kind, then the target's own filters", ["Widget page", "Widget Color", "Widget name", "Widget kind", "Target name", "Target Color"].every(t => hT.includes(">" + t + "<")), "");
+  setup("widget"); const hW = String(els.frfilters2.innerHTML);
+  const wW = String(mbox());                                        // v0.20.008: the name is a level of the What picker, not a Where filter
+  ck("2.2 Widget / clip has the widget filters only", hW.includes(">Widget page<") && !/>Target /.test(hW) && !/>Gesture</.test(hW));
+  ck("2.3 the name level offers is exactly / contains / does not contain", /data-frm="wname"/.test(wW) && /is exactly/.test(wW) && />contains</.test(wW) && /does not contain/.test(wW));
 
   /* 3. hit list = rows by name */
-  setup("colors", tokA);
-  ck("3.1 Colors find: one row per action that targets that Color, all ticked", R("FR.rows.length") === A.n && R("FR.tick.size") === A.n && R("FR.rows.every(r=>frMatch(r.old, FR.find))"), [R("FR.rows.length"), A.n]);
-  const r0 = J("(()=>{ const r = FR.rows[0], it = itemByUid(r.uid); return {w: it.label||KINDNAME[it.kind], p: pageName(it.page), g: gLabel(it, r.g), a: r.act}; })()");
-  const row1 = (prev().match(/<tr[\s\S]*?<\/tr>/) || [""])[0], cells = (row1.match(/<td[^>]*>([\s\S]*?)<\/td>/g) || []).map(c => c.replace(/<[^>]*>/g, ""));
-  ck("3.2 a hit row = widget by name · page · gesture · action in words", cells[1] === r0.w && cells[2] === r0.p && cells[3] === r0.g && cells[4] === r0.a, [cells, r0]);
+  findA();
+  const nRows = R("FR.rows.length");
+  ck("3.1 Target find: one row per action that reaches that Color, the shown ones ticked", R("frShown().length") === A.n && R("FR.tick.size") === A.n, [R("frShown().length"), A.n]);
+  const r0 = J("(()=>{ const r = frShown()[0].r, it = itemByUid(r.uid); return {w: it.label||KINDNAME[it.kind], p: pageName(it.page), g: gLabel(it, r.g), a: frDesc(r.a)}; })()");
+  const row1 = (prev().match(/<tbody[^>]*>(<tr[\s\S]*?<\/tr>)/) || [, ""])[1], cells = (row1.match(/<td[^>]*>([\s\S]*?)<\/td>/g) || []).map(x => x.replace(/<[^>]*>/g, ""));
+  ck("3.2 a hit row = Found, Where (widget · page · gesture), Now (action → target)", />Found</.test(prev()) && />Where</.test(prev()) && />Now</.test(prev()) && cells[2] === [r0.w, r0.p, r0.g].join(" · ") && cells[3].replace(/&amp;/g, "&") === r0.a, [cells, r0]);
   ck("3.3 hit rows hold no object number", !NUM.test(visible(prev())) && !NUM.test(visible(mbox())), visible(prev()).match(/.{0,30}#\d{3,}.{0,20}/));
-  ck("3.4 the count and Select all / none shown are there", /id="frsa"/.test(prev()) && /id="frsn"/.test(prev()) && /id="frnt"/.test(prev()) && els.frnt.textContent === A.n + " ticked", els.frnt.textContent);
+  ck("3.4 the sentence, the count and Select all / none shown are there", /id="frsent"/.test(prev()) && /id="frsa"/.test(prev()) && /id="frsn"/.test(prev()) && els.frnt.textContent === A.n + " ticked", els.frnt.textContent);
   R("document.getElementById('frsn').onclick()");
   ck("3.5 Select none shown unticks, Select all shown ticks again", R("FR.tick.size") === 0 && els.frnt.textContent === "0 ticked" && (R("document.getElementById('frsa').onclick()"), R("FR.tick.size") === A.n));
-  setup("targets", tokA);
-  ck("3.6 Targets find with the same Color gives the same hits", R("FR.rows.length") === A.n);
-  const effTok = J("frTargets().find(x=>x.g=='Effects')"), effHits = (() => { setup("targets", effTok.v); return R("FR.rows.length"); })();
-  ck("3.7 Targets can find an effect (other target kinds work as before)", effHits >= 0 && !NUM.test(visible(mbox())), effHits);
+  setup("target", "effect");
+  ck("3.6 Target finds effects too, by name", R("frShown().length") >= 0 && !NUM.test(visible(prev())));
 
   /* 4. filters */
-  setup("targets", tokA);
-  const total = R("FR.rows.length");
-  const pgs = J("[...new Set(FR.rows.map(r=>itemByUid(r.uid).page))]");
-  R(`FR.fpage=${pgs[0]}; frFind()`);
-  ck("4.1 page filter: only rows on that page, only those ticked", shown().length > 0 && shown().length < total && shown().every(u => pageOf(u) === pgs[0]) && R("FR.tick.size") === shown().length, [shown().length, total]);
-  const onThatPage = J(`FR.rows.filter(r=>itemByUid(r.uid).page===${pgs[0]}).length`);
-  ck("4.2 page filter keeps every row of that page", shown().length === onThatPage, [shown().length, onThatPage]);
-  R("FR.fpage=-1; frFind()");
-  const kinds = J("[...new Set(FR.rows.map(r=>itemByUid(r.uid).kind))]");
-  const k0 = kinds[0], nK = J(`FR.rows.filter(r=>itemByUid(r.uid).kind==${JSON.stringify(k0)}).length`);
-  R(`FR.fwk=${JSON.stringify(k0)}; frFind()`);
-  ck("4.3 widget kind filter", shown().length === nK && shown().every(u => R(`itemByUid(${JSON.stringify(u)}).kind`) === k0) && (kinds.length < 2 || nK < total), [shown().length, nK, kinds]);
-  R('FR.fwk=""; frFind()');
-  /* Loopy Color filter (Targets): a clip in that colour, or a widget whose actions point at it */
-  const colHits = x => J(`(()=>{ FR.fcol=${JSON.stringify(String(x))}; frFind(); const o = shown(); FR.fcol=""; return o; })()`.replace("shown()", "frShown().map(x=>x.r.uid)"));
-  const colRes = cols.map(c => [c.id, colHits(c.id)]);
-  const colOK = colRes.every(([id, us]) => us.every(u => J(`frItemColours(itemByUid(${JSON.stringify(u)}))`).includes(String(id))));
-  ck("4.4 Loopy Color filter: every shown row's widget is in / points at that Color", colOK && colRes.some(([, us]) => us.length > 0), colRes.map(([i, u]) => [i, u.length]));
-  ck("4.5 Loopy Color filter narrows the list (not every Color gives every row)", colRes.some(([, us]) => us.length < total), total);
-  /* name filter: 3 modes, checked against a plain count */
-  const labs = J("FR.rows.map(r=>String(itemByUid(r.uid).label||'').trim())");
+  findA(); const total = R("frShown().length");
+  const pgs = J("[...new Set(frShown().map(x=>itemByUid(x.r.uid).page))]");
+  const onPage = shown().filter(u => pageOf(u) === pgs[0]).length;
+  findA(null, {wpage: String(pgs[0])});
+  ck("4.1 Widget page filter: only rows on that page, all of them, ticked", shown().length === onPage && shown().every(u => pageOf(u) === pgs[0]) && R("FR.tick.size") === onPage && onPage < total, [shown().length, onPage, total]);
+  findA();
+  const kinds = J("[...new Set(frShown().map(x=>itemByUid(x.r.uid).kind))]"), k0 = kinds[0];
+  const nK = J(`frShown().filter(x=>itemByUid(x.r.uid).kind==${JSON.stringify(k0)}).length`);
+  findA(null, {wkind: k0});
+  ck("4.3 Widget kind filter", shown().length === nK && shown().every(u => R(`itemByUid(${JSON.stringify(u)}).kind`) === k0), [shown().length, nK, kinds]);
+  const colHits = x => { setup("target", "@any", {wcol: String(x)}); return shown(); };
+  const colRes = cols.map(x => [x.id, colHits(x.id)]);
+  ck("4.4 Widget Color filter: every shown row's widget is in / points at that Color", colRes.every(([id, us]) => us.every(u => J(`frItemColours(itemByUid(${JSON.stringify(u)}))`).includes(String(id)))) && colRes.some(([, us]) => us.length > 0), colRes.map(([i, u]) => [i, u.length]));
+  findA(); const labs = shown().map(u => labelOf(u).trim());
   const L = labs.find(l => l.length >= 1 && labs.some(m => m !== l)) || labs[0], sub = L.slice(0, 1);
-  const nm = (mode, txt) => { R(`FR.fnm=${JSON.stringify(mode)}; FR.fnt=${JSON.stringify(txt)}; frFind()`); return shown().map(labelOf); };
+  const nm = (mode, txt) => { findA(null, {wname: {m: mode, t: txt}}); return shown().map(labelOf); };
   const isR = nm("is", L), hasR = nm("has", sub), notR = nm("not", sub);
   ck("4.6 name 'is exactly' (any case)", isR.length === labs.filter(l => l.toLowerCase() === L.toLowerCase()).length && isR.every(l => l.trim().toLowerCase() === L.toLowerCase()), [isR.length, L]);
-  ck("4.7 name 'contains' (any case)", hasR.length === labs.filter(l => l.toLowerCase().includes(sub.toLowerCase())).length && hasR.every(l => l.toLowerCase().includes(sub.toLowerCase())), [hasR.length, sub]);
-  ck("4.8 name 'does not contain' is the rest of 'contains'", notR.length === total - hasR.length && notR.every(l => !l.toLowerCase().includes(sub.toLowerCase())), [notR.length, hasR.length, total]);
+  ck("4.7 name 'contains' (any case)", hasR.length === labs.filter(l => l.toLowerCase().includes(sub.toLowerCase())).length, [hasR.length, sub]);
+  ck("4.8 name 'does not contain' is the rest of 'contains'", notR.length === total - hasR.length, [notR.length, hasR.length, total]);
   ck("4.9 exactly <= contains; empty text = no name filter", isR.length <= hasR.length && nm("is", "").length === total && nm("not", "  ").length === total);
-  R('FR.fnm="is"; FR.fnt=""; frFind()');
-  /* combined + Clear filters */
-  R(`FR.fpage=${pgs[0]}; FR.fwk=${JSON.stringify(k0)}; FR.fnm="has"; FR.fnt=${JSON.stringify(sub)}; frFind()`);
-  const both = shown();
-  ck("4.10 filters combine (page + kind + name)", both.every(u => pageOf(u) === pgs[0] && R(`itemByUid(${JSON.stringify(u)}).kind`) === k0 && labelOf(u).toLowerCase().includes(sub.toLowerCase())), both.length);
-  R('FR.fpage=-1; FR.fwk=""; FR.fnt=""; FR.fnm="is"; frFind()');
-  /* the filter row reacts to the type: Colors ignores the colour filter even when set */
-  R('FR.type="colors"; FR.fcol="x"; FR.fwk=""; FR.fnt=""');
-  ck("4.11 greyed filters count as empty", R("frEff().col") === "" && R("frFilterOn('color')") === false && R("frFilterOn('page')") === true);
-  R('FR.type="targets"; FR.fcol=""');
+  findA(null, {wpage: String(pgs[0]), wkind: k0, wname: {m: "has", t: sub}});
+  ck("4.10 filters combine (page + kind + name)", shown().every(u => pageOf(u) === pgs[0] && R(`itemByUid(${JSON.stringify(u)}).kind`) === k0 && labelOf(u).toLowerCase().includes(sub.toLowerCase())), shown().length);
 
-  /* 5. hardware rows only when asked; hidden by the widget filters */
-  setup("targets", tokA); const nPlain = R("FR.rows.length");
-  R("frFind()"); const nHw = R("FR.rows.filter(r=>r.hw).length");
-  ck("5.1 (build F) Targets lists widgets only: the 'include hardware bindings' box is gone, controller bindings have their own type", nHw === 0 && nPlain >= 1 && R("FR.rows.length") === nPlain && !NUM.test(visible(prev())) && !/frhw/.test(mbox()), [nPlain, nHw]);
-  R(`FR.fwk=${JSON.stringify(k0)}; frFind()`);
-  ck("5.2 a widget filter hides hardware rows (they have no widget)", J("frShown().map(x=>x.r)").every(r => !r.hw), "");
-  R('FR.fwk=""; FR.hw=false');
+  /* 5. controller bindings have their own type */
+  findA();
+  ck("5.1 Target lists widget actions only", R("frShown().every(x=>!x.r.hw && !x.r.bnd)") && !/frhw/.test(mbox()));
 
   /* 6. Select ticked across pages */
-  setup("colors", tokA);
-  const allU = J("FR.rows.map(r=>r.uid)"), pgsAll = [...new Set(allU.map(pageOf))];
-  const untick = J("FR.rows.findIndex(r=>true)"); R(`FR.tick.delete(${untick})`);
+  findA();
+  const allU = shown(), pgsAll = [...new Set(allU.map(pageOf))];
+  const untick = J("frShown()[0].i"), unUid = allU[0]; R(`FR.tick.delete(${untick})`);
   const expect = [...new Set(J("[...FR.tick].map(i=>FR.rows[i].uid)"))];
   els.modal.style.display = "flex";
   R("frSelectTicked()");
   ck("6.1 Select ticked closes the popup", els.modal.style.display === "none");
   const selNow = J("[...sel]");
   ck("6.2 it selects the widgets of the ticked rows, on every page", selNow.length === expect.length && expect.every(u => selNow.includes(u)) && new Set(selNow.map(pageOf)).size === pgsAll.length && pgsAll.length >= 2, [selNow.length, expect.length]);
-  ck("6.3 the widget of an unticked row (and no other widget) is not selected unless another ticked row points at it", (() => { const un = allU[untick]; return expect.includes(un) === selNow.includes(un); })());
+  ck("6.3 the widget of an unticked row is not selected unless another ticked row points at it", expect.includes(unUid) === selNow.includes(unUid));
   const perPage = {}; selNow.forEach(u => { perPage[pageOf(u)] = (perPage[pageOf(u)] || 0) + 1; });
-  ck("6.4 per-page counts", Object.keys(perPage).every(p => R(`selOnPage(${p})`) === perPage[p]) && R(`selOnPage(${J("D.pages.length") + 5})`) === 0, perPage);
+  ck("6.4 per-page counts", Object.keys(perPage).every(x => R(`selOnPage(${x})`) === perPage[x]) && R(`selOnPage(${J("D.pages.length") + 5})`) === 0, perPage);
   /* page buttons: small count only when > 0 */
   const mkBtn = j => { const b = {dataset: {pg: String(j)}, id: "", kids: [], querySelector(s) { return this.kids.find(k => /selcnt/.test(k.className)) || null; }, appendChild(c) { this.kids.push(c); return c; }, classList: {add() {}, remove() {}, toggle() {}, contains() { return false; }}}; return b; };
   const btns = J("D.pages.map((p,i)=>i)").map(mkBtn); els.pagebar.children = btns;
@@ -146,16 +124,15 @@ const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|a
   ck("6.8 mode switches to Setup", R("mode") === "setup");
   R("mode='play'; setMode('play')"); R("frOpen(null)"); R("frFind()"); R("frSelectTicked()");
   ck("6.9 Select ticked from Play mode switches to Setup and selects", R("mode") === "setup" && R("sel.size") > 0, R("mode"));
-  R("mode='setup'");
-  /* Reopen: last search, until the project changes */
+  findA();
   R("frOpen(null)");
-  ck("6.10 opening again shows the last search and hit list (type, What, rows, ticks)", R("FR.type") === "colors" && R("FR.find") === tokA && R("FR.rows.length") === A.n && /<tr/.test(prev()) && els.frwhat.value === tokA, [R("FR.find"), R("FR.rows.length")]);
+  ck("6.10 opening again shows the last search and hit list (type, What, filters, rows, ticks)", R("FR.type") === "target" && R("FR.find") === "colorgroup" && R("frShown().length") === A.n && /<tr/.test(prev()), [R("FR.find"), R("frShown().length")]);
   R("closeModal()"); R("commit(()=>{ const u = [...sel][0]; E.edits[u] = Object.assign(E.edits[u]||{}, {label:'Renamed for the test'}); })");
   R("frOpen(null)");
-  ck("6.11 after the project changed the popup starts empty", R("FR.find") === "" && R("FR.rows.length") === 0);
+  ck("6.11 after the project changed the popup starts fresh (every target, no filter)", R("FR.find") === "@any" && J("Object.keys(FR.f)").length === 0);
   R("undo(); closeModal()");
   R("frOpen(['" + selNow[0] + "'])");
-  ck("6.12 opened for selected widgets (right-click) it starts fresh and scoped to them", R("FR.scope") === "sel" && R("FR.find") === "" && R("FR.uids.length") === 1);
+  ck("6.12 opened for selected widgets (right-click) it starts fresh and scoped to them", R("FR.scope") === "sel" && R("FR.uids.length") === 1 && R("frShown().length") > 0 && J("frShown().map(x=>x.r.uid)").every(u => u === selNow[0]));
   R("closeModal()");
 
   /* 7. several widgets on several pages in the side panel */
@@ -204,7 +181,7 @@ const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|a
   ck("7.9 Revert puts the edits of every selected widget back, on every page", dupSrc.every(u => labelOf(u) !== "Changed for the test"), dupSrc.map(labelOf));
   R("undo(); undo()");
   const delSrc = [plainP[0], plainP[1]];
-  R(`sel=new Set(${JSON.stringify(delSrc)}); tab="w"; renderPanel(); deleteSel()`);
+  R(`sel=new Set(${JSON.stringify(delSrc)}); tab="w"; renderPanel(); deleteSel()`); pg.answer();
   ck("7.10 Delete removes the selected widgets of every page", delSrc.every(u => J(`E.edits[${JSON.stringify(u)}]`) && J(`E.edits[${JSON.stringify(u)}].deleted`) === true) && R("sel.size") === 0, "");
   R("undo()");
   /* Actions tab: Add action to all N across pages */
@@ -217,45 +194,30 @@ const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|a
 
   /* 8. Replace */
   const snapOf = () => R("JSON.stringify([E.drafts, E.hwd])");
-  setup("colors", tokA);
-  R("FR.repOpen=true; frRender(); frFind()");
+  const frSubj = (u, bi, ai) => J(`draftOf(${JSON.stringify(u)})[${bi}].a[${ai}].subj`);
+  findA({repOpen: true});
   const before = snapOf(), u0 = R("undoS.length");
-  ck("8.1 Replace… shows the 'Replace with' picker (named Colors) and the hardware option", /id="frrp" style="display:block/.test(mbox()) && !/id="frhw"/.test(els.frrp.innerHTML) && /Replace ticked/.test(els.frrp.innerHTML));
+  ck("8.1 Replace… shows 'Replace with' and Replace ticked", /Replace with/.test(rep()) && /id="frpr"/.test(rep()) && /Replace ticked/.test(rep()));
   ck("8.2 Replace ticked is off until a new target is chosen", els.frgo.disabled === true);
   R(`FR.repl=${JSON.stringify(tokB)}; frDraw()`);
-  ck("8.3 with the new target chosen the rows show old -> new by name, and Replace ticked is on", els.frgo.disabled === false && /→/.test(prev()) && !NUM.test(visible(prev())), "");
-  const tickN = R("FR.tick.size"), skipRow = 0; R(`FR.tick.delete(${skipRow}); frCount()`);
-  const rowsT = J("FR.rows.filter((r,i)=>FR.tick.has(i)).map(r=>[r.uid,r.bi,r.ai])"), rowU = J(`FR.rows[${skipRow}]`);
+  ck("8.3 with the new target chosen the rows get a New column by name, and Replace ticked is on", els.frgo.disabled === false && />New</.test(prev()) && !NUM.test(visible(prev())), "");
+  const skip = J("frShown()[0].i"); R(`FR.tick.delete(${skip}); frCount()`);
+  const rowsT = J("frShown().filter(x=>FR.tick.has(x.i)).map(x=>[x.r.uid,x.r.bi,x.r.ai])"), rowU = J(`FR.rows[${skip}]`);
   els.modal.style.display = "flex"; R("frApply()");
   ck("8.4 Replace ticked closes the popup and makes drafts", els.modal.style.display === "none" && snapOf() !== before);
   ck("8.5 exactly the ticked actions changed their target; the unticked one stayed", rowsT.every(([u, bi, ai]) => frSubj(u, bi, ai).includes(tokB)) && frSubj(rowU.uid, rowU.bi, rowU.ai) === rowU.old, "");
-  function frSubj(u, bi, ai) { return J(`draftOf(${JSON.stringify(u)})[${bi}].a[${ai}].subj`); }
   ck("8.6 one Undo step for the whole replace", R("undoS.length") === u0 + 1);
   R("undo()");
   ck("8.7 ... and Ctrl+Z restores everything", snapOf() === before && R("undoS.length") === u0);
-  /* targets type + hardware bindings */
-  setup("targets", tokA); R(`FR.hw=true; FR.repOpen=true; FR.repl=${JSON.stringify(tokB)}; frRender(); frFind()`);
-  const nH = R("FR.rows.filter(r=>r.hw).length"), uu = R("undoS.length"), b2 = snapOf();
+  findA({repOpen: true, repl: tokB});
   els.modal.style.display = "flex"; R("frApply()");
-  const hwKeys = J("Object.keys(E.hwd||{})");
-  ck("8.8 (build F) a Targets replace stages no controller binding drafts any more (they have their own type)", nH === 0 && hwKeys.length === 0, [nH, hwKeys.length]);
-  ck("8.9 ... still one Undo step", R("undoS.length") === uu + 1);
+  ck("8.8 a Target replace stages no controller binding drafts (they have their own type)", J("Object.keys(E.hwd||{})").length === 0 && R("undoS.length") === u0 + 1);
   R("undo()");
-  ck("8.10 ... and one Ctrl+Z removes the hardware drafts too", snapOf() === b2 && J("Object.keys(E.hwd||{})").length === 0);
-  setup("targets", tokA); R(`FR.hw=false; FR.repOpen=true; FR.repl=${JSON.stringify(tokB)}; frFind()`);
-  els.modal.style.display = "flex"; R("frApply()");
-  ck("8.11 without the option no hardware binding is touched", J("Object.keys(E.hwd||{})").length === 0 && R("undoS.length") >= 1);
-  R("undo()");
-  /* a Targets replace of a target that is not a Color (an effect) behaves as before */
-  const eff = J("frTargets().filter(x=>x.g=='Effects')"), e2 = eff.find(x => { setup("targets", x.v); return R("FR.rows.length") > 0 && eff.length > 1; });
-  if (e2) { const other = eff.find(x => x.v !== e2.v); setup("targets", e2.v); R(`FR.repOpen=true; FR.repl=${JSON.stringify(other.v)}; frDraw()`); const b3 = snapOf(); els.modal.style.display = "flex"; R("frApply()"); ck("8.12 an effect target is replaced like before (drafts, new target in the rows)", snapOf() !== b3 && J("FR.rows.every(r=>frSubj0(r))".replace("frSubj0(r)", "true")), ""); R("undo()"); }
-  else ck("8.12 (no effect with hits in the sample: skipped)", true);
 
   /* 9. names only in every popup state */
-  const states = [["targets", ""], ["targets", tokA], ["colors", ""], ["colors", tokA], ["colors", tokB]];
   let bad = [];
-  for (const [t, f] of states) for (const rep of [false, true]) { setup(t, f); R(`FR.repOpen=${rep}; FR.repl=${JSON.stringify(rep ? tokB : "")}; FR.hw=${rep}; frRender(); ${f ? "frFind()" : "frDraw()"}`); const v = visible(mbox()) + visible(prev()); if (NUM.test(v)) bad.push([t, f, rep, v.match(/.{0,30}#\d{3,}.{0,20}/)[0]]); }
-  ck("9.1 no object number in any popup state (types, Find, Replace…, hardware rows)", bad.length === 0, bad.slice(0, 3));
+  for (const t of ["widget", "plugin", "target", "action", "gesture"]) for (const rep_ of [false, true]) { setup(t, "@any", {}, {repOpen: rep_}); const v = visible(mbox()) + visible(prev()) + visible(rep()) + visible(String(els.frfilters2.innerHTML)); if (NUM.test(v)) bad.push([t, rep_, v.match(/.{0,30}#\d{3,}.{0,20}/)[0]]); }
+  ck("9.1 no object number in any popup state (every Type, with and without Replace)", bad.length === 0, bad.slice(0, 3));
   ck("9.2 the page had no runtime errors", pg.errs.length === 0, pg.errs.slice(0, 3).join(" | "));
   console.log(fails ? "FAILED " + fails + " of " + nChecks : "ALL PASS " + nChecks);
   process.exit(fails ? 1 : 0);

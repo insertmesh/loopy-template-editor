@@ -39,7 +39,7 @@ else:
         html = editor_server.render_page().decode("utf-8")
         top = html[html.index('<div id="top">'):html.index('<div id="main">')]
         ids = re.findall(r'<(?:button|select|div)[^>]*\bid="([^"]+)"', top)
-        want = ["mode", "btnload", "recent", "where", "undo", "redo", "tewidgets", "temixtop", "toolsbtn", "chgbtn", "teapply", "tecancel", "apply", "tesavever", "btnsaveas"]
+        want = ["mode", "btnload", "recent", "where", "undo", "redo", "tewidgets", "temixtop", "frtop", "toolsbtn", "chgbtn", "teapply", "tecancel", "apply", "tesavever", "btnsaveas"]
         got = [i for i in ids if i in want]
         ck("T-order: static top-bar order = Setup/iPad (#mode), Load, Recent, name/profile, undo, redo, Widgets, Mixer, Tools, Changes, Apply, Cancel, Save x3",
            got == want, str(got))

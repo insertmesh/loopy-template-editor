@@ -85,7 +85,7 @@ function teSvSanitize(src, fileDiffers){
   }
   X.deletedGroups = (X.deletedGroups || []).filter(g=>{
     const id = (g && typeof g == "object") ? g.id : g;
-    if (!(String(id) in MO)){ notes.push("delete colour #" + id + ": it is not in the file any more: dropped"); return false; }
+    if (!(String(id) in MO)){ notes.push("delete a color: it is not in the file any more: dropped"); return false; }
     return true; });
   X.deletedScenes = (X.deletedScenes || []).filter(d=>{
     if (!D.pages.some(p=>String(p.sid) === String(d.sid))){ notes.push('delete page "' + d.name + '": it is not in the file any more: dropped'); return false; }
@@ -147,7 +147,7 @@ function teSvResultDialog(L){
     h = "<h2>Nothing to write</h2><div class='okb'>The changes already match the project file, so the file was not touched.</div>";
   } else {
     h = "<h2>✓ Saved " + esc(L.file || "") + "</h2><div class='okb'>" + (lines.length ? lines.length + " change(s) written" : "Written") + " at " + esc(when) + ".";
-    if (L.mode == "version") h += "<br>The new version <b>" + esc(L.file || "") + "</b> is open now." + (arch ? " The old file moved to the archive folder as <code>" + esc(arch) + "</code>." : " The old file could not be moved to the archive folder and stays where it was.");
+    if (L.mode == "version") h += "<br>The new version <b>" + esc(L.file || "") + "</b> is open now." + (L.keepsOld ? " The old file was not changed." : arch ? " The old file moved to the archive folder as <code>" + esc(arch) + "</code>." : " The old file could not be moved to the archive folder and stays where it was.");
     else if (L.mode == "as") h += "<br>The new project <b>" + esc(L.file || "") + "</b> is open now. The old file was not changed.";
     else h += arch ? "<br>Archive copy of the old file: <code>" + esc(arch) + "</code>." : "";
     h += "<br>The editor was reloaded from the saved file, so nothing is waiting to be saved.</div>";
@@ -194,7 +194,7 @@ function teSvUnwritten(X){   // applied things the save never carries (mixer, On
 function teSvFinish(r, fullPayload, pageSkipped){
   const mode = r.mode || "project", hist = r.history || {};
   const L = {at: Date.now(), mode: mode, file: r.file || TE.file, ok: true, nothing: !!r.nothing, message: r.message || "", skipped: r.skipped || [], warnings: r.warnings || [],
-             lines: r.lines || [], steps: r.steps || [], archive: r.archive || r.backup || "", notes: r.notes || [], histNotes: hist.notes || [], pageSkipped: pageSkipped || [], shown: false,
+             lines: r.lines || [], steps: r.steps || [], archive: r.archive || r.backup || "", keepsOld: !!r.keepsOld, notes: r.notes || [], histNotes: hist.notes || [], pageSkipped: pageSkipped || [], shown: false,
              globalsNote: (r.globals && r.globals.length) ? "Global profiles are saved under their own name; the old version is in the folder archive beside it. Copy the changed profiles to the iPad yourself and load them in Loopy. " +
                r.globals.map(d=>"Import " + String(d.path || "").split(/[\\/]/).pop().replace(/\.lpcontrolprofile(\.zip)?$/, "") + " into Loopy again.").join(" ") : ""};
   const ex = [];   // what this save wrote outside the project file
@@ -245,11 +245,9 @@ async function teSvPreviewBox(box, P){   // what the writer will skip / warn abo
   if (gone.length) h += "<div class='hint'><b>Ignored, already gone (" + gone.length + "):</b>" + teSvList(gone.map(teSvWhat)) + "</div>";
   if (warn.length) h += "<div class='warn'><b>⚠ " + warn.length + " warning(s)</b> — written anyway:" + teSvList(warn.map(esc)) + "</div>";
   if ((r.notes || []).length) h += "<div class='hint'><b>Notes</b>" + teSvList(r.notes.map(esc)) + "</div>";
-  const G = r.ghost_lines || [];   // actions on other widgets / hardware that point at a widget this save deletes: one choice for all
-  if (G.length) h += "<div class='warn'><b>" + G.length + " action(s) on other widgets / hardware point at the widget(s) you delete:</b>" +
-    "<div style='max-height:9em;overflow:auto;margin:4px 0;font-family:monospace;font-size:11px'>" + G.map(esc).join("<br>") + "</div>" +
-    "<label><input type='radio' name='ghosts' value='remove' checked> Remove these actions</label><br>" +
-    "<label><input type='radio' name='ghosts' value='keep'> Keep them as ghosts pointing at nothing (what Loopy itself does; shown as ghost flags)</label></div>";
+  const G = r.ghost_lines || [];   // TE-123 safety net: actions that still point at something this save deletes are removed
+  if (G.length) h += "<div class='warn'><b>" + G.length + " action(s) still point at something you delete. They are removed:</b>" +
+    "<div style='max-height:9em;overflow:auto;margin:4px 0;font-size:11px'>" + G.map(x=>esc(teNoNum(x))).join("<br>") + "</div></div>";
   box.className = ""; box.innerHTML = h || "✓ Everything can be written.";
 }
 
@@ -275,7 +273,7 @@ function teSvBkDialog(b){
 /* ---------- top bar chips: auto-backup, last save, overlaps ---------- */
 function teSvChips(){
   const bk = document.getElementById("tebkbtn"), sv = document.getElementById("tesavebtn");
-  const hasBk = !!((teSvStore(TE_BK_KEY)[TE.path] || teSvStore(TE_BK_OLD)[TE.path]) && (teSv.undecided || teSvStore(TE_BK_OLD)[TE.path]));
+  const hasBk = TE.saves != "none" && !!((teSvStore(TE_BK_KEY)[TE.path] || teSvStore(TE_BK_OLD)[TE.path]) && (teSv.undecided || teSvStore(TE_BK_OLD)[TE.path]));
   if (bk) bk.style.display = hasBk ? "" : "none";
   if (sv) sv.style.display = teSvStore(TE_LAST_KEY)[TE.path] ? "" : "none";
 }
@@ -313,7 +311,7 @@ tePasteWidgets = function(pref){
 };
 (function(){   // startup: result of the last save, then an auto-backup left by a stopped save / closed tab
   const m = teSvStore(TE_LAST_KEY), L = m[TE.path];
-  const bk = teSvStore(TE_BK_KEY)[TE.path];
+  const bk = TE.saves == "none" ? null : teSvStore(TE_BK_KEY)[TE.path];   // view-only: nothing to restore into
   if (bk && bk.E && tePendingN() == 0) teSv.undecided = true;
   if (L && !L.shown){ L.shown = true; m[TE.path] = L; teSvPut(TE_LAST_KEY, m); setTimeout(()=>teSvResultDialog(L), 50); }
   else if (teSv.undecided && bk.fileDate && TE.date && bk.fileDate === TE.date) setTimeout(()=>{   // same file as before: the edits come back by themselves

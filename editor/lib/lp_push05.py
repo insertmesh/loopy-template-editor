@@ -14,7 +14,7 @@ Mixer (06.2): payload["mixer"] = the page's E.mx ({p, add, del, refs, order}).
   and meta.sequence is raised.
 - slice 3: a whitelisted field of an object (MX_PATCH_TYPES), a whole effect slot list, or a plugin swap
   (blobFrom) can be patched into an existing row.
-- slice 4: Project.mixerChannelsOrder can be rewritten - a permutation of the strips already in that list.
+- slice 4: Project.mixerChannelsOrder can be rewritten - a permutation of all strips of the project (lp_names.strip_order).
 Everything outside those is refused, so nothing is silently dropped. Actions that target a deleted effect
 are left as they are (ghost targets, like Loopy) - 06.3 re-points them.
 
@@ -46,11 +46,15 @@ from pathlib import Path
 import lp_core
 import lpproj_zip
 import lp_plist
+import lp_names
+import lp_targets
+import mx_delete
 from lp_core import PushError, HardStop, Gone, NothingToWrite, ref, refs, WIDGET_TYPES
 import hw_set  # 21_controller_remap R3
 RE_RETRIG = re.compile(r"^(?:[a-z]:)?[89abc][0-9a-f][0-7][0-9a-f](?:[0-7][0-9a-f])?(?:#[0-9a-f]+)?$")   # v0.19 build F: a controller trigger as the page writes it
 import profile_ops  # 21_controller_remap R4
 import save_points  # 23_save_points
+import structure_check  # v0.20.007 TE-143: projects of other Loopy versions
 import save_flow  # 2026-12-14 save flow: archive, versions, history
 import save_resilient  # 2026-12-14 save overhaul: one bad item is skipped, the rest is written
 
@@ -362,13 +366,13 @@ MX_PATCH_TYPES = {
     "MasterOutputChannel": {"gain", "balance", "muted", "solo", "pre", "post"},
     "HardwareAudioSource": {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor",
                             "inputConf", "mutedAuto"},   # 2026-11-22 dummy iPad-mic inputs (shape: #11208)
-    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "pre", "post", "hidden", "monitor", "blobFrom"},   # blobFrom: the instrument itself is swapped (Find & replace)
+    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "pre", "post", "hidden", "monitor", "blobFrom", "lib"},   # blobFrom / lib: the instrument itself is swapped (Find & replace)
     "KeyboardMIDISource":  {"gain", "muted", "solo", "hidden"},
     "CoreMIDISource":      {"gain", "muted", "solo", "name", "hidden"},
-    "PluginMIDISource":    {"gain", "muted", "solo", "hidden", "blobFrom"},
+    "PluginMIDISource":    {"gain", "muted", "solo", "hidden", "blobFrom", "lib"},
     "GroupMIDISource":     {"gain", "muted", "solo", "hidden"},
     "AudioBusSend":        {"amount", "pos", "bus"},
-    "Effect":              {"on", "hidden", "blobFrom", "dropResource"},
+    "Effect":              {"on", "hidden", "blobFrom", "dropResource", "lib"},
 }
 MX_FILE_KEY = {"gain": "gain", "balance": "balance", "muted": "muted", "solo": "solo", "on": "enabled",
                "amount": "amount", "pos": "position", "bus": "bus",
@@ -542,6 +546,88 @@ def _swap_plugin(raw, src_raw, drop_resource=False):
     return out
 
 
+def _state_data(row):
+    """The decoded inline state of a strip row ({"_type":"Data","_value":base64}), or None."""
+    st = row.get("state")
+    return base64.b64decode(st["_value"]) if isinstance(st, dict) and isinstance(st.get("_value"), str) else None
+
+
+def _swap_library(p, pl, raw, typ, old, e, what):
+    """Replace the plugin of an existing strip / effect by a plugin library entry: only the plugin identity and its
+    state change (as in _swap_strip), the state gets its own instance id; the row keeps its id and everything else.
+    A refusal is a PushError: this change is left out, the rest of the save continues."""
+    row = json.loads(_row_bytes(e["row"]))
+    state = plugin_lib.state_bytes(e) if e.get("resource") else None
+    if e.get("resource") and state is None:
+        raise PushError(f"mixer: {e['name']!r}: its .moduleState file cannot be found in the library "
+                        "(plugin_states) or its source export. Nothing written.")
+    if state is not None:
+        state = _fresh_state(state, what)[0]
+    if typ != "Effect":
+        for k in STRIP_PLUGIN_KEYS:
+            if k not in row:
+                raise PushError(f"{what}: library entry {e['key']!r} has no {k}. Nothing written.")
+            raw = _set_field(raw, k, lp_core.json_str(row[k]))
+        raw = _del_field(raw, "state")
+        raw = _del_field(raw, "resourcePath")
+        if state is not None:
+            raw, _rn = _attach_state(p, pl, raw, state, what)
+        elif "state" in row:
+            st, data = dict(row["state"]), _state_data(row)
+            if data is not None:
+                out, was, _new = _fresh_state(data, what)
+                if was is not None:
+                    st["_value"] = base64.b64encode(out).decode("ascii")
+            raw = _set_field(raw, "state", json.dumps(st, ensure_ascii=False, separators=(",", ":")))
+        elif typ == "PluginAudioSource":
+            raise PushError(f"{what}: library entry {e['key']!r} has no plugin state. Nothing written.")
+    elif state is not None:
+        raw = _del_field(raw, "dictionaryRepresentation")
+        raw = _del_field(raw, "resourcePath")
+        raw, _rn = _attach_state(p, pl, raw, state, what)
+    elif "dictionaryRepresentation" in row:
+        raw = _del_field(raw, "resourcePath")
+        raw = _set_field(raw, "dictionaryRepresentation", json.dumps(row["dictionaryRepresentation"], ensure_ascii=False, separators=(",", ":")))
+        raw = _fresh_inline(raw, what)[0]
+    else:
+        raise PushError(f"{what}: library entry {e['key']!r} has no plugin state. Nothing written.")
+    if old.get("resourcePath"):
+        pl.res_candidates.add(old["resourcePath"])   # removed unless something (or a save point) still uses it
+        pl.res_states.add(old["resourcePath"])
+    return raw
+
+
+def _check_library_swap(objs, res, oid, typ, old, e, todo, bad):
+    """validate(): the swapped object holds the library entry's plugin and state, and nothing else about it changed."""
+    d = objs[oid][1]
+    row = e["row"]
+    changed = {"resourcePath", "state"} | set(STRIP_PLUGIN_KEYS) if typ != "Effect" else {"resourcePath", "dictionaryRepresentation"}
+    others = {_file_key(typ, old, mk) for mk in todo if mk != "lib"}
+    for k in set(old) | set(d):
+        if k not in changed and k not in others and old.get(k) != d.get(k):
+            bad.append(f"#{oid}: the plugin swap changed {k}")
+    if typ != "Effect":
+        for k in STRIP_PLUGIN_KEYS:
+            if d.get(k) != row.get(k):
+                bad.append(f"#{oid}: {k} read back as {d.get(k)!r}, expected the library's")
+    norm = lambda b: None if b is None else RE_INSTANCE.sub(b"#", b)
+    if e.get("resource"):
+        rp = d.get("resourcePath")
+        if not rp or rp not in res or rp == old.get("resourcePath"):
+            bad.append(f"#{oid}: its new state file is missing or not in Resources.plist")
+        elif norm(res[rp]) != norm(plugin_lib.state_bytes(e)):
+            bad.append(f"#{oid}: the new state file is not the library's")
+        if "state" in d or "dictionaryRepresentation" in d:
+            bad.append(f"#{oid}: the old inline state was not removed")
+    else:
+        if "resourcePath" in d:
+            bad.append(f"#{oid}: the reference to the old state file was not removed")
+        key = "dictionaryRepresentation" if typ == "Effect" else "state"
+        dec = lambda x: base64.b64decode(x["_value"]) if isinstance(x, dict) else None
+        if norm(dec(d.get(key))) != norm(dec(row.get(key))):
+            bad.append(f"#{oid}: the new plugin state is not the library's")
+
+
 # ------------------------------------------------------------------ 07_create: new objects
 # A payload may create whole objects of the types in CREATE_TYPES and edit the reference lists that
 # hold them: create = [{type, uid?, json}] (ids from meta.sequence, like every other new object) and
@@ -587,8 +673,7 @@ REQUIRED_KEYS = {
     "Clock": ("isDerivedFromInitialLoop", "masterLength", "beatsPerBar", "loopRegionEnabled", "tempo"),
     "Sequence": ("enabled", "hasEnabledLoop", "sequenceTracks"),
     "Scene": ("tracks", "widgets", "title", "rows", "columns", "playGroups", "orientation"),
-    "Group": ("speed", "volume", "outputConfigurations", "tracks", "mutedBySolo", "postFaderEffects", "sends",
-              "color", "gain", "inputGain", "rate", "name"),
+    "Group": ("speed", "volume", "tracks", "sends", "color", "gain", "inputGain", "rate"),
     "Layer": ("volume", "enabled", "segments", "track"),
     "Track": ("volume", "speed", "layers", "frame", "renderedPitch", "gain", "sends", "loop", "renderedSpeed",
               "rate", "pitch"),
@@ -607,17 +692,14 @@ REQUIRED_KEYS = {
     "ClipSlicerWidget": ("frame", "count", "color", "radioStyle"),
     "TutorialWidget": ("color", "frame", "text", "title"),   # 13_widget_types: real row #148 in the base
     "RotaryEncoderWidget": ("color", "frame"),                # 13_widget_types: real row #139 in the base (frame [2,0,0.5,0.5])
-    "AudioBus": ("outputConfigurations", "sends", "title", "gain", "mutedBySolo", "postFaderEffects"),
+    "AudioBus": ("sends", "title", "gain"),
     "MasterOutputChannel": ("preFaderEffects", "tracksGain", "postFaderEffects", "gain"),
     "Effect": ("hidden", "enabled", "windowVisible", "presentationType",
                ("dictionaryRepresentation", "resourcePath")),
     "AudioBusSend": ("bus", "position"),
-    "HardwareAudioSource": ("outputConfigurations", "inputConfigurations", "targets", "sends", "gain", "inputGain",
-                            "hidden", "mutedBySolo", "mutedAutomatically", "inputMuted", "preFaderEffects",
-                            "postFaderEffects", "title"),
+    "HardwareAudioSource": ("sends", "gain", "hidden"),
     "PluginAudioSource": ("moduleName", "moduleIdentifier", "moduleUID", "audioUnitIdentifier",
-                          "audioComponentDescription", "targets", "monitorThroughTargets",
-                          "outputConfigurations", "gain", "monitor", "inputMuted", "mutedBySolo", "sends"),
+                          "audioComponentDescription", "targets", "outputConfigurations", "gain", "sends"),
     "AudioBusAudioSource": ("sends", "bus", "monitor", "targets", "hidden", "gain"),
     "GroupAudioSource": ("group", "targets", "monitor", "gain"),
     "KeyboardMIDISource": ("hidden", "gain", "windowVisible", "presentationType", "mutedBySolo", "keyboardOffset",
@@ -644,14 +726,11 @@ def _missing_required(typ, js):
 
 
 def _map_subj(subj, mapping):
-    """G1: replace the page's provisional ids (a new object's uid) inside an action Subject with the real
-    ids, so "Trigger Widget #n1" does not end up in the file as a dead link. `mapping` = {uid: real id}."""
+    """G1: replace the page's provisional ids (a new object's uid) in an action's target with the real
+    ids, so "#new1" does not end up in the file as a dead link. `mapping` = {uid: real id}."""
     if subj is None or not mapping:
         return subj
-    out = str(subj)
-    for uid, oid in mapping.items():
-        out = re.sub(r"#%s(?![\w])" % re.escape(str(uid)), "#%d" % oid, out)
-    return out
+    return lp_targets.renamed(str(subj), {str(uid): oid for uid, oid in mapping.items()})
 
 
 def _map_vals(v, mapping):
@@ -671,7 +750,7 @@ def _map_vals(v, mapping):
 def _uid_tokens(v):
     """Every '#<editor uid>' (new3, np4, pg1, new3q) left inside a value = a new object's uid that was not mapped."""
     if isinstance(v, str):
-        return re.findall(r"#((?:new|np|pg)\d+q?)(?!\w)", v)
+        return [u for u in lp_targets.uids(v) if re.fullmatch(r"(?:new|np|pg)\d+q?", u)]
     if isinstance(v, list):
         return [t for x in v for t in _uid_tokens(x)]
     if isinstance(v, dict):
@@ -829,6 +908,9 @@ def new_widget_json(a):
         s = '{"frame":%s,"titles":%s,"count":%d,"title":%s,"color":%s}' % (fr, _titles_json(opts), len(opts), ti, co)
     elif kind == "xypad":
         s = '{"xValue":0,"frame":%s,"state":0,"title":%s,"yValue":0,"color":%s}' % (fr, ti, co)
+    elif kind == "clipslicer":
+        # the real clip slicer row: radioStyle / frame / count / color (no title)
+        s = '{"radioStyle":0,"frame":%s,"count":%d,"color":%s}' % (fr, int(a.get("count") or 8), co)
     elif kind == "tutorial":
         # 13_widget_types: the (i) info widget. Real row #148: text / frame / title / color.
         txt = lp_core.json_str(a.get("text") or "Info")
@@ -948,7 +1030,7 @@ def build_action(a, entry_b, orig, tm):
         if s.get("Identifier") == act:
             src = s
             break
-    d = copy.deepcopy(src) if src else {}
+    d = mx_delete.clean(copy.deepcopy(src)) if src else {}
     d["Identifier"] = act
     d["Parameters"] = restore(a.get("p") or {}, (src or {}).get("Parameters"), "Parameters", act, tm)
     subj = a.get("subj")
@@ -1027,8 +1109,12 @@ def _attach_state(p, pl, raw, data, what):
 # The row starts as a copy of a row Loopy wrote (same type, listed in a Project list, complete for its type); `json` keys are
 # always set, `soft` keys only when the copied row has that key (so the key set stays the one Loopy writes).
 # "auto" = the most common key set among the project's own rows of that type (ties: the lowest id).
-MIXER_SECTION_ORDER = ("KeyboardMIDISource", "CoreMIDISource", "GroupMIDISource", "PluginMIDISource", "PluginAudioSource",
-                       "HardwareAudioSource", "Group", "AudioBus", "MasterOutputChannel")   # as seen in Project.mixerChannelsOrder of build 725 files
+# Loopy leaves out what has its default value, so a row is judged together with the values the page sends, never on its own.
+# A project without any row of that type: the new row is NEW_ROW + the values the page sends. Both short forms are rows Loopy wrote:
+# a bus without outputConfigurations, and an input of nothing but these keys. An empty outputConfigurations is never written (Loopy
+# crashes on it); Loopy fills in the audio connections itself.
+NEW_ROW = {"AudioBus": {}, "HardwareAudioSource": {"enabled": True}}
+MIXER_SECTION_ORDER = lp_names.STRIP_ORDER   # as seen in Project.mixerChannelsOrder of build 725 files
 
 
 def _project_listed_ids(O):
@@ -1041,7 +1127,7 @@ def _project_listed_ids(O):
 
 
 def _like_pick(O, typ, like):
-    """The id of the existing row a new `typ` row is copied from (see above). PushError when there is none."""
+    """The id of the existing row a new `typ` row is copied from (see above); None = this project has none, see NEW_ROW."""
     if like != "auto":
         try:
             lid = int(like)
@@ -1051,9 +1137,11 @@ def _like_pick(O, typ, like):
             raise PushError(f"create: #{like} is not a {typ} in this file, so a new {typ} cannot be made like it")
         return lid
     live = _project_listed_ids(O)
-    cands = [i for i, (t, d) in O.items() if t == typ and i in live and not _missing_required(typ, d)]
+    cands = [i for i, (t, d) in O.items() if t == typ and i in live]
     if not cands:
-        raise PushError(f"create: this project has no {typ} to take the shape of a new one from (nothing is written for it)")
+        if typ not in NEW_ROW:
+            raise PushError(f"this project has no {lp_names.kind_word(typ)} yet that a new one can be made from, so it is not written")
+        return None
     from collections import Counter
     shapes = Counter(tuple(sorted(O[i][1])) for i in cands)
     best = max(shapes.values())
@@ -1092,6 +1180,219 @@ def _group_ref_set(ids, O, what):
             raise PushError(f"{what}: #{g} is not a colour in this file")
         out.append(_wref("Group", gid))
     return '{"_type":"Set","_value":[' + ",".join(out) + "]}"
+
+
+# ------------------------------------------------------------------ TE-163: copies of whole mixer strips
+# A create entry {type, uid, copy: {from: <id in the file>}, set: {...}, lists: {...}} is the source row byte for byte (every key, also one the
+# editor does not know), then: what `set` names (the editor's own names for the values), a plugin strip's own instance id and state file, and -
+# once every new object has its id - its effect / send / MIDI destination lists (`lists`, also on the entries of mixer.add).
+COPY_STRIPS = ("AudioBus", "HardwareAudioSource", "PluginAudioSource", "PluginMIDISource")
+COPY_PARTS = ("AudioBusSend", "GroupMIDIDestination", "AudioUnitMIDIDestination", "PluginMIDIDestination", "CoreMIDIDestination")
+SET_NUMBERS = {"gain": ("gain", 1), "balance": ("balance", 0), "inputGain": ("inputGain", None)}
+SET_SWITCHES = {"muted": "muted", "solo": "solo", "hidden": "hidden", "monitor": "monitor", "muteAtInput": "mixerMuteControlsInput",
+                "mutedAuto": "mutedAutomatically"}
+SET_REFS = {"targets": "targets", "monitorThrough": "monitorThroughTargets", "outputs": "outputBusDestinations", "dest": "outputBusDestinations"}
+LIST_KEYS = {"pre": "preFaderEffects", "post": "postFaderEffects", "sends": "sends", "dest": "destinations"}
+
+
+def _set_values(raw, values, O, pl, what):
+    """Write the editor's values of one new strip into its row. A value the row does not store and that is Loopy's default is not added."""
+    if not isinstance(values, dict):
+        raise PushError(f"mixer: {what}: its values are not in the expected shape")
+    d = json.loads(raw)
+    for k, v in values.items():
+        if k == "name":
+            if not isinstance(v, str) or not v.strip():
+                raise PushError(f"mixer: {what}: a name must be a non-empty string")
+            raw = _set_field(raw, "title", lp_core.json_str(v.strip()[:100]))
+        elif k in SET_NUMBERS:
+            key, default = SET_NUMBERS[k]
+            if v is None or (key not in d and v == default):
+                continue
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise PushError(f"mixer: {what}: {k} must be a number")
+            if d.get(key) != v:
+                raw = _set_field(raw, key, lp_core.num(v))
+        elif k in SET_SWITCHES:
+            key = SET_SWITCHES[k]
+            if (key in d or v) and d.get(key) is not bool(v):
+                raw = _set_field(raw, key, "true" if v else "false")
+        elif k == "inputConf":
+            if isinstance(v, dict) and v:
+                if d.get("inputConfigurations") != v:
+                    raw = _set_field(raw, "inputConfigurations", json.dumps(v, ensure_ascii=False, separators=(",", ":")))
+            else:
+                raw = _del_field(raw, "inputConfigurations")
+        elif k in SET_REFS:
+            key, pairs = SET_REFS[k], []
+            for x in v or []:
+                if str(x) in pl.obj_ids:
+                    oid = pl.obj_ids[str(x)]
+                else:
+                    try:
+                        oid = int(x)
+                    except (TypeError, ValueError):
+                        raise PushError(f"mixer: {what}: {k} names {x!r}, which is not written")
+                if oid in pl.sql_new:
+                    pairs.append((pl.sql_new[oid][0], oid))
+                elif oid in O:
+                    pairs.append((O[oid][0], oid))
+                else:
+                    raise Gone(f"mixer: {what}: a destination is not in this file any more")
+            if (key not in d and not pairs) or _ref_pairs(d.get(key)) == pairs:
+                continue
+            raw = _set_field(raw, key, '{"_type":"Set","_value":[' + ",".join(_wref(t, i) for t, i in pairs) + "]}")
+        else:
+            raise PushError(f"mixer: {what}: {k!r} is not a value of a new strip")
+    return raw
+
+
+def _copy_row(p, pl, O, c, au_files):
+    """The row of one create entry with `copy` (a strip, a send or a MIDI destination). Returns the bytes."""
+    typ, spec = c.get("type"), c.get("copy")
+    try:
+        src = int(spec.get("from"))
+    except (AttributeError, TypeError, ValueError):
+        raise PushError("create: 'copy' needs the id of the object to copy")
+    if typ not in COPY_STRIPS + COPY_PARTS:
+        raise PushError(f"create: a {typ!r} object cannot be copied")
+    if src not in O or O[src][0] != typ:
+        raise Gone(f"create: the {typ} to copy is not in this file any more")
+    raw, sd = p.raw[src], O[src][1]
+    name = sd.get("title") or sd.get("moduleName") or lp_names.kind_word(typ)
+    what = f"copy of {name!r}"
+    if typ in COPY_PARTS:
+        for k, v in (c.get("json") or {}).items():
+            if sd.get(k) != v and not (k not in sd and v == 0):
+                raw = _set_field(raw, k, json.dumps(v, ensure_ascii=False, separators=(",", ":")))
+        return raw
+    for k in ("sends", "preFaderEffects", "postFaderEffects"):   # its own lists are given below; never the original's
+        if k in sd:
+            raw = _set_field(raw, k, "[]")
+    if typ == "PluginMIDISource":
+        raw = _set_field(raw, "destinations", "[]")
+    if sd.get("outputConfigurations") == {}:
+        raw = _del_field(raw, "outputConfigurations")           # (an empty {} crashes Loopy)
+    if typ in ("PluginAudioSource", "PluginMIDISource"):
+        au = str(c.get("au") or c.get("uid"))
+        iid = pl.au_ids.setdefault(au, _new_instance_id())    # an instrument and its MIDI strip stay one plugin
+        for k in ("moduleUID", "audioUnitIdentifier"):
+            if k in sd:
+                raw = _set_field(raw, k, lp_core.json_str(iid))
+        swap = spec.get("lib") is not None or spec.get("blobFrom") is not None
+        if spec.get("lib") is not None:
+            try:
+                e = plugin_lib.entry(plugin_lib.load(), str(spec["lib"]))
+            except KeyError:
+                raise PushError(f"mixer: {spec['lib']!r} is not in the plugin library. Nothing written.")
+            if e["row_type"] != typ:
+                raise PushError(f"mixer: library entry {e['key']!r} is a {e['row_type']}, not a {typ}. Nothing written.")
+            raw = _swap_library(p, pl, raw, typ, {}, e, what)
+        elif spec.get("blobFrom") is not None:
+            try:
+                other = int(spec["blobFrom"])
+            except (TypeError, ValueError):
+                raise PushError(f"mixer: {what}: blobFrom must be a strip id")
+            if other not in O or O[other][0] != typ:
+                raise PushError(f"mixer: {what}: #{other} is not a {typ} in this file")
+            raw = _swap_strip(p, pl, raw, other, what)
+        if not swap and sd.get("resourcePath"):
+            key = (iid, sd["resourcePath"])
+            if key not in au_files:
+                data = _zip_bytes(p, "Resources/" + sd["resourcePath"])
+                if data is None:
+                    raise HardStop(f"mixer: {what}: its state file is not in this .lpproj. Nothing written.")
+                raw, au_files[key] = _attach_state(p, pl, raw, data, what)
+            else:
+                raw = _set_field(raw, "resourcePath", lp_core.json_str(au_files[key]))
+    return raw
+
+
+def _apply_strip_lists(p, pl, O):
+    """The effect, send and MIDI destination lists of the new strips of this save (pl.mx_lists), once every new object has its id."""
+    for nid, lists in pl.mx_lists.items():
+        typ, raw = pl.sql_new[nid]
+        for mk, value in (lists or {}).items():
+            key = LIST_KEYS.get(mk)
+            if key is None or not isinstance(value, (list, tuple)):
+                raise PushError(f"mixer: the lists of a new {typ} are not in the expected shape")
+            pairs = []
+            for x in value:
+                if mk in ("pre", "post") and str(x) in pl.mx_added:
+                    oid = pl.mx_added[str(x)]
+                elif str(x) in pl.obj_ids:
+                    oid = pl.obj_ids[str(x)]
+                else:
+                    try:
+                        oid = int(x)
+                    except (TypeError, ValueError):
+                        raise PushError(f"mixer: a new {typ} lists {x!r}, which is not written")
+                    if mk in ("pre", "post") and oid in pl.mx_deleted:
+                        continue          # a delete wins
+                    if oid not in O:
+                        raise PushError(f"mixer: a new {typ} lists an object that is not in this file")
+                t = pl.sql_new[oid][0] if oid in pl.sql_new else O[oid][0]
+                ok = t == "Effect" if mk in ("pre", "post") else t == "AudioBusSend" if mk == "sends" else t.endswith("MIDIDestination")
+                if not ok:
+                    raise PushError(f"mixer: a new {typ} cannot list a {t} under {key}")
+                if mk == "sends":
+                    bus = json.loads(pl.sql_new[oid][1])["bus"]["_value"] if oid in pl.sql_new else None
+                    if bus == nid:
+                        raise PushError("mixer: a bus cannot send to itself")
+                pairs.append((t, oid))
+            if len(set(pairs)) != len(pairs):
+                raise PushError(f"mixer: a new {typ} lists one object twice under {key}")
+            d = json.loads(raw)
+            if (key not in d and not pairs) or _ref_pairs(d.get(key)) == pairs:
+                continue
+            raw = _set_field(raw, key, "[" + ",".join(_wref(t, i) for t, i in pairs) + "]")
+            pl.mx_lines.append(f"#{nid} {typ}: {key} = {[i for _, i in pairs]}")
+        pl.sql_new[nid] = (typ, raw)
+        d = json.loads(raw)
+        pl.mx_list_expect[nid] = {k: _ref_pairs(d.get(k)) for k in LIST_KEYS.values() if k in d}
+
+
+def _mx_sequence(p, pl, O, sequence):
+    """New strips take the place the editor shows them at: right after the strip before them in `sequence` (file ids, uids of
+    create entries, provisional ids of mixer.add). Strips that were already in the file are not moved by this."""
+    new_ids = set(pl.mx_strips.values()) | {n for n in pl.obj_ids.values() if pl.sql_new[n][0] in COPY_STRIPS}
+    if not isinstance(sequence, list) or not new_ids:
+        return
+    proj_id = next(i for i, (t, _) in O.items() if t == "Project")
+    raw = pl.sql_changed.get(proj_id, p.raw[proj_id])
+    order = [(r["_type"], r["_value"]) for r in (json.loads(raw).get("mixerChannelsOrder") or []) if isinstance(r, dict)]
+    if not order:
+        return
+    want = []
+    for x in sequence:
+        if isinstance(x, str):
+            n = pl.mx_strips.get(x, pl.obj_ids.get(x))
+        else:
+            n = x
+        if n is not None:
+            want.append(n)
+    moving = {i: (t, i) for t, i in order if i in new_ids and i in want}
+    rest = [(t, i) for t, i in order if i not in moving]
+    for n, i in enumerate(want):
+        if i not in moving:
+            continue
+        ids = [j for _, j in rest]
+        sec = lp_names.strip_section(moving[i][0])
+        before = next((j for j in reversed(want[:n]) if j in ids), None)
+        at = ids.index(before) + 1 if before is not None else 0
+        # it stays inside its own section, whatever the list the page sent says
+        lo = max((k + 1 for k, (t, _) in enumerate(rest) if lp_names.strip_section(t) < sec), default=0)
+        hi = next((k for k, (t, _) in enumerate(rest) if lp_names.strip_section(t) > sec), len(rest))
+        rest.insert(max(lo, min(at, hi)), moving[i])
+    if rest == order:
+        return
+    raw = _set_field(raw, "mixerChannelsOrder", "[" + ",".join(_wref(t, i) for t, i in rest) + "]")
+    pl.sql_changed[proj_id] = raw
+    if pl.mx_strip_order is not None:
+        pl.mx_strip_order = [i for _, i in rest]
+    if (proj_id, "mixerChannelsOrder") in pl.obj_ref_expect:
+        op, want_, _ = pl.obj_ref_expect[(proj_id, "mixerChannelsOrder")]
+        pl.obj_ref_expect[(proj_id, "mixerChannelsOrder")] = (op, want_, list(rest))
 
 
 def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
@@ -1192,9 +1493,14 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
                 raw = _set_field(raw, k, lp_core.json_str(iid))
         if t == "PluginAudioSource":
             oc = js.get("outputConfigurations")
-            if not isinstance(oc, dict) or not oc:
-                raise HardStop(f"mixer: {what}: its outputConfigurations is empty - Loopy crashes on that. Nothing written.")
-            raw = _set_field(raw, "targets", _group_ref_set(a.get("targets") or [], O, what))
+            if "outputConfigurations" in js and (not isinstance(oc, dict) or not oc):   # no output settings stored: the key is left out
+                raw = _del_field(raw, "outputConfigurations")                          # (an empty {} crashes Loopy)
+            fresh = [pl.obj_ids[str(g)] for g in a.get("targets") or [] if str(g) in pl.obj_ids]     # colours made in this same save
+            old = _group_ref_set([g for g in a.get("targets") or [] if str(g) not in pl.obj_ids], O, what)
+            if fresh:
+                items = RE_REF.findall(old) + [_wref("Group", g) for g in fresh]
+                old = '{"_type":"Set","_value":[' + ",".join(items) + "]}"
+            raw = _set_field(raw, "targets", old)
             raw = _set_field(raw, "sends", "[]")
             if "monitorThroughTargets" in js:
                 raw = _set_field(raw, "monitorThroughTargets", '{"_type":"Set","_value":[]}')
@@ -1214,9 +1520,13 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
         if state is not None:
             raw, rn = _attach_state(p, pl, raw, state, what)
             note = f", own state file {rn}"
+        if a.get("set"):
+            raw = _set_values(raw, a["set"], O, pl, what)
         seq += 1
         nid = seq
         pl.sql_new[nid] = (t, raw)
+        if a.get("lists"):
+            pl.mx_lists[nid] = a["lists"]
         pl.hidden_expect[nid] = a.get("hidden") is not False
         pl.mx_strips[str(prov)] = nid
         # a strip is a copy of a row Loopy wrote; its required keys are that row's keys (Build 725 instrument
@@ -1231,7 +1541,9 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
         dest = a.get("dest") or {}
         if dest.get("kind") == "plugin":
             tg = str(dest.get("target"))
-            if tg in strip_uid:
+            if "mx" + tg in pl.obj_ids:       # a copied instrument of this same save
+                tid = json.loads(pl.sql_new[pl.obj_ids["mx" + tg]][1]).get("audioUnitIdentifier")
+            elif tg in strip_uid:
                 tid = strip_uid[tg]
             else:
                 try:
@@ -1247,10 +1559,10 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
             dtyp = "PluginMIDIDestination"
         elif dest.get("kind") == "group":
             try:
-                gid = int(dest.get("target"))
+                gid = pl.obj_ids.get(str(dest.get("target"))) or int(dest.get("target"))
             except (TypeError, ValueError):
                 raise HardStop(f"mixer: {what}: bad colour id")
-            if gid not in O or O[gid][0] != "Group":
+            if (pl.sql_new[gid][0] if gid in pl.sql_new else O[gid][0] if gid in O else None) != "Group":
                 raise HardStop(f"mixer: {what}: #{dest.get('target')} is not a colour in this file")
             drow = {"group": {"_type": "Group", "_value": gid}}
             dtyp = "GroupMIDIDestination"
@@ -1274,6 +1586,10 @@ def _final_lists(p, pl, O):
                     cur = _id_list(pl.mx_patched[oid][1][mk])
                 cur = cur + [n for s, k, n in pl.mx_refs if s == oid and k == key]
                 out[(oid, key)] = [x for x in cur if x not in pl.mx_deleted]
+    for nid in pl.mx_lists:
+        d = json.loads(pl.sql_new[nid][1])
+        for key in ("preFaderEffects", "postFaderEffects"):
+            out[(nid, key)] = [r["_value"] for r in (d.get(key) or []) if isinstance(r, dict)]
     return out
 
 
@@ -1301,17 +1617,16 @@ def _mx_check_owners(p, pl, O):
                                     "Send it in del to delete it. Nothing written.")
 
 
-def _mx_place_strips(p, pl, O, mx_order):
+def _mx_place_strips(p, pl, O):
     """New strips go into Project.audioSources / midiSources and into Project.mixerChannelsOrder at the end of
     their own section (Loopy's section order: MIDI · MIDI plugins · MIDI colours · AUv3 · inputs · colours ...)."""
     if not pl.mx_strips:
         return
-    if mx_order is not None:
-        raise PushError("mixer: adding a strip and rewriting the strip order cannot share one Push. Nothing written.")
     proj_id = next(i for i, (t, _) in O.items() if t == "Project")
     raw = pl.sql_changed.get(proj_id, p.raw[proj_id])
     proj = json.loads(raw)
     order = [(r["_type"], r["_value"]) for r in (proj.get("mixerChannelsOrder") or []) if isinstance(r, dict)]
+    stored = bool(order)     # a project without a stored order gets none that names only the new strip
     for prov, nid in pl.mx_strips.items():
         t = pl.sql_new[nid][0]
         lst = "audioSources" if t == "PluginAudioSource" else "midiSources"
@@ -1322,10 +1637,17 @@ def _mx_place_strips(p, pl, O, mx_order):
             before = SOURCE_SECTIONS[:SOURCE_SECTIONS.index(sec[0])] if t == "PluginAudioSource" else ("CoreMIDISource", "KeyboardMIDISource")
             pos = max((i for i, (ty, _) in enumerate(order) if ty in before), default=-1)
         order.insert(pos + 1, (t, nid))
-        pl.mx_lines.append(f"#{nid} {t}: added to Project.{lst} and to the mixer order at position {pos + 2}")
-    raw = _set_field(raw, "mixerChannelsOrder", "[" + ",".join(_wref(ty, i) for ty, i in order) + "]")
+        exp = pl.obj_ref_expect.get((proj_id, lst))       # a new input made in this same save appends to the same list
+        if exp:
+            pl.obj_ref_expect[(proj_id, lst)] = (exp[0], exp[1], exp[2] + [(t, nid)])
+        pl.mx_lines.append(f"#{nid} {t}: added to Project.{lst}" + (f" and to the mixer order at position {pos + 2}" if stored else ""))
+    if stored:
+        raw = _set_field(raw, "mixerChannelsOrder", "[" + ",".join(_wref(ty, i) for ty, i in order) + "]")
+        pl.mx_strip_order = [i for _, i in order]
+        exp = pl.obj_ref_expect.get((proj_id, "mixerChannelsOrder"))
+        if exp:
+            pl.obj_ref_expect[(proj_id, "mixerChannelsOrder")] = (exp[0], exp[1], list(order))
     pl.sql_changed[proj_id] = raw
-    pl.mx_strip_order = [i for _, i in order]
 
 
 def _mx_resources(p, pl):
@@ -1348,6 +1670,394 @@ def _mx_resources(p, pl):
     pl.res_plist = new
     for n, _ in pl.res_new:
         pl.mx_lines.append(f"{n}: new plugin state file + its Resources.plist line")
+
+
+def _effect_instance(p):
+    """Reader of an effect's plugin instance id (inline state, or its file in Resources/) for mx_delete."""
+    def read(d):
+        rp = d.get("resourcePath")
+        return _instance_id_of(d, _zip_bytes(p, "Resources/" + rp) if rp and "Resources/" + rp in p.names else None)
+    return read
+
+
+def _mx_delete_rows(p, pl, O):
+    """TE-125: every reference to a deleted mixer object goes, in whatever row holds it (strip order, project lists, sends,
+    destinations, routing), as byte-exact edits on top of everything else this save changes. Effects were handled above."""
+    md = pl.md
+    if not md.dead and not md.slots:
+        return
+    mapping = {x: None for x in md.dead}
+    rows = [(i, pl.sql_changed.get(i, p.raw[i])) for i in O if i not in md.dead and i not in pl.sql_deleted]
+    rows += [(i, raw) for i, (_, raw) in pl.sql_new.items()]
+    store = next((lp_core.ref(d.get("keyValueStore")) for t, d in O.values() if t == "Project"), None)
+    for oid, cur in rows:
+        d = json.loads(cur)
+        new = cur
+        for key, val in d.items():
+            if any(x in mapping for x in _refs_of(val)):
+                new = _touch_refs(new, key, mapping, strict=True)
+        if oid == store:
+            drop, rename = mx_delete.store_changes(d, md, pl.sql_deleted)
+            for k in drop:
+                new = _del_field(new, k)
+            temp = []
+            for n, (k, k2) in enumerate(rename.items()):
+                new = new.replace(('"%s":' % k).encode(), ('"\x00%d":' % n).encode(), 1)
+                temp.append(k2)
+            for n, k2 in enumerate(temp):
+                new = new.replace(('"\x00%d":' % n).encode(), ('"%s":' % k2).encode(), 1)
+            if new != cur:
+                json.loads(new)
+        if new == cur:
+            continue
+        if oid in pl.sql_new:
+            pl.sql_new[oid] = (pl.sql_new[oid][0], new)
+        else:
+            pl.sql_changed[oid] = new
+    for oid in md.dead:
+        pl.sql_changed.pop(oid, None)
+        pl.hidden_expect.pop(oid, None)
+    # what the read-back check expects of lists and orders must not name what is deleted
+    dead = lambda x: str(x).isdigit() and int(x) in md.dead
+    for key, (op0, want0, expect0) in list(pl.obj_ref_expect.items()):
+        if key[0] in md.dead:
+            del pl.obj_ref_expect[key]
+        elif op0 != "set" and isinstance(expect0, list):
+            pl.obj_ref_expect[key] = (op0, want0, [x for x in expect0 if not dead(x[1])])
+    if pl.mx_strip_order is not None:
+        pl.mx_strip_order = [x for x in pl.mx_strip_order if x not in md.dead]
+    if pl.mx_order is not None:
+        pl.mx_order = [x for x in pl.mx_order if x not in md.dead]
+    for oid in sorted(md.dead):
+        t = O[oid][0]
+        if t in mx_delete.STRIPS:
+            pl.mx_lines.append(f"#{oid} deleted from the mixer (with its sends, its own effects and every link to it)")
+    for oid, slots in sorted(md.slots.items()):
+        pl.mx_lines.append(f"#{oid}: {len(slots)} send(s) deleted; the later sends moved up")
+
+
+# ------------------------------------------------------------------ v0.20.008: any widget / clip kind -> any other
+def _retype_ids(payload):
+    """The object ids of payload["retype"] (their layout edits are applied after the swap, to the new row)."""
+    out = set()
+    for k in (payload.get("retype") or {}):
+        try:
+            out.add(int(k))
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def _edit_for_kind(pl, e, old, typ, what):
+    """The layout edit of a swapped object, without what the new kind has no key for (those are named in a warning)."""
+    e = dict(e)
+    drop = []
+    if typ in ("RotaryEncoderWidget", "ClipSlicerWidget") and "label" in e:
+        drop.append("name")
+        del e["label"]
+    if typ == "Track" and old != "Track":
+        e.pop("color", None)        # used to pick the colour group
+    if typ not in ("SteppedDialWidget", "ButtonGridWidget") and "options" in e:
+        drop.append("option names")
+        del e["options"]
+    if typ != "SteppedDialWidget" and "flags" in e:
+        drop.append("dial settings")
+        del e["flags"]
+    if typ not in ("ButtonWidget", "ButtonGridWidget") and "feedback" in e:
+        drop.append("feedback switch")
+        del e["feedback"]
+    if drop:
+        pl.warnings.append(f"{what}: the new kind has no {', '.join(drop)}, so that part of the change was not written.")
+    return e
+
+
+def _apply_retype(p, pl, payload, O, seq, gone_ids, gone, name_of):
+    """payload["retype"] = {id: spec}. Runs after every other change of the lists, on the bytes as they are by then. The object keeps its
+    id, frame, name, colour, page and actions. Returns the new meta.sequence."""
+    def cur(i):
+        return pl.sql_new[i][1] if i in pl.sql_new else pl.sql_changed.get(i, p.raw.get(i))
+
+    def put(i, raw):
+        if i in pl.sql_new:
+            pl.sql_new[i] = (pl.sql_new[i][0], raw)
+        else:
+            pl.sql_changed[i] = raw
+
+    def typ_of(i):
+        return pl.sql_new[i][0] if i in pl.sql_new else pl.sql_retype.get(i, O[i][0])
+
+    def live():
+        return [i for i in list(O) + list(pl.sql_new) if i not in pl.sql_deleted and i not in pl.mx_deleted]
+
+    def data(i):
+        return json.loads(cur(i))
+
+    def drop_ref(owner, key, rid):
+        new = _touch_refs(cur(owner), key, {rid: None}, strict=True)
+        if new is not None:
+            put(owner, new)
+        exp = pl.obj_ref_expect.get((owner, key))
+        if exp and exp[0] != "set":
+            pl.obj_ref_expect[(owner, key)] = (exp[0], exp[1], [x for x in exp[2] if x[1] != rid])
+
+    def add_ref(owner, key, typ, rid):
+        if key not in data(owner):
+            raise PushError(f"the file has no {key} list to put it in")
+        put(owner, _list_edit(cur(owner), key, "append", _wref(typ, rid)))
+        exp = pl.obj_ref_expect.get((owner, key))
+        if exp and exp[0] != "set":
+            pl.obj_ref_expect[(owner, key)] = (exp[0], exp[1], exp[2] + [(typ, rid)])
+
+    def holders(key, rid, typ):
+        return [i for i in live() if typ_of(i) == typ and rid in _refs_of(data(i).get(key))]
+
+    def rows_of_clip(tid):
+        """(layers + their segments, playback rows, playback segments) of clip #tid."""
+        rows = _clip_rows(tid, O) - {tid}
+        wraps = {r for r in rows if r in O and O[r][0] == "TrackPlaybackSequenceTrack"}
+        wsegs = set()
+        for w in wraps:
+            wsegs.update(x for x in _refs_of(O[w][1].get("segments")) if x in O)
+        inner = {r for r in rows if r in O} - wraps - wsegs
+        for r in inner | wraps | wsegs:
+            if O[r][0] not in ("Layer", "AudioSegment", "MIDISegment", "TrackPlaybackSequenceTrack", "TrackPlaybackSequenceTrackSegment"):
+                raise PushError("the clip's recording holds something the editor does not know")
+        return inner, wraps, wsegs
+
+    def delete_rows(rows):
+        for r in rows:
+            if O[r][0] in ("AudioSegment", "MIDISegment") and isinstance(O[r][1].get("resourceId"), str):
+                pl.res_candidates.add(O[r][1]["resourceId"])
+            pl.sql_deleted.add(r)
+            pl.sql_changed.pop(r, None)
+
+    def widget_blank(kind, spec):
+        a = {k: v for k, v in spec.items() if k in ("style", "options", "titles", "count", "dial", "text")}
+        a.update(kind=kind, frame=[0, 0, 1, 1], label="", color="#888888")
+        return new_widget_json(a)
+
+    def colour_groups():
+        proj = next(data(i) for i, (t, _) in O.items() if t == "Project")
+        return [g for g in refs(proj.get("groups")) if g not in pl.sql_deleted and (g in O or g in pl.sql_new) and typ_of(g) == "Group"]
+
+    def pick_group(spec, rgb, name):
+        want = spec.get("gid")
+        if want is not None:
+            gid = pl.obj_ids.get(str(want))
+            if gid is None and str(want).isdigit():
+                gid = int(want)
+            if gid not in colour_groups():
+                raise PushError(f"{name}: the colour it should go into is not in this file any more")
+            return gid
+        best = None
+        for g in colour_groups():
+            c = (data(g).get("color") or {}).get("_value") or []
+            dist = sum((x - y) ** 2 for x, y in zip(c, rgb)) if len(c) >= 3 else 99
+            if best is None or dist < best[0]:
+                best = (dist, g)
+        if best is None:
+            raise PushError(f"{name}: this project has no colour to put a clip into")
+        return best[1]
+
+    for k, spec in (payload.get("retype") or {}).items():
+        try:
+            rk = int(k)
+        except (TypeError, ValueError):
+            raise PushError(f"retype: {k!r} is not an object id")
+        if rk in gone_ids or rk in pl.sql_deleted or rk in pl.mx_deleted:
+            gone(f"kind swap of {name_of(rk)}", "it is deleted in this same save (a delete wins)")
+            continue
+        if rk not in O:
+            gone(f"kind swap of #{rk}", "it is not in the file any more (deleted by an earlier save)")
+            continue
+        name = name_of(rk)
+        if not isinstance(spec, dict):
+            raise PushError(f"retype of {name} is not in the expected shape")
+        old, to = O[rk][0], spec.get("to")
+        e = pl.retype_edits.get(rk, {})
+        before = row = cur(rk)
+        typ = old
+        kind_types = dict(KIND2TYPE)
+        if old == "Track" and to in (None, "track"):
+            d = data(rk)
+            midi_now, loop_now = d.get("type") == 1, d.get("loop", True) is not False
+            midi, loop = spec.get("midi", midi_now), spec.get("loop", loop_now if "midi" in spec else None)
+            if not isinstance(midi, bool):
+                raise PushError("a clip swap must say audio or MIDI")
+            if not isinstance(loop, bool):
+                raise PushError("a clip swap must say loop or one-shot")
+            if midi == midi_now:
+                row = lp_core.retype_clip(row, old, loop)[1]
+                if row != before:
+                    pl.lines.append(f"{name} becomes a " + ("loop" if loop else "one-shot") + " clip")
+            else:
+                frame, _, title = lp_core.row_parts(row, "clip")
+                inner, wraps, wsegs = rows_of_clip(rk)
+                sends = json.dumps(d.get("sends") or [], separators=(",", ":")).encode()
+                row = lp_core.empty_clip_row(frame, title or b'"title":""', midi, loop, sends)
+                delete_rows(inner | wsegs)
+                for w in wraps:
+                    if _refs_of(data(w).get("segments")):
+                        put(w, _set_field(cur(w), "segments", "[]"))
+                pl.lines.append(f"{name} becomes an empty {'MIDI' if midi else 'audio'} {'loop' if loop else 'one-shot'} clip"
+                                + (" (its recording is removed)" if d.get("layers") else ""))
+        elif old == "Track":
+            if to not in kind_types:
+                raise PushError(f"a clip cannot be swapped for {to!r}: that is not a kind the editor knows")
+            typ = kind_types[to]
+            frame, _, title = lp_core.row_parts(row, "clip")
+            color = None
+            for g in holders("tracks", rk, "Group"):
+                found = lp_core.RE_COLOR.findall(cur(g))
+                color = found[0] if found else None
+            blank = widget_blank(to, spec)
+            row = lp_core.put_parts(blank, frame, color, title)
+            pages = holders("tracks", rk, "Scene")
+            if not pages:
+                raise PushError(f"{name} sits on no page, so it cannot become a widget")
+            inner, wraps, wsegs = rows_of_clip(rk)
+            seqs = [i for i, (t, _) in O.items() if t == "Sequence"]
+            for w in wraps:
+                for s in seqs:
+                    if w in _refs_of(data(s).get("sequenceTracks")):
+                        drop_ref(s, "sequenceTracks", w)
+            delete_rows(inner | wraps | wsegs)
+            for i in live():       # colour group, page, "previously playing" and every other list that names the clip
+                for key, val in data(i).items():
+                    if i != rk and rk in _refs_of(val) and typ_of(i) in ("Scene", "Group"):
+                        drop_ref(i, key, rk)
+            for pg in pages:
+                add_ref(pg, "widgets", typ, rk)
+            pl.retype_cut.add(rk)
+            pl.lines.append(f"{name} becomes a {lp_core.KIND_WORDS[typ]}"
+                            + (" (its recording is removed)" if O[rk][1].get("layers") else "")
+                            + (" (its name is not kept: that kind has none)" if title and lp_core.RE_TITLE.search(row) is None else ""))
+        elif old in WIDGET_TYPES and to == "track":
+            midi, loop = spec.get("midi"), spec.get("loop")
+            if not isinstance(midi, bool):
+                raise PushError("a swap to a clip must say audio or MIDI")
+            if not isinstance(loop, bool):
+                raise PushError("a swap to a clip must say loop or one-shot")
+            typ = "Track"
+            frame, color, title = lp_core.row_parts(row)
+            pages = holders("widgets", rk, "Scene")
+            if not pages:
+                raise PushError(f"{name} sits on no page, so it cannot become a clip")
+            proj = next(data(i) for i, (t, _) in O.items() if t == "Project")
+            seqid = ref(proj.get("sequence"))
+            if seqid not in O:
+                raise PushError("this project has no Sequence row, so no clip can be made")
+            rgb = json.loads(b"{" + color + b"}")["color"]["_value"] if color else [0.533, 0.533, 0.533]
+            if "color" in e:
+                rgb = [int(e["color"][i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            gid = pick_group(spec, rgb, name)
+            if not title:          # TE-162: a thing without a name stays without one (an empty title, as Loopy stores it)
+                title = b'"title":""'
+            row = lp_core.empty_clip_row(frame, title, midi, loop)
+            for i in live():
+                t, d = typ_of(i), data(i)
+                if t == "Scene" and rk in _refs_of(d.get("widgets")):
+                    drop_ref(i, "widgets", rk)
+                elif t == "TextWidget" and i != rk and ref(d.get("anchor")) == rk:
+                    put(i, _del_field(cur(i), "anchor"))
+                    pl.notes.append(f"The text label \"{d.get('title') or ''}\" was attached to {name}; a clip cannot hold a label, so it is now on its own.")
+            # a page that was hidden only listed the widget: the clip goes onto the real pages
+            listed = set(refs(proj.get("scenes")))
+            for pg in [x for x in pages if x in listed] or pages[:1]:
+                add_ref(pg, "tracks", "Track", rk)
+            add_ref(gid, "tracks", "Track", rk)
+            seq += 1
+            pl.sql_new[seq] = ("TrackPlaybackSequenceTrack", ('{"track":%s,"segments":[]}' % _wref("Track", rk)).encode())
+            add_ref(seqid, "sequenceTracks", "TrackPlaybackSequenceTrack", seq)
+            pl.retype_cut.add(rk)
+            pl.lines.append(f"{name} becomes an empty {'MIDI' if midi else 'audio'} {'loop' if loop else 'one-shot'} clip of the colour "
+                            f"{data(gid).get('name') or ''}".rstrip())
+        elif old in WIDGET_TYPES:
+            if to not in kind_types:
+                raise PushError(f"a widget cannot be swapped for {to!r}: that is not a kind the editor knows")
+            typ = kind_types[to]
+            if typ == old:
+                if typ == "SliderWidget":
+                    row = lp_core.retype_slider(row, spec.get("style"))
+                    if row != before:
+                        pl.lines.append(f"{name} becomes a {spec.get('style')}")
+            else:
+                if typ == "SliderWidget" and spec.get("style") not in lp_core.RETYPE_STYLE:
+                    raise PushError(f"swap to slider: the style must be fader or dial, not {spec.get('style')!r}")
+                frame, color, title = lp_core.row_parts(row)
+                row = lp_core.put_parts(widget_blank(to, spec), frame, color, title)
+                pl.lines.append(f"{name} becomes a {spec.get('style') if typ == 'SliderWidget' else lp_core.KIND_WORDS[typ]}"
+                                + (" (its name is not kept: that kind has none)" if title and title != b'"title":""' and lp_core.RE_TITLE.search(row) is None else ""))
+        else:
+            raise PushError(f"{name} is not a widget or clip, so its kind cannot be swapped")
+        if e:
+            e = _edit_for_kind(pl, e, old, typ, name)
+            if e:
+                edited = lp_core.edit_object(row, e, typ)
+                if edited != row:
+                    pl.lines.append(lp_core.describe(p, rk, e))
+                row = edited
+                pl.edits[rk] = e
+        if row != before:
+            put(rk, row)
+        if typ != old:
+            pl.sql_retype[rk] = typ
+            if rk not in pl.sql_changed:
+                pl.sql_changed[rk] = row
+            rx = re.compile(rb'\{"_type":"%s","_value":%d(?=[,}])' % (old.encode(), rk))
+            new_ref = b'{"_type":"%s","_value":%d' % (typ.encode(), rk)
+            for i in live():
+                raw_ = cur(i)
+                new_ = rx.sub(new_ref, raw_)
+                if new_ != raw_:
+                    put(i, new_)
+    return seq
+
+
+def _drop_recordings(p, pl):
+    """The recording files of the clips that lost their recording in a kind swap: removed unless something else still uses them
+    (another object of the project, or a save point that stays)."""
+    if not pl.res_candidates:
+        return
+    rows = [pl.sql_changed.get(i, r) for i, r in p.raw.items() if i not in pl.sql_deleted and i not in pl.mx_deleted]
+    text = b"\n".join(rows + [r for _, r in pl.sql_new.values()])
+    rids = [r for r in pl.res_candidates if len(r) >= 8 and r.encode("utf-8") not in text]
+    files = {n[len("Resources/"):] for n in p.names if n.startswith("Resources/")}
+    doomed = {f for f in files if any(r in f for r in rids)}
+    if not doomed:
+        return
+    kept = set()
+    with zipfile.ZipFile(p.zip) as z:
+        for x in save_points.read(list(p.names), z.read):
+            if x["id"] in pl.sp_drop_ids:
+                continue
+            kept |= x["resources"]
+            db = f"{save_points.PREFIX}{x['id']}.savepoint"
+            if db in p.names:
+                kept |= save_points.named_in(files, z.read(db))
+        plist = pl.res_plist if pl.res_plist is not None else z.read("Resources.plist") if "Resources.plist" in p.names else None
+    if doomed & kept:
+        pl.notes.append(f"{len(doomed & kept)} recording / plugin state file(s) stay in the project: a save point still uses them.")
+    doomed -= kept
+    if not doomed:
+        return
+    pl.res_gone = doomed
+    base = pl.layout if pl.layout is not None else [(n, n) for n in p.names]
+    pl.layout = [(n, src) for n, src in base if n not in {"Resources/" + f for f in doomed}]
+    if plist is not None:
+        old = plistlib.loads(plist)
+        new = plist
+        for f in doomed:
+            new = re.sub(rb"[ \t]*<string>" + re.escape(f.encode("utf-8")) + rb"</string>\r?\n", b"", new)
+        if plistlib.loads(new) != [x for x in old if x not in doomed]:
+            raise PushError("the recording could not be taken out of Resources.plist")
+        if new != plist:
+            pl.res_plist = new
+    states = len(doomed & pl.res_states)
+    if states:
+        pl.lines.append(f"{states} old plugin state file(s) removed")
+    if len(doomed) > states:
+        pl.lines.append(f"{len(doomed) - states} recording file(s) removed")
 
 
 # ------------------------------------------------------------------ plan (everything computed before any write)
@@ -1408,6 +2118,23 @@ def _colour_doomed(O, payload, mx_in=None):
 
 
 def make_plan(p, payload):
+    """TE_NEW_FX_IN_ACTIONS: an action or controller binding may target a NEW effect of this same save by its
+    provisional id ("#<id>"). The real id is only known once the mixer part is planned, so the plan is built once to
+    learn it, the targets are rewritten, and the plan is built again."""
+    pl = _make_plan(p, payload)
+    add = (payload.get("mixer") or {}).get("add") or {}
+    fx = {k: v for k, v in pl.mx_added.items() if (add.get(k) or {}).get("t") == "Effect"}
+    used = {k: v for k, v in (payload.items()) if k in ("actions", "hw")}
+    mapped = _map_vals(used, fx)
+    if mapped == used:
+        return pl
+    pl = _make_plan(p, dict(payload, **mapped))
+    if any(pl.mx_added.get(k) != v for k, v in fx.items()):
+        raise HardStop("mixer: the new effects did not get the same ids twice. Nothing written.")
+    return pl
+
+
+def _make_plan(p, payload):
     O = p.objs
     pl = Plan()
     pl.sql_changed, pl.sql_new, pl.sql_deleted = {}, {}, set()
@@ -1417,6 +2144,9 @@ def make_plan(p, payload):
     pl.warnings = []      # written anyway, but the user should know (overlaps, option fallbacks)
     pl.notes = []         # round 1: plain facts for the result window (counts)
     pl.orphan_removed = None
+    pl.orphan_only = False
+    pl.sql_retype, pl.retype_edits, pl.retype_cut = {}, {}, set()
+    pl.res_candidates, pl.res_gone, pl.res_states, pl.mx_lib = set(), set(), set(), {}
 
     def gone(what, why):
         pl.skipped.append({"what": what, "why": why, "kind": "gone"})
@@ -1427,13 +2157,16 @@ def make_plan(p, payload):
             t, d = O[oid]
             kind = {"ButtonWidget": "button", "SliderWidget": "slider / dial", "SteppedDialWidget": "stepped dial",
                     "ButtonGridWidget": "button grid", "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer",
-                    "TextWidget": "text", "Track": "clip", "Scene": "page", "Group": "colour", "Effect": "effect"}.get(t, t)
+                    "TextWidget": "text", "TutorialWidget": "info widget", "Track": "clip", "Scene": "page", "Group": "colour", "Effect": "effect"}.get(t, t)
             nm = d.get("title") or d.get("name") or ""
             return f'{kind} "{nm}"' if nm else f"{kind} without name"   # v0.19 TE-94: no object number
         return "a deleted object"
     seq = int(p.meta.get("sequence", 0))
     project = next((d for t, d in O.values() if t == "Project"), {})
     scenes = refs(project.get("scenes")) or [i for i, (t, _) in O.items() if t == "Scene"]
+    # TE-125: what the mixer deletes (with everything only those things own) is known before anything else is planned
+    md = mx_delete.plan(O, payload, _effect_instance(p))
+    pl.md = md
     scene_of = {}
     for sid in scenes:
         for w in refs(O[sid][1].get("widgets")):
@@ -1578,6 +2311,12 @@ def make_plan(p, payload):
         if unk:
             pl.warnings.append(f"Change of {name_of(ek)}: {', '.join(unk)} is not something the editor writes; it was ignored.")
         edits.update(lp_core.check_edits(p, {k: e}))
+    swapped = _retype_ids(payload)
+    for oid, e in list(edits.items()):
+        if oid in swapped:                 # applied after the swap, to the new row (_apply_retype)
+            if "frame" in e:
+                e["frame"] = snap_frame(list(e["frame"]))
+            pl.retype_edits[oid] = edits.pop(oid)
     for oid, e in edits.items():
         if "frame" in e:
             old_f = list(e["frame"])
@@ -1589,47 +2328,6 @@ def make_plan(p, payload):
             pl.sql_changed[oid] = new_raw
             pl.lines.append(lp_core.describe(p, oid, e))
     pl.edits = edits
-
-    # --- v0.19 build B: a widget swapped for another kind (retype = {id: {"to": "slider" | "rotaryencoder", "style": "fader" | "dial"}}).
-    # The id stays, so every action, binding and page entry keeps pointing at it. The row is rebuilt from the keys of the NEW kind (only
-    # swaps whose keys are all known are allowed: lp_core.retype_raw); the type column changes; typed references to it ({"_type": old, "_value": id},
-    # in the page's widget list and in a text label's anchor) are rewritten to the new type.
-    pl.sql_retype = {}
-    for k, spec in (payload.get("retype") or {}).items():
-        try:
-            rk = int(k)
-        except (TypeError, ValueError):
-            raise PushError(f"retype: {k!r} is not an object id")
-        if rk in deleted or rk in clip_gone or rk in scene_gone:
-            gone(f"widget kind swap of {name_of(rk)}", "it is deleted in this same save (a delete wins)")
-            continue
-        if rk not in O:
-            gone(f"widget kind swap of #{rk}", "it is not in the file any more (deleted by an earlier save)")
-            continue
-        if not isinstance(spec, dict):
-            raise PushError(f"retype of {name_of(rk)} is not in the expected shape")
-        cur = pl.sql_changed.get(rk, p.raw[rk])
-        if O[rk][0] == "Track":             # build D: a clip swapped between loop and one-shot (only the loop key changes)
-            ntyp, nraw = lp_core.retype_clip(cur, O[rk][0], spec.get("loop"))
-            if nraw == cur:
-                continue
-            pl.sql_changed[rk] = nraw
-            pl.lines.append(f"{name_of(rk)} becomes a " + ("loop" if spec.get("loop") else "one-shot") + " clip")
-            continue
-        ntyp, nraw = lp_core.retype_raw(cur, O[rk][0], spec.get("to"), spec.get("style"))
-        if nraw == cur and ntyp == O[rk][0]:
-            continue
-        pl.sql_changed[rk] = nraw
-        pl.sql_retype[rk] = ntyp
-        pl.lines.append(f"{name_of(rk)} becomes a {spec.get('style') if ntyp == 'SliderWidget' else lp_core.KIND_WORDS.get(ntyp, ntyp)}" + (" (its name and value are not kept: that kind has no keys for them)" if ntyp == "RotaryEncoderWidget" else ""))
-    if pl.sql_retype:
-        for oid_, raw_ in p.raw.items():
-            cur_ = pl.sql_changed.get(oid_, raw_)
-            new_ = cur_
-            for rk, ntyp in pl.sql_retype.items():
-                new_ = re.sub(rb'\{"_type":"\w+","_value":%d\}' % rk, ('{"_type":"%s","_value":%d}' % (ntyp, rk)).encode(), new_)
-            if new_ != cur_:
-                pl.sql_changed[oid_] = new_
 
     # --- new widgets
     uid2id, new_frames = {}, {}
@@ -1644,6 +2342,7 @@ def make_plan(p, payload):
         if kind not in KIND2TYPE:
             raise PushError(f"new item of kind {kind!r} can't be created in this step (clips are not created/deleted yet)")
         typ = KIND2TYPE[kind]
+        said = "info widget" if kind == "tutorial" else kind      # the word the result lists use
         # 07.3: the widget's page is an index into the file's scene list (unchanged) OR the uid of a Scene
         # created in this same payload: "pageUid" (or "page" sent as a uid string). A page that already exists
         # in the file is addressed by its index; a uid only ever names something created in this push.
@@ -1661,7 +2360,7 @@ def make_plan(p, payload):
         nid = seq
         fr = snap_frame(a["frame"])
         if fr != [round(float(x), 6) for x in a["frame"]]:
-            pl.lines.append(_snap_line(f"new {kind} {a.get('uid')}", a["frame"], fr))
+            pl.lines.append(_snap_line(f"new {said} {a.get('uid')}", a["frame"], fr))
         src = a.get("from")
         if src is not None and int(src) in O and O[int(src)][0] == typ:
             e = {"frame": fr, "label": a.get("label") or ""}
@@ -1676,7 +2375,7 @@ def make_plan(p, payload):
             raw = new_widget_json(dict(a, frame=fr))
             how = "new"
             if src is not None:    # 2026-12-15: a copy whose source is gone (or of another kind) is made as a plain new widget: say so
-                pl.warnings.append(f"New {kind} \"{a.get('label') or ''}\": the widget it should copy (#{src}) is not in the file or is another kind, "
+                pl.warnings.append(f"New {said} \"{a.get('label') or ''}\": the widget it should copy (#{src}) is not in the file or is another kind, "
                                    "so it was made as a plain new widget (no copied options or settings).")
         pl.sql_new[nid] = (typ, raw)
         uid2id[str(a.get("uid"))] = nid
@@ -1692,6 +2391,8 @@ def make_plan(p, payload):
     # refs   = [{id, key, op, ref:[type, id-or-uid], index?}] -> one byte-exact reference edit
     pl.obj_ids, pl.obj_lines, pl.obj_refs = {}, [], []
     pl.obj_like = {}            # round 1: uid -> the id of the row a new object was copied from
+    pl.mx_strips, pl.res_new, pl.res_plist, pl.mx_strip_order, pl.mx_strip_keys = {}, [], None, None, {}   # 15_plugin_browser: new strips, new Resources/ entries
+    pl.mx_lists, pl.mx_list_expect, pl.au_ids, pl.au_of, au_files, pl.mx_lines = {}, {}, {}, {}, {}, []     # TE-163: copied strips
     pl.obj_ref_expect = {}      # 07.3: (owner, key) -> (op, want, expected list state) for the read-back check
     for c in (payload.get("create") or []):
         if not isinstance(c, dict):
@@ -1701,24 +2402,33 @@ def make_plan(p, payload):
             raise PushError(f"create: a {typ!r} object cannot be created yet "
                             f"(allowed: {', '.join(sorted(CREATE_TYPES))}). Nothing written.")
         js = c.get("json")
-        if not isinstance(js, dict):
+        if c.get("copy") is not None:     # TE-163: the row of the file, byte for byte, with the editor's values
+            raw = _copy_row(p, pl, O, c, au_files)
+            if typ in COPY_STRIPS:
+                raw = _set_values(raw, c.get("set") or {}, O, pl, f"new {typ}")
+                pl.dup_keys[seq + 1] = set(json.loads(p.raw[int(c["copy"]["from"])])) - {"outputBusDestinations", "outputConfigurations", "inputConfigurations", "resourcePath", "state"}
+        if c.get("copy") is None and not isinstance(js, dict):
             raise PushError(f"create: the new {typ} needs a json object")
         if c.get("like") is not None:   # round 1: a copy of a row Loopy wrote, with the overrides applied
             lid = _like_pick(O, typ, c["like"])
-            base = json.loads(p.raw[lid])
+            base = json.loads(p.raw[lid]) if lid is not None else dict(NEW_ROW[typ])
+            if base.get("outputConfigurations") == {}:
+                del base["outputConfigurations"]
             soft = c.get("soft") or {}
             if not isinstance(soft, dict):
                 raise PushError(f"create: the new {typ}: 'soft' must be an object")
             js = dict(base)
             js.update(c["json"])
-            for k, v in soft.items():
-                if k in base:
+            for k, v in soft.items():       # a key the copied row lacks is added only for a value the user set (not Loopy's default)
+                if k in base or (k != "outputBusDestinations" and v not in (0, False, None, {"_type": "Set", "_value": []})):
                     js[k] = v
             for k in (c.get("drop") or []):
                 js.pop(k, None)
             pl.obj_like[str(c.get("uid"))] = lid
+        if c.get("copy") is not None:
+            js = json.loads(raw)
         # 07.4: a new row must be semantically complete before anything is written (docs/file-format/new-objects.md §2)
-        missing = _missing_required(typ, js)
+        missing = [] if c.get("copy") is not None else _missing_required(typ, js)
         if missing:
             raise HardStop(f"create: the new {typ!r} row is missing {', '.join(missing)} "
                             f"(see docs/file-format/new-objects.md §2). Nothing written.")
@@ -1731,10 +2441,16 @@ def make_plan(p, payload):
             frj["_value"] = snap_frame(old_f)
             if frj["_value"] != [round(float(x), 6) for x in old_f]:
                 pl.lines.append(_snap_line(f"#{nid} {typ} {c.get('uid') or ''}".strip(), old_f, frj["_value"]))
-        raw = json.dumps(js, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if c.get("copy") is None:
+            raw = json.dumps(js, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         json.loads(raw)
         pl.sql_new[nid] = (typ, raw)
-        if typ == "HardwareAudioSource" and "hidden" in js:
+        if typ in COPY_STRIPS:
+            if c.get("lists"):
+                pl.mx_lists[nid] = c["lists"]
+            if typ in ("PluginAudioSource", "PluginMIDISource") and c.get("au"):
+                pl.au_of[nid] = str(c["au"])
+        if typ in COPY_STRIPS and typ != "AudioBus" and "hidden" in js:
             pl.hidden_expect[nid] = bool(js["hidden"])
         uid = c.get("uid")
         if uid is not None:
@@ -1770,8 +2486,11 @@ def make_plan(p, payload):
         mapping = dict(pl.uid2id, **pl.obj_ids)
         for nid, (typ, raw) in list(pl.sql_new.items()):
             js = _resolve_uid_refs(json.loads(raw), mapping)
+            au = str(js.get("targetIdentifier") or "")
+            if au in pl.au_ids:               # a MIDI destination that names an instrument copied in this same save
+                js["targetIdentifier"] = pl.au_ids[au]
             new_raw = json.dumps(js, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            if new_raw != raw:
+            if js != json.loads(raw):
                 pl.sql_new[nid] = (typ, new_raw)
 
     def _owner(v):
@@ -1788,9 +2507,40 @@ def make_plan(p, payload):
                 raise PushError(f"refs: {v!r} is neither an object id in this file nor the uid of a new object")
         if oid not in O and oid not in pl.sql_new:
             raise Gone(f"refs: #{oid} is not in this file any more (deleted by an earlier save?)")
-        if oid in deleted or oid in clip_gone or oid in scene_gone or oid in doomed_colour_rows:
+        if oid in deleted or oid in clip_gone or oid in scene_gone or oid in doomed_colour_rows or oid in md.dead:
             raise Gone(f"refs: #{oid} is deleted in this same save (a delete wins)")
         return oid
+
+    # --- mixer slice 4: the strip order. It names every strip of the project (lp_names.strip_order), also those the stored list lacks,
+    # and never adds or removes one. Written before the reference edits below, so that new strips of the same save land in the new order.
+    pl.mx_order = None
+    _mx = payload.get("mixer")
+    if isinstance(_mx, dict) and _mx.get("order") is not None:
+        if not isinstance(_mx["order"], list) or not _mx["order"]:
+            raise PushError("mixer: an order must be a non-empty list of strip ids. Nothing written.")
+        try:
+            want = [int(x) for x in _mx["order"]]
+        except (TypeError, ValueError):
+            raise PushError("mixer: a strip order must contain object ids")
+        if len(set(want)) != len(want):
+            raise PushError("mixer: a strip order lists an id twice. Nothing written.")
+        proj_id = next((i for i, (t, d) in O.items() if t == "Project"), None)
+        if proj_id is None:
+            raise PushError("mixer: no Project object in this file")
+        full = [i for i in lp_names.strip_order(O[proj_id][1], lambda i: O[i][0] if i in O else None) if i not in md.dead]
+        lost = [x for x in want if x not in full and x not in md.dead]
+        if lost:   # strips that are gone since the page loaded drop out of the order
+            gone("strip order", "strip(s) " + ", ".join("#%d" % x for x in lost) + " are not in the file any more: left out of the order")
+        want = [x for x in want if x in full]
+        if sorted(want) != sorted(full):
+            raise PushError(f"mixer: a strip order must name all {len(full)} strips of the project. Nothing written.")
+        want.sort(key=lambda i: lp_names.strip_section(O[i][0]))     # strips move inside their own section only
+        dead = [r["_value"] for r in (O[proj_id][1].get("mixerChannelsOrder") or []) if isinstance(r, dict) and r["_value"] in md.dead]
+        cur = pl.sql_changed.get(proj_id, p.raw[proj_id])            # (the delete step below takes the deleted ones out)
+        new = _set_field(cur, "mixerChannelsOrder", "[" + ",".join(_wref(O[i][0], i) for i in want + dead) + "]")
+        if new != cur:
+            pl.sql_changed[proj_id] = new
+            pl.mx_order = want
 
     for r in (payload.get("refs") or []):
         if not isinstance(r, dict):
@@ -1813,6 +2563,8 @@ def make_plan(p, payload):
             if key != "mixerChannelsOrder":
                 raise PushError("refs: 'place' only works on mixerChannelsOrder")
             pairs = _ref_pairs(json.loads(cur).get(key)) or []
+            if not pairs:     # no stored order: none is made up that names only the new strip
+                continue
             op, index = "insert", _place_index(pairs, typ)
         if op != "set" and key not in json.loads(cur):   # round 1: a missing list is a skippable item, not a stop of the whole save
             raise PushError(f"refs: #{owner} ({pl.sql_new[owner][0] if owner in pl.sql_new else O[owner][0]}) has no {key} list, so it cannot hold the new reference. Nothing written.")
@@ -1946,13 +2698,13 @@ def make_plan(p, payload):
     with zipfile.ZipFile(p.zip) as z:
         source_entries = z.namelist()
     pl.layout = profile_ops.zip_layout(pl.pops, source_entries) if pl.pops.any else None
+    for n in names:      # TE-125: actions read from the file still count the sends as they are in the file
+        for b in parsed.get(n, {}).get("Bindings", []):
+            mx_delete.mark(b.get("Actions", []), md)
+    pl.hw_par = {}
     act_lines = []
     pl.ghost_lines = []
-    ghosts = payload.get("ghosts") or "remove"     # D5: actions aimed at a deleted widget: "remove" or "keep" (Loopy-style ghost)
-    if ghosts not in ("remove", "keep"):
-        pl.warnings.append(f"Unknown ghosts option {ghosts!r}: actions aimed at deleted widgets were removed (the default).")
-        ghosts = "remove"
-    pl.ghosts = ghosts
+    # TE-123: no save leaves a ghost behind it (the old payload key "ghosts" is accepted and ignored)
     leftover = {b.get("Trigger", "").partition(":")[0] for b in orig}
 
     def wid_of(key):
@@ -1988,6 +2740,7 @@ def make_plan(p, payload):
     # added or removed); the profile is re-serialised by the proven lp_plist writer and every binding that
     # was not the target is copied back as its original text block (the "untouched stays byte-identical" rule).
     pl.hw_edits = []
+    pl.hw_dels = []
     pl.hw_sets = []   # [(n, trig, expected actions)] for validate()
     hw_sets = {}      # n -> {trig: [action spec]}
     hw_by_file = {}   # n -> [(i, j, subj, gest)]: rewrites of existing actions; gest = None = 06.4 subject-only
@@ -2071,6 +2824,7 @@ def make_plan(p, payload):
         gest = None
         if e.get("del"):                                   # the MIDI tab's ✕: remove the action
             hw_del.append((n, i, j))
+            pl.hw_dels.append((n, i, j))
             continue
         subj = e.get("subj")
         if not isinstance(subj, str) or not subj.strip():
@@ -2080,6 +2834,11 @@ def make_plan(p, payload):
             if tok.startswith("#") and not re.match(r"^#\d+(?::|$)", tok):
                 raise HardStop(f"hw: the new target {tok!r} is not a real target (#<id>[:param]). Nothing written.")
         hw_by_file.setdefault(n, []).append((i, j, subj, None))
+        par = e.get("par")           # TE-125: the new target is a send: which "Send N"
+        if par is not None:
+            if not isinstance(par, str) or not mx_delete.RE_SEND.match(par):
+                raise PushError(f"hw: {par!r} is not a send")
+            pl.hw_par[(n, i, j)] = par
 
     for n in names:
         old = parsed[n].get("Bindings", [])
@@ -2089,12 +2848,17 @@ def make_plan(p, payload):
         appended = []
         if n in hw_by_file:                       # 06.4: rewrite a controller binding's Subject, in place;
             for i, j, subj, gest in hw_by_file[n]:  # v06.7/v06.8: the MIDI tab also changes the gesture
-                acts = [dict(a) for a in old[i].get("Actions", [])]
+                acts = [dict(a) for a in newb[i].get("Actions", [])]
                 was = acts[j].get("Subject")
                 if gest is not None:
                     acts[j]["Identifier"] = gest
                 else:
                     acts[j]["Subject"] = subj
+                    ids = lambda s: set(lp_targets.ids(s))
+                    if ids(subj) != ids(old[i]["Actions"][j].get("Subject")):
+                        acts[j] = mx_delete.clean(acts[j])   # another target chosen: counted as the sends are after the save
+                    if (n, i, j) in pl.hw_par:
+                        acts[j]["Parameters"] = dict(acts[j].get("Parameters") or {}, Parameter=pl.hw_par[(n, i, j)])
                 newb[i] = {**old[i], "Actions": acts}
                 keep[i] = None
                 pl.hw_edits.append((n, i, j, was, subj if gest is None else was, gest))
@@ -2108,21 +2872,19 @@ def make_plan(p, payload):
             for nb in hw_new[n]:
                 appended.append(nb)
                 act_lines.append(f"{n.split('/')[-1][:40]}: new binding ({nb['Actions'][0]['Identifier']}) {nb['Actions'][0]['Subject']}")
+        dels = {}
         for dn, i, j in hw_del:                   # v06.7/v06.8: the MIDI tab's ✕ → remove the action
-            if dn != n:
-                continue
-            if i >= len(old) or j >= len(old[i].get("Actions", [])):
-                continue
-            cur = [dict(a) for a in old[i].get("Actions", [])]
-            was = cur[j].get("Subject")
-            cur.pop(j)
+            if dn == n and i < len(old) and j < len(old[i].get("Actions", [])):
+                dels.setdefault(i, set()).add(j)
+        for i, js in sorted(dels.items()):
+            cur = [dict(a) for k, a in enumerate(newb[i].get("Actions", [])) if k not in js]
+            for j in sorted(js):
+                act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} action {j} deleted ({old[i]['Actions'][j].get('Subject')!r})")
             if cur:
                 newb[i] = {**old[i], "Actions": cur}
                 keep[i] = None
-                act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} action {j} deleted ({was!r})")
             else:
                 drop.add(i)
-                act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} deleted (last action)")
         if n in hw_retrig:                        # v0.19 build F: change the trigger of existing bindings, keep the actions
             fin = {i: (hw_retrig[n].get(i) if i in hw_retrig[n] else b.get("Trigger")) for i, b in enumerate(old) if i not in drop}
             for i, nt in sorted(hw_retrig[n].items()):
@@ -2141,7 +2903,7 @@ def make_plan(p, payload):
             touched = {i for i, _, _, _ in hw_by_file.get(n, [])} | {i for dn, i, _ in hw_del if dn == n} | set(hw_retrig.get(n, {}))
             dev_file = n.split("/")[-1]
             known = {b.get("Trigger") for m in names if m.split("/")[-1] == dev_file for b in parsed[m].get("Bindings", [])}
-            done, lines = hw_set.apply(n, hw_sets[n], old, newb, keep, drop, appended, known, O, deleted | set(clip_gone) | doomed_colour_rows, touched)
+            done, lines = hw_set.apply(n, hw_sets[n], old, newb, keep, drop, appended, known, O, deleted | set(clip_gone) | doomed_colour_rows | md.dead, touched)
             pl.hw_sets.extend((n, trig, actions) for trig, actions in done)
             act_lines.extend(lines)
         if n == lp_core.PROFILE:
@@ -2175,7 +2937,10 @@ def make_plan(p, payload):
                     bd = {"Actions": acts, "Trigger": f"{oid}:{g}"}
                     if slot is not None:
                         used.add(slot)
-                        if not lp_plist.strict_equal(bd, old[slot]):
+                        was_b = dict(old[slot], Actions=[mx_delete.clean(a) for a in old[slot].get("Actions", [])])
+                        if lp_plist.strict_equal(bd, was_b):
+                            newb[slot] = bd      # the page's own numbering: nothing to renumber
+                        else:
                             newb[slot], keep[slot] = bd, None
                             act_lines.append(f"#{oid} {g}: {len(acts)} action(s) replaced")
                     else:
@@ -2211,7 +2976,7 @@ def make_plan(p, payload):
                 if to is not None and scene not in done:
                     appended.append({"Actions": [_link_action(to, prof_names)], "Trigger": "Select Scene:" + scene})
                     act_lines.append(f"page link: page {scene} -> {to} (new)")
-        # round 1, item 3: "Remove leftover trigger IDs" (Problems tab). Exactly the bindings the page counts: a trigger of the
+        # TE-116: every save removes leftover triggers. Exactly these bindings: a trigger of the
         # on-screen profile whose id is a number that is no object in the file. An id that some object still points at could
         # mean something else, so it stays and is listed. Nothing else is touched.
         if n == lp_core.PROFILE and payload.get("orphanTriggers"):
@@ -2234,71 +2999,10 @@ def make_plan(p, payload):
                 rm_n += 1
             pl.orphan_removed = (rm_ids, rm_n)
             if rm_n:
-                pl.notes.append(f"Removed {len(rm_ids)} leftover trigger ID(s) ({rm_n} binding(s)) from the on-screen control profile: ids that are no object in the file.")
-                act_lines.append(f"on-screen profile: {rm_n} binding(s) of {len(rm_ids)} leftover trigger ID(s) removed")
-            else:
-                pl.notes.append("Leftover trigger IDs: there was nothing to remove.")
-            if kept_ids:
-                pl.warnings.append(f"{len(kept_ids)} trigger ID(s) were left in place because an object in the file still points at them (they might mean something else): "
-                                   + ", ".join("#%d" % x for x in sorted(kept_ids)[:12]) + (" ..." if len(kept_ids) > 12 else ""))
-        # R10: deleted pages / clips: subjects are pruned token by token ("#8,#9,#10" keeps the live ones); an action
-        # with nothing left goes, a binding with no action left goes, an on-screen binding of a deleted widget goes.
-        if clip_gone or scene_gone:
-            gone = set(clip_gone) | set(scene_gone) | set(deleted)
-            for i, b in enumerate(old):
-                if i in drop:
-                    continue
-                a0, _, _ = str(b.get("Trigger", "")).partition(":")
-                if n == lp_core.PROFILE and a0.isdigit() and int(a0) in gone:
-                    drop.add(i)
-                    act_lines.append(f"{n.split('/')[-1][:40]}: binding {b.get('Trigger')} of a deleted object removed")
-                    continue
-                cur = newb[i]
-                acts, changed = [], 0
-                for a in cur.get("Actions", []):
-                    sub = a.get("Subject")
-                    toks = str(sub).split(",") if sub else []
-                    ids = [int(m.group(1)) if (m := re.match(r"^#(\d+)(?::.*)?$", t)) else None for t in toks]
-                    if not any(x in gone for x in ids if x is not None):
-                        acts.append(a)
-                        continue
-                    left = [t for t, x in zip(toks, ids) if x is None or x not in gone]
-                    changed += 1
-                    if left:
-                        acts.append({**a, "Subject": ",".join(left)})
-                if changed:
-                    act_lines.append(f"{n.split('/')[-1][:40]}: binding {cur.get('Trigger')}: {changed} action(s) lost deleted target(s)")
-                    if acts:
-                        newb[i], keep[i] = {**cur, "Actions": acts}, None
-                    else:
-                        drop.add(i)
-        # deleted widgets: their own bindings + actions pointing at them
-        if deleted:
-            pat = re.compile(r"#(%s)(?!\d)" % "|".join(str(d) for d in sorted(deleted)))
-            for i, b in enumerate(old):
-                if i in drop:
-                    continue
-                a0, _, _ = b.get("Trigger", "").partition(":")
-                if n == lp_core.PROFILE and a0.isdigit() and int(a0) in deleted:
-                    drop.add(i)
-                    continue
-                cur = newb[i]
-                kept = [a for a in cur["Actions"] if not pat.search(str(a.get("Subject", "")))]
-                if len(kept) != len(cur["Actions"]):
-                    who = "on-screen" if n == lp_core.PROFILE else re.sub(r"^Control Profiles/([^/]+)\.lpcontrolprofile/[^.]+\.MIDI\.(.+)\.controllerprofile$", r"\2 · profile \1", n)
-                    trig = b.get("Trigger", "")
-                    t0 = trig.partition(":")[0]
-                    wname = (O[int(t0)][1].get("title") or O[int(t0)][0]) if t0.isdigit() and int(t0) in O else ""
-                    for a in cur["Actions"]:
-                        if pat.search(str(a.get("Subject", ""))):
-                            pl.ghost_lines.append(f"{who}: {trig}{' (' + wname + ')' if wname else ''} → {a.get('Identifier')} {a.get('Subject')}")
-                    if ghosts == "keep":
-                        continue
-                    act_lines.append(f"{n.split('/')[-1][:40]}: binding {trig} lost {len(cur['Actions']) - len(kept)} action(s) aimed at a deleted widget")
-                    if kept:
-                        newb[i], keep[i] = {**cur, "Actions": kept}, None
-                    else:
-                        drop.add(i)
+                pl.notes.append(f"Removed {rm_n} leftover trigger(s) of deleted widgets from the on-screen control profile.")
+                act_lines.append(f"on-screen profile: {rm_n} leftover trigger(s) of deleted widgets removed")
+                if kept_ids:   # only said together with a removal: otherwise every later save would repeat it
+                    pl.notes.append(f"{len(kept_ids)} other leftover trigger(s) stay: something in the file still points at them.")
         n_refs = profile_ops.rewrite_refs(pl.pops, old, newb, keep, drop)
         if n_refs:
             act_lines.append(f"{n.split('/')[-1][:40]}: {n_refs} profile-switch action(s) updated")
@@ -2317,6 +3021,9 @@ def make_plan(p, payload):
         expect = dict(parsed[n])
         expect["Bindings"] = final_b
         pl.profiles[n] = (text.encode("utf-8"), expect, final_k)
+        if (n == lp_core.PROFILE and pl.orphan_removed and pl.orphan_removed[1] and len(drop) == pl.orphan_removed[1]
+                and not appended and all(k is not None for k in keep)):
+            pl.orphan_only = True   # this profile changes only by the leftover triggers (TE-116)
     pl.act_lines = act_lines
     pl.raws = raws
 
@@ -2326,7 +3033,7 @@ def make_plan(p, payload):
     #                     add: {provisionalId: {t, name, comp, builtin, on, blobFrom}},
     #                     refs: [[stripId, "preFaderEffects"|"postFaderEffects", provisionalId], ...],
     #                     p:   {id: {modelKey: value}},    # slice 3, MX_PATCH_TYPES above
-    #                     order: [stripId, ...]}           # slice 4, a permutation of Project.mixerChannelsOrder
+    #                     order: [stripId, ...]}           # slice 4, all strips of the project
     # A deleted effect is dropped from every reference list that holds it (each strip's preFaderEffects /
     # postFaderEffects, Project.effects) and its objects row is deleted - deleting creates no ids, so
     # meta.sequence is not touched. A new effect is a byte copy of an existing instance's row (its plugin
@@ -2334,56 +3041,17 @@ def make_plan(p, payload):
     # meta.sequence is raised. Its ref is appended at the END of the owner's slot list and to Project.effects.
     # A patch rewrites one row byte-exactly: a whitelisted field, a whole effect slot list, or - via
     # blobFrom - the plugin identity copied from another instance (the row keeps its id, so actions survive).
-    # The order rewrites Project.mixerChannelsOrder byte-exactly; it must name exactly the strips already in
-    # that list (same ids, one each), so nothing is silently added or dropped.
-    pl.mx_deleted, pl.mx_lines, pl.mx_added, pl.mx_refs, pl.mx_patched = set(), [], {}, [], {}
-    pl.mx_strips, pl.res_new, pl.res_plist, pl.mx_strip_order, pl.mx_strip_keys = {}, [], None, None, {}   # 15_plugin_browser: new strips, new Resources/ entries
-    pl.mx_order = None
+    # The order is written further up, before the reference edits.
+    pl.mx_deleted, pl.mx_added, pl.mx_refs, pl.mx_patched = set(md.dead), {}, [], {}
+    for oid in md.missing:
+        gone(f"delete mixer item #{oid}", "it is not in the file any more (deleted by an earlier save)")
+    if md.dead & deleted:
+        raise PushError("mixer: an object is in the mixer's delete list and in the deleted-widget list")
+    if pl.mx_order is not None:
+        pl.mx_lines.append(f"Strip order: Project.mixerChannelsOrder rewritten ({len(pl.mx_order)} strips) → " + ", ".join(str(i) for i in pl.mx_order))
     mx = payload.get("mixer") or {}
     if not isinstance(mx, dict):
         raise PushError("bad mixer payload")
-    # slice 4: a strip reorder rewrites Project.mixerChannelsOrder. It must be a plain permutation of the
-    # ids already in that list - the writer never adds or removes a strip through "order" (creating or
-    # deleting a strip is refused elsewhere), so an id this file does not know fails closed.
-    mx_order = None
-    if mx.get("order") is not None:
-        ro = mx["order"]
-        if not isinstance(ro, list) or not ro:
-            raise PushError("mixer: an order must be a non-empty list of strip ids. Nothing written.")
-        try:
-            want = [int(x) for x in ro]
-        except (TypeError, ValueError):
-            raise PushError("mixer: a strip order must contain object ids")
-        _pj = next((x for t, x in O.values() if t == "Project"), None)
-        _cur = {r["_value"] for r in ((_pj or {}).get("mixerChannelsOrder") or []) if isinstance(r, dict)}
-        _gone = [x for x in want if x not in _cur]
-        if _gone and _pj is not None:   # strips that are gone / deleted since the page loaded drop out of the order
-            want = [x for x in want if x in _cur]
-            gone("strip order", "strip(s) " + ", ".join("#%d" % x for x in _gone) + " are not in the file any more: left out of the order")
-        if len(set(want)) != len(want):
-            raise PushError("mixer: a strip order lists an id twice. Nothing written.")
-        d = next((x for t, x in O.values() if t == "Project"), None)
-        if d is None:
-            raise PushError("mixer: no Project object in this file")
-        cur = [r["_value"] for r in (d.get("mixerChannelsOrder") or []) if isinstance(r, dict)]
-        if sorted(want) != sorted(cur):
-            raise PushError(f"mixer: a strip order must be the same {len(cur)} strips as Project.mixerChannelsOrder "
-                            "- adding or removing a strip through the order is not written yet. Nothing written.")
-        mx_order = want
-    for k in (mx.get("del") or {}):
-        try:
-            oid = int(k)
-        except (TypeError, ValueError):
-            raise PushError(f"mixer: bad deleted object id {k!r}")
-        if oid not in O:
-            gone(f"delete mixer effect #{oid}", "it is not in the file any more (deleted by an earlier save)")
-            continue
-        if O[oid][0] != "Effect":
-            raise PushError(f"mixer: #{k} is a {O[oid][0]}; only effects can be deleted so far. Nothing written.")
-        if oid in deleted:
-            raise PushError(f"mixer: #{k} is also in the deleted-widget list")
-        pl.mx_deleted.add(oid)
-
     # adds first: refs and patches are written against the real ids, which only exist here.
     # 15_plugin_browser: an add is a library entry ({lib}), a copy of an instance in this file ({blobFrom}),
     # an AUv3 instrument strip or a MIDI plugin strip - see _mx_add_objects.
@@ -2439,6 +3107,18 @@ def make_plan(p, payload):
             raise PushError(f"mixer: #{k} is a {typ}, and that object type cannot be patched yet. Nothing written.")
         todo = {}
         for mk, value in patch.items():
+            if mk == "lib" and mk in allowed:   # Find & replace: the plugin is replaced by a plugin library entry
+                if "blobFrom" in patch:
+                    raise PushError(f"mixer: #{k}: a plugin swap takes its source from blobFrom or lib, not both. Nothing written.")
+                try:
+                    e = plugin_lib.entry(plugin_lib.load(), str(value))
+                except KeyError:
+                    raise PushError(f"mixer: {value!r} is not in the plugin library. Nothing written.")
+                if e["row_type"] != typ:
+                    raise PushError(f"mixer: library entry {e['key']!r} is a {e['row_type']}, not a {typ}. Nothing written.")
+                pl.mx_lib[oid] = e
+                todo[mk] = value
+                continue
             if mk == "dictionaryRepresentation":
                 raise PushError(f"mixer: #{k}: a raw dictionaryRepresentation patch is refused - a plugin swap must "
                                 "go through blobFrom so the identity fields move together. Nothing written.")
@@ -2511,6 +3191,7 @@ def make_plan(p, payload):
     # --- apply: refs, then Project.effects, then patches, then deletes
     for (strip, key), nids in per.items():
         pl.sql_changed[strip] = _append_refs(pl.sql_changed.get(strip, p.raw[strip]), key, nids)
+    _apply_strip_lists(p, pl, O)
     _mx_check_owners(p, pl, O)
     if pl.mx_added:   # the global effect list, in the order the effects were added
         proj_id = next(i for i, (t, d) in O.items() if t == "Project")
@@ -2527,6 +3208,11 @@ def make_plan(p, payload):
                 ids = _id_list(value)
                 new = _set_ref_list(new, MX_FILE_KEY[mk], ids)
                 parts.append(f"{mk}-fader effects {before} → {ids}")
+            elif mk == "lib":
+                e = pl.mx_lib[oid]
+                new = _swap_library(p, pl, new, typ, O[oid][1], e, f"#{oid}")
+                old_name = (_effect_name(O[oid][1]) or "?") if typ == "Effect" else O[oid][1].get("moduleName")
+                parts.append(f"plugin {old_name!r} → library {e['name']!r} ({e['key']}); identity and state only")
             elif mk == "blobFrom" and typ != "Effect":
                 src = int(value)
                 new = _swap_strip(p, pl, new, src, f"#{oid}")
@@ -2560,7 +3246,7 @@ def make_plan(p, payload):
                 pl.sql_changed[oid] = new
             pl.mx_lines.append(f"#{oid} {typ}: " + "; ".join(parts))
 
-    for oid in sorted(pl.mx_deleted):
+    for oid in sorted(x for x in pl.mx_deleted if O[x][0] == "Effect"):
         owners = []
         for other, (t, d) in O.items():
             for key in ("preFaderEffects", "postFaderEffects", "effects"):
@@ -2576,21 +3262,8 @@ def make_plan(p, payload):
         pl.mx_lines.append(f"#{oid} Effect {nm_txt}deleted from the mixer "
                            f"({len(owners)} reference(s) removed, incl. Project.effects)")
 
-    # slice 4: strip order = Project.mixerChannelsOrder, written as a byte-exact list of refs that keeps each
-    # strip's original _type. Composes with the effect add/patch edits above (same Project row).
-    if mx_order is not None:
-        proj_id = next(i for i, (t, d) in O.items() if t == "Project")
-        old_order = O[proj_id][1].get("mixerChannelsOrder") or []
-        typ_of = {r["_value"]: r.get("_type") for r in old_order if isinstance(r, dict)}
-        text = "[" + ",".join(_wref(typ_of.get(i, O[i][0]), i) for i in mx_order) + "]"
-        cur = pl.sql_changed.get(proj_id, p.raw[proj_id])
-        new = _set_field(cur, "mixerChannelsOrder", text)
-        if new != cur:
-            pl.sql_changed[proj_id] = new
-            pl.mx_order = mx_order
-            pl.mx_lines.append(f"Strip order: Project.mixerChannelsOrder rewritten ({len(mx_order)} strips) → "
-                               + ", ".join(str(i) for i in mx_order))
-    _mx_place_strips(p, pl, O, mx_order)   # 15_plugin_browser: new instrument / MIDI plugin strips
+    _mx_place_strips(p, pl, O)   # 15_plugin_browser: new instrument / MIDI plugin strips
+    _mx_sequence(p, pl, O, mx.get("sequence"))   # TE-163: a new strip sits where the editor shows it
     _mx_resources(p, pl)                   # 15_plugin_browser: new Resources/*.moduleState + Resources.plist
 
 
@@ -2600,8 +3273,7 @@ def make_plan(p, payload):
     # Entries are either a scalar Group id = the ORIGINAL "empty colour only" path (its refusals are
     # kept unchanged) or {"id", "mode": "delete"|"move", "to": <Group id when mode=move>} from the
     # right-click confirmation. Everything is computed here, before the backup, so a refusal writes
-    # nothing. Action Subjects in profiles aimed at deleted clips/colours are intentionally KEPT
-    # (Samuel accepts those orphans) and counted; SQLite object refs must all be clean.
+    # nothing. Action Subjects aimed at the deleted clips/colours go with them (_prune_ghosts); SQLite refs must all be clean.
     dg_raw = payload.get("deletedGroups")
     if dg_raw is None:
         dg_raw = mx.get("deletedGroups")
@@ -2636,7 +3308,7 @@ def make_plan(p, payload):
                 raise PushError(f"deletedGroups: bad Group id {entry!r}")
             mode, to = "empty", None
         if gid not in O:
-            gone(f"delete colour #{gid}", "it is not in the file any more (deleted by an earlier save)")
+            gone("delete a color", "it is not in the file any more (deleted by an earlier save)")
             continue
         if O[gid][0] != "Group":
             raise PushError(f"deletedGroups: #{gid} is a {O[gid][0]}, not a Group. Nothing written.")
@@ -2647,10 +3319,7 @@ def make_plan(p, payload):
         if to is not None and any(s[0] == to for s in colour_specs):
             raise PushError(f"deletedGroups: cannot move clips into Group #{to}, which is deleted in this Push")
         colour_specs.append((gid, mode, to))
-    if mx_order is not None and colour_specs:
-        raise PushError("deletedGroups: a colour delete and a strip-order rewrite cannot share one Push. Nothing written.")
     pl.colour_specs, pl.colour_clips, pl.colour_deleted_rows = colour_specs, {}, set()
-    pl.orphan_count = 0
     staged = {}        # oid -> raw bytes; rewrites accumulate across all specs in this one Push
 
     def _stage(oid, new):
@@ -2673,7 +3342,7 @@ def make_plan(p, payload):
                     deps.append(f"#{gid} Group.tracks lists clip(s) " + ", ".join("#%d" % t for t in own_tracks[:8])
                                 + (f" (+{len(own_tracks) - 8} more)" if len(own_tracks) > 8 else ""))
                 for other, (ot, od) in O.items():
-                    if other == gid:
+                    if other == gid or other in md.dead:
                         continue
                     for key, val in od.items():
                         if other == proj_id and key in ("groups", "mixerChannelsOrder"):
@@ -2686,7 +3355,7 @@ def make_plan(p, payload):
                         trig = bd.get("Trigger", "")
                         for ai, act in enumerate(bd.get("Actions", [])):
                             subj = str(act.get("Subject") or "")
-                            if re.search(r"(?:Group )?#%d(?![0-9])" % gid, subj):
+                            if gid in lp_targets.ids(subj):
                                 deps.append(f"{n.split('/')[-1]} binding {bi} ({trig}) action {ai} "
                                             f"{act.get('Identifier', '')} Subject {subj!r}")
                 if deps:   # S61: skipped, not a stop (2026-12-14): the colour stays and is listed; nothing else depends on the skipped delete
@@ -2734,6 +3403,8 @@ def make_plan(p, payload):
         for gid, mode, to in colour_specs:
             cur = staged.get(proj_id, pl.sql_changed.get(proj_id, p.raw[proj_id]))
             for key in ("groups", "mixerChannelsOrder"):
+                if key not in json.loads(cur):     # a project whose mixer was never sorted has no mixerChannelsOrder
+                    continue
                 new = _touch_refs(cur, key, {gid: None}, types={"Group"}, strict=True)
                 if new is not None:
                     cur = new
@@ -2754,19 +3425,11 @@ def make_plan(p, payload):
         for oid, raw in staged.items():
             pl.sql_changed[oid] = raw
 
-        # profile action Subjects aimed at deleted rows are kept on purpose; report the count
-        orphans = set(pl.colour_deleted_rows) | {s[0] for s in colour_specs}
-        pat = re.compile(r"#(%s)(?!\d)" % "|".join(str(x) for x in sorted(orphans)))
-        n = 0
-        for name, plist in parsed.items():
-            for bd in plist.get("Bindings", []):
-                for act in bd.get("Actions", []):
-                    if pat.search(str(act.get("Subject") or "")):
-                        n += 1
-        pl.orphan_count = n
-        pl.group_lines.append(f"Profile orphan count: {n} action Subject(s) still point at deleted clip/colour "
-                              "objects (kept on purpose; accepted by Samuel).")
     pl.deleted_groups = [s[0] for s in colour_specs]
+    if pl.mx_order is not None:
+        pl.mx_order = [i for i in pl.mx_order if i not in pl.deleted_groups]
+    if pl.mx_strip_order is not None:
+        pl.mx_strip_order = [i for i in pl.mx_strip_order if i not in pl.deleted_groups]
 
     # R4: a new profile needs at least one binding somewhere (Loopy was never seen to save an empty one)
     if pl.pops.any:
@@ -2783,6 +3446,13 @@ def make_plan(p, payload):
         if row is not None:
             json.loads(row)
             pl.sql_changed[proj_id] = row
+
+    seq = _apply_retype(p, pl, payload, O, seq, deleted | clip_gone | set(scene_gone) | doomed_colour_rows, gone, name_of)
+    _mx_delete_rows(p, pl, O)
+
+    # TE-123: everything that exists in the file and is deleted by this save; nothing may keep pointing at it
+    pl.gone_ids = {x for x in set(deleted) | set(clip_gone) | set(scene_gone) | set(pl.sql_deleted) | set(pl.mx_deleted) if x in O}
+    _prune_ghosts(pl, parsed, raws, names)
 
     # --- overlaps (2026-12-14 save overhaul): moved / resized / new widgets and clips that overlap another one are WRITTEN and
     # listed as warnings (Loopy opens an overlapped layout fine; the user tidies it on the iPad). They never stop a save.
@@ -2832,7 +3502,13 @@ def make_plan(p, payload):
         last = max((i for i, (n, _) in enumerate(base) if n.startswith("Resources/")), default=len(base) - 1)
         pl.layout = base[:last + 1] + [(n, None) for n, _ in pl.res_new] + base[last + 1:]
     _sp_plan(p, pl, payload.get("savepoints"))
-    if not (pl.sql_changed or pl.sql_new or pl.sql_deleted or pl.mx_deleted or pl.mx_added or pl.mx_patched or pl.profiles or pl.pops.any or pl.res_new or pl.sp_list):
+    _drop_recordings(p, pl)
+    # TE-116: leftover triggers alone are no change of the project: a save with nothing else leaves the file as it is.
+    # (A NEW file - Save as / Save new version - is cleaned anyway: push() sets orphanAlone.)
+    profiles = [n for n in pl.profiles if not (n == lp_core.PROFILE and pl.orphan_only and not payload.get("orphanAlone"))]
+    if not (pl.sql_changed or pl.sql_new or pl.sql_deleted or pl.mx_deleted or pl.mx_added or pl.mx_patched or profiles or pl.pops.any or pl.res_new or pl.sp_list):
+        if pl.orphan_only:
+            pl.notes = [x for x in pl.notes if "leftover trigger" not in x]
         ex = NothingToWrite("Nothing to write: the changes equal what is already in the file.")
         ex.pl = pl   # the notes collected so far (things that were already gone) still belong in the result
         raise ex
@@ -2843,7 +3519,7 @@ def make_plan(p, payload):
 def preview(path, payload):
     """What a push would do: change lines + the actions aimed at widgets being deleted (D5). Never writes."""
     p = lp_core.read_project(path)
-    pl, skipped = save_resilient.plan(p, dict(payload, ghosts="keep"))
+    pl, skipped = save_resilient.plan(p, payload)
     if pl is None:
         return {"ok": True, "lines": [], "ghost_lines": [], "skipped": skipped, "warnings": [], "nothing": True}
     return {"ok": True, "lines": [x for x in pl.lines if x] + pl.act_lines + pl.mx_lines + pl.group_lines,
@@ -2851,6 +3527,98 @@ def preview(path, payload):
 
 
 # ------------------------------------------------------------------ push
+def _prune_action(a, gone, uids=()):
+    """TE-123: the action without the targets deleted in this save: `a` itself when it has none, None when nothing is left of it.
+    What a text names: lp_targets.py ("Press#2" is a cell, not object 2)."""
+    sub = str(a.get("Subject") or "")
+    params = [v for v in (a.get("Parameters") or {}).values() if isinstance(v, str)]
+    hit = lambda t: any(x in gone for x in lp_targets.ids(t))
+    plug = lambda t: lp_targets.plugin(t) in uids if uids else False    # TE-125: MIDI into a deleted plugin
+    if any(hit(v) or plug(v) for v in params) or plug(sub):
+        return None
+    if not hit(sub):
+        return a
+    left = lp_targets.without(sub, gone)
+    return {**a, "Subject": left} if left else None
+
+
+def _fix_actions(acts, pl, own=None):
+    """The actions as they have to be in the written file: "Send N" renumbered (file actions only) and nothing that points at
+    something this save deletes. An action that needs nothing is the same object."""
+    out = []
+    # a widget that became a clip (or the other way) counts as deleted for what OTHER objects aim at it; its own actions stay
+    gone = pl.gone_ids | (pl.retype_cut - {own})
+    for a in acts:
+        for b in mx_delete.send_fix(a, pl.md):
+            x = _prune_action(b, gone, pl.md.uids)
+            if x is not None:
+                out.append(x)
+    return out
+
+
+def _prune_ghosts(pl, parsed, raws, names):
+    """TE-123, the last safety net: after everything else, no action of the on-screen profile or of a project control
+    profile points at something this save deletes. Targets that were already dead in the file are left alone."""
+    gone = pl.gone_ids
+    if not gone and not pl.md.slots and not pl.retype_cut:
+        return
+    kept_names = None if pl.layout is None else {src for _, src in pl.layout}
+    total = 0
+    for n in names:
+        if kept_names is not None and n not in kept_names:
+            continue
+        if n in pl.profiles:
+            _, expect, keep = pl.profiles[n]
+        else:
+            expect, keep = parsed[n], list(range(len(parsed[n].get("Bindings", []))))
+        final_b, final_k, changed, lost = [], [], False, 0
+        for b, k in zip(expect.get("Bindings", []), keep):
+            trig = str(b.get("Trigger", ""))
+            head = trig.partition(":")[0]
+            if n == lp_core.PROFILE and head.isdigit() and int(head) in gone:   # the deleted thing's own binding
+                changed = True
+                continue
+            acts = []
+            for a in b.get("Actions", []):
+                xs = _fix_actions([a], pl, int(head) if n == lp_core.PROFILE and head.isdigit() else None)
+                if not xs:
+                    lost += 1
+                    who = "on-screen" if n == lp_core.PROFILE else re.sub(r"^Control Profiles/([^/]+)\.lpcontrolprofile/[^.]+\.MIDI\.(.+)\.controllerprofile$", r"\2 · profile \1", n)
+                    pl.ghost_lines.append(f"{who}: {trig} → {a.get('Identifier')} {a.get('Subject')}")
+                acts += xs
+            if len(acts) == len(b.get("Actions", [])) and all(x is y for x, y in zip(acts, b.get("Actions", []))):
+                clean = [mx_delete.clean(a) for a in acts]
+                if any(x is not y for x, y in zip(clean, acts)):
+                    changed = changed or k is None
+                    b = dict(b, Actions=clean)
+                final_b.append(b)
+                final_k.append(k)
+                continue
+            changed = True
+            if acts:
+                final_b.append({**b, "Actions": [mx_delete.clean(a) for a in acts]})
+                final_k.append(None)
+        if not changed:
+            if n in pl.profiles:          # what is expected to read back carries no marks
+                pl.profiles[n] = (pl.profiles[n][0], dict(expect, Bindings=final_b), keep)
+            continue
+        total += lost
+        if not lost and any(k is None for k in final_k):
+            pl.act_lines.append(f"{n.split('/')[-1][:40]}: send numbers moved up")
+        if not parsed[n].get("Bindings", []):
+            text = lp_plist.dumps(dict(expect, Bindings=final_b))
+        else:
+            text = lp_plist.write_profile(raws[n].decode("utf-8"), parsed[n], final_b, final_k)
+        pl.profiles[n] = (text.encode("utf-8"), dict(expect, Bindings=final_b), final_k)
+        if n == lp_core.PROFILE:
+            pl.orphan_only = False
+        if lost:
+            pl.act_lines.append(f"{n.split('/')[-1][:40]}: {lost} action(s) lost deleted target(s)")
+    if total:
+        pl.notes.append(f"Removed the deleted target from {total} action(s) that still pointed at something this save deletes"
+                        + (" or swaps between widget and clip." if pl.retype_cut else "."))
+
+
 def _link_action(prof, all_profs=None):
     """R6: the page -> profile action as Loopy writes it (Lp8x5_Clean, Internal profile). v0.18: a NEW link (all_profs given) lists every project
     profile, the target included, sorted by name, in Parameters.List ('Switch off' = the whole set); an existing link keeps what it has."""
@@ -2891,10 +3659,11 @@ def _write_temp(src, tmp_out, work, pl, steps):
                          + (f"; meta.sequence {pl.seq_old} → {pl.seq_new}" if pl.seq_new != pl.seq_old else ""))
     for n, (data, _, _) in pl.profiles.items():
         repl[n] = data
+    if pl.res_plist is not None:
+        repl["Resources.plist"] = pl.res_plist
     if pl.res_new:   # 15_plugin_browser: each new plugin instance with external state gets its own file
         for n, data in pl.res_new:
             repl[n] = data
-        repl["Resources.plist"] = pl.res_plist
         steps.append(f"Write plugin state: {len(pl.res_new)} new Resources/*.moduleState file(s) + Resources.plist")
     if pl.profiles:
         steps.append(f"Write bindings: {len(pl.profiles)} profile file(s) rewritten ({len(pl.act_lines)} binding change(s))")
@@ -2926,9 +3695,7 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
     path = Path(path)
     steps = []
     p = lp_core.read_project(path)
-    if p.build != lp_core.SUPPORTED_BUILD:
-        raise PushError(f"Build check failed: the file says Loopy Pro build {p.build}; only build {lp_core.SUPPORTED_BUILD} (2.0.5) is supported. Nothing written.")
-    steps.append(f"Build check: Loopy Pro build {p.build} - supported")
+    steps.append(lp_core.may_save(p, new_file=new_file or dest is not None))
     cur = p.token
     if (cur["info_date"], cur["size"], cur["sha256"]) != (token["info_date"], token["size"], token["sha256"]):
         raise PushError("Stale check failed: the .lpproj changed since this editor loaded it (saved date, size or content differ). "
@@ -2940,6 +3707,8 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
         if dest.exists():
             raise PushError(f"{dest.name} already exists; nothing is ever overwritten. Nothing written.")
 
+    if (new_file or dest is not None) and payload.get("orphanTriggers"):
+        payload = dict(payload, orphanAlone=True)
     # 2026-12-14: one bad item is skipped and listed, everything else is written. A HardStop (file could be damaged) or a
     # failure outside any one item still stops the whole save with "Nothing written".
     pl, skipped = save_resilient.plan(p, payload)
@@ -3014,8 +3783,8 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
             raise PushError("Validation failed, nothing replaced: " + "; ".join(problems[:12]))
         steps.append("Validate: zip intact, only the intended entries rewritten, SQLite integrity ok, only the intended objects differ, "
                      "untouched bindings byte-identical, written bindings read back exactly, "
-                     + ("no references to deleted widgets left" if pl.ghosts == "remove" else "deleted widgets' own bindings gone (ghost actions kept on purpose)")
-                     + (", no references to deleted effects left" if pl.mx_deleted else "")
+                     + "no actions left that point at something deleted"
+                     + (", no references to deleted mixer items left" if pl.mx_deleted else "")
                      + (", patched fields read back exactly" if pl.mx_patched else "")
                      + (", strip order read back exactly" if pl.mx_order is not None else "")
                      + ", overlaps listed as warnings")
@@ -3056,7 +3825,7 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
                 pass
         shutil.rmtree(work, ignore_errors=True)
     if pl.ghost_lines:
-        steps.append(f"Actions aimed at deleted widgets: {len(pl.ghost_lines)} " + ("removed" if pl.ghosts == "remove" else "kept as ghosts (like Loopy)"))
+        steps.append(f"Actions that still pointed at something deleted: {len(pl.ghost_lines)} removed")
     rep = {"ok": True, "steps": steps, "backup": str(archived) if archived else "", "archive": str(archived) if archived else "",
            "archiveNotes": arch_notes, "kind": new_kind if dest is None else "zip", "new_ids": pl.uid2id,
            "new_mixer_ids": {**pl.mx_added, **pl.mx_strips}, "new_object_ids": pl.obj_ids,
@@ -3112,7 +3881,7 @@ def _sp_validate(a, b, pl):
         problems.append("save points: a removed save point left entries behind")
     proj = save_points.resource_names(gb("Resources.plist")) if "Resources.plist" in nb else set()
     need = save_points.in_use(list(na), ga, set(before) - drop, proj)   # what the source's project + kept points use
-    lost = sorted(r for r in need if "Resources/" + r in na and "Resources/" + r not in nb)
+    lost = sorted(r for r in need - pl.res_gone if "Resources/" + r in na and "Resources/" + r not in nb)
     if lost:
         problems.append(f"resources: {len(lost)} file(s) still listed by the project or a save point were dropped: {lost[:3]}")
     return problems
@@ -3122,7 +3891,7 @@ def validate(src, new, p, pl):
     problems = []
     try:
         changed_entries = set(pl.profiles) | ({"Project.sqlite"} if (pl.sql_changed or pl.sql_new or pl.sql_deleted or pl.mx_deleted) else set())
-        changed_entries |= {n for n, _ in pl.res_new} | ({"Resources.plist"} if pl.res_new else set())
+        changed_entries |= {n for n, _ in pl.res_new} | ({"Resources.plist"} if pl.res_plist is not None else set())
         changed_entries |= {save_points.LIST} if getattr(pl, "sp_list", None) is not None else set()
         with zipfile.ZipFile(src) as a, zipfile.ZipFile(new) as b:
             if b.testzip() is not None:
@@ -3147,7 +3916,7 @@ def validate(src, new, p, pl):
             for n, data in pl.res_new:     # 15_plugin_browser: new state files hold exactly the intended bytes
                 if b.read(n) != data:
                     problems.append(f"{n} does not hold the intended plugin state")
-            if pl.res_new and b.read("Resources.plist") != pl.res_plist:
+            if pl.res_plist is not None and b.read("Resources.plist") != pl.res_plist:
                 problems.append("Resources.plist is not the intended text")
             res_listed = set(plistlib.loads(b.read("Resources.plist"))) if "Resources.plist" in b.namelist() else set()
             res_in_zip = {n[len("Resources/"):] for n in b.namelist() if n.startswith("Resources/")}
@@ -3173,6 +3942,7 @@ def validate(src, new, p, pl):
         want_ids = (set(p.objs) - pl.sql_deleted - pl.mx_deleted) | set(pl.sql_new)
         if set(objs) != want_ids:
             problems.append("object id list is not what was intended")
+        problems += structure_check.kept(p, objs)     # v0.20.007 TE-143: what another Loopy version added is still there
         if int(meta.get("sequence", 0)) != pl.seq_new or max(objs) > pl.seq_new:
             problems.append("meta.sequence wrong")
         for oid, r in raw.items():
@@ -3183,7 +3953,7 @@ def validate(src, new, p, pl):
                 if r != pl.sql_changed[oid]:
                     problems.append(f"#{oid} differs from intended bytes")
                 if oid in getattr(pl, "sql_retype", {}) and objs[oid][0] != pl.sql_retype[oid]:
-                    problems.append(f"#{oid} has the wrong widget type after the swap")
+                    problems.append(f"#{oid} has the wrong type after the swap")
             elif r != p.raw.get(oid):
                 problems.append(f"#{oid} changed but was not edited")
         # 07.4: every NEW row must still carry the §2 `always` keys of its type in the written bytes
@@ -3254,10 +4024,6 @@ def validate(src, new, p, pl):
             for i_ in pl.orphan_removed[0]:
                 if str(i_) in heads_:
                     problems.append(f"leftover trigger ID {i_} is still in the on-screen profile")
-            ob_ = plistlib.loads(pl.raws[lp_core.PROFILE]).get("Bindings", [])
-            lost_ = len(ob_) - len(nb_)
-            if lost_ < pl.orphan_removed[1]:
-                problems.append("the profile lost fewer bindings than the leftover trigger IDs that were removed")
         # R4: no profile-switch action or active-profile entry still names a renamed or deleted profile
         if pl.pops.any:
             gone = pl.pops.deleted | set(pl.pops.renamed)
@@ -3276,6 +4042,7 @@ def validate(src, new, p, pl):
                 problems.append(f"controller: {n} was not rewritten")
                 continue
             got = [b for b in plistlib.loads(prof_new[n]).get("Bindings", []) if b.get("Trigger") == trig]
+            actions = [mx_delete.clean(a) for a in _fix_actions(actions, pl)]
             if (len(got) != (1 if actions else 0)) or (actions and not lp_plist.strict_equal(got[0]["Actions"], actions)):
                 problems.append(f"controller: {trig} in {n} did not read back as intended")
         # v0.19 build F: a re-triggered binding has the new trigger and exactly its old actions
@@ -3285,6 +4052,10 @@ def validate(src, new, p, pl):
                 continue
             gotb = plistlib.loads(prof_new[n]).get("Bindings", [])
             oldb_ = plistlib.loads(pl.raws[n]).get("Bindings", [])
+            if (pl.gone_ids or pl.md.slots or pl.retype_cut) and i < len(oldb_):
+                if not any(b.get("Trigger") == nt for b in gotb) and _fix_actions(oldb_[i].get("Actions", []), pl):
+                    problems.append(f"hw: binding #{i} of {n} did not read back with its new trigger")
+                continue
             if i >= len(gotb) or gotb[i].get("Trigger") != nt:
                 problems.append(f"hw: binding #{i} of {n} did not read back with its new trigger")
             elif i < len(oldb_) and not lp_plist.strict_equal(gotb[i].get("Actions"), oldb_[i].get("Actions")) and not any(x[0] == n and x[1] == i for x in getattr(pl, "hw_edits", [])):
@@ -3295,47 +4066,50 @@ def validate(src, new, p, pl):
                 problems.append(f"hw: {n} was not rewritten")
                 continue
             gotb = plistlib.loads(prof_new[n]).get("Bindings", [])
-            if i >= len(gotb):
-                problems.append(f"hw: binding #{i} of {n} is missing after the push")
-                continue
-            ga = gotb[i].get("Actions", [])
-            if gest is not None:
-                if j >= len(ga) or ga[j].get("Identifier") != gest:
-                    problems.append(f"hw: binding #{i} action #{j} of {n} did not read back as intended")
-                    continue
-            elif j >= len(ga) or ga[j].get("Subject") != subj:
-                problems.append(f"hw: binding #{i} action #{j} of {n} did not read back as intended")
-                continue
-            ob = plistlib.loads(pl.raws[n]).get("Bindings", [])[i]
-            want = {**ob, "Actions": [dict(x) for x in ob.get("Actions", [])]}
+            oldb_ = plistlib.loads(pl.raws[n]).get("Bindings", [])
+            want = {**oldb_[i], "Actions": [dict(x) for x in oldb_[i].get("Actions", [])]}
+            mx_delete.mark(want["Actions"], pl.md)
             if (n, i) in getattr(pl, "hw_retrig", {}):
                 want["Trigger"] = pl.hw_retrig[(n, i)]
-            if gest is not None:
-                want["Actions"][j]["Identifier"] = gest
-            else:
-                want["Actions"][j]["Subject"] = subj
-            if not lp_plist.strict_equal(gotb[i], want):
-                problems.append(f"hw: binding #{i} of {n} changed beyond the intended Subject")
-        # Only DELETED WIDGETS are checked here: colour-deleted clips/groups are allowed to leave
-        # orphaned profile Subjects (Samuel, 2026-11-22), counted in pl.orphan_count instead.
-        if pl.deleted:
-            pat = re.compile(r"#(%s)(?!\d)" % "|".join(str(d) for d in sorted(pl.deleted)))
-            for n, data in all_prof.items():
-                for bd in plistlib.loads(data).get("Bindings", []):
-                    a0 = bd.get("Trigger", "").partition(":")[0]
-                    if a0.isdigit() and int(a0) in pl.deleted and n == lp_core.PROFILE:
-                        problems.append(f"binding {bd['Trigger']} of a deleted widget left")
-                    if pl.ghosts == "remove" and any(pat.search(str(a.get("Subject", ""))) for a in bd.get("Actions", [])):
-                        problems.append(f"{n}: an action still points at a deleted widget")
-        # mixer (06.2 slice 1): a deleted effect is gone and no reference to it is left anywhere in Project.sqlite
+            for n2, i2, j2, _was, subj2, gest2 in pl.hw_edits:        # every edit of this same binding
+                if (n2, i2) == (n, i):
+                    want["Actions"][j2]["Identifier" if gest2 is not None else "Subject"] = subj2
+                    if gest2 is None:
+                        ids = lambda s: set(lp_targets.ids(s))
+                        if ids(subj2) != ids(oldb_[i]["Actions"][j2].get("Subject")):
+                            want["Actions"][j2] = mx_delete.clean(want["Actions"][j2])
+                        if (n, i, j2) in pl.hw_par:
+                            want["Actions"][j2]["Parameters"] = dict(want["Actions"][j2].get("Parameters") or {}, Parameter=pl.hw_par[(n, i, j2)])
+            gone_j = {j2 for n2, i2, j2 in pl.hw_dels if (n2, i2) == (n, i)}
+            want["Actions"] = [mx_delete.clean(a) for a in _fix_actions([a for k, a in enumerate(want["Actions"]) if k not in gone_j], pl)]
+            if not want["Actions"]:
+                if any(b.get("Trigger") == want.get("Trigger") for b in gotb):
+                    problems.append(f"hw: binding #{i} of {n} should be gone")
+            elif not any(lp_plist.strict_equal(b, want) for b in gotb):
+                problems.append(f"hw: binding #{i} of {n} did not read back as intended (or changed beyond the intended Subject)")
+        # TE-123: nothing points at anything this save deleted (widgets, clips, pages, colours, effects)
+        for n, data in all_prof.items():
+            for bd in plistlib.loads(data).get("Bindings", []):
+                a0 = bd.get("Trigger", "").partition(":")[0]
+                if n == lp_core.PROFILE and a0.isdigit() and int(a0) in pl.gone_ids:
+                    problems.append(f"binding {bd['Trigger']} of something deleted is left")
+                cut = pl.gone_ids | (pl.retype_cut - ({int(a0)} if n == lp_core.PROFILE and a0.isdigit() else set()))
+                if any(_prune_action(a, cut, pl.md.uids) is not a for a in bd.get("Actions", [])):
+                    problems.append(f"{n}: an action still points at something deleted")
+        if pl.retype_cut or pl.res_candidates:
+            for x in sorted(set(_no_dangling(objs)) - set(_no_dangling(p.objs))):
+                problems.append("a kind swap left a dangling reference: " + x)
+        # mixer: what was deleted is gone, no reference to it is left anywhere in Project.sqlite, and nothing new dangles
         if pl.mx_deleted:
             for oid in pl.mx_deleted:
                 if oid in objs:
-                    problems.append(f"deleted effect #{oid} is still an object")
-            pat = re.compile(r'\{"_type":"Effect","_value":(%s)\}' % "|".join(str(d) for d in sorted(pl.mx_deleted)))
-            for oid, (t, d) in objs.items():
-                if pat.search(json.dumps(d)):
-                    problems.append(f"#{oid} still references a deleted effect")
+                    problems.append(f"deleted mixer item #{oid} is still an object")
+            pat = re.compile(rb'\{"_type":"(?!Set")\w+","_value":(?:%s)[,}]' % b"|".join(b"%d" % d for d in sorted(pl.mx_deleted)))
+            for oid, r in raw.items():
+                if pat.search(r) or any(x in pl.mx_deleted for v in objs[oid][1].values() for x in _refs_of(v)):
+                    problems.append(f"#{oid} still references a deleted mixer item")
+            for x in sorted(set(_no_dangling(objs)) - set(_no_dangling(p.objs))):
+                problems.append("a delete left a dangling reference: " + x)
             if pl.seq_new == pl.seq_old and meta != p.meta:
                 problems.append("meta changed by a mixer delete")
         # mixer (06.2 slice 2): every new effect exists, is last in its owner's slot list and in Project.effects
@@ -3367,7 +4141,7 @@ def validate(src, new, p, pl):
                 L = [r["_value"] for r in (objs[strip][1].get(key) or []) if isinstance(r, dict)]
                 if not L or L[-1] != nid:
                     problems.append(f"#{strip}: new effect #{nid} is not last in {key}")
-            if pe[-len(order):] != order or len(pe) != len(pe_old) - len(pl.mx_deleted) + len(order):
+            if pe[-len(order):] != order or len(pe) != len([x for x in pe_old if x not in pl.mx_deleted]) + len(order):
                 problems.append("Project.effects does not end with exactly the new effects")
             if pl.seq_new < max(objs):
                 problems.append("meta.sequence is below an id in the file")
@@ -3383,9 +4157,9 @@ def validate(src, new, p, pl):
                     continue
                 if [r["_value"] for r in (proj.get(lst) or []) if isinstance(r, dict)].count(nid) != 1:
                     problems.append(f"new strip #{nid} is not once in Project.{lst}")
-                if mco.count(nid) != 1:
+                if mco.count(nid) != (1 if mco else 0):
                     problems.append(f"new strip #{nid} is not once in Project.mixerChannelsOrder")
-                if t == "PluginAudioSource" and not (isinstance(d.get("outputConfigurations"), dict) and d["outputConfigurations"]):
+                if t == "PluginAudioSource" and "outputConfigurations" in d and not (isinstance(d["outputConfigurations"], dict) and d["outputConfigurations"]):
                     problems.append(f"new instrument #{nid} has an empty outputConfigurations")
                 rp = d.get("resourcePath")
                 if rp and not (rp in res_in_zip and rp in res_listed):
@@ -3419,6 +4193,19 @@ def validate(src, new, p, pl):
         if pl.obj_ids or pl.obj_refs:
             for x in _no_dangling(objs):
                 problems.append(x)
+        # TE-163: a new strip holds exactly the lists it was given; a copied plugin has its own instance id
+        for nid, lists in pl.mx_list_expect.items():
+            for k, want in lists.items():
+                if _ref_pairs(objs[nid][1].get(k)) != want:
+                    problems.append(f"new strip #{nid}: {k} did not land as intended")
+        for nid, au in pl.au_of.items():
+            mine = [objs[nid][1].get(k) for k in ("moduleUID", "audioUnitIdentifier") if k in objs[nid][1]]
+            for oid2, (t2, d2) in objs.items():
+                if oid2 != nid and pl.au_of.get(oid2) != au and any(d2.get(k) in mine for k in ("moduleUID", "audioUnitIdentifier")):
+                    problems.append(f"new strip #{nid} shares its instance id with #{oid2}")
+            rp = objs[nid][1].get("resourcePath")
+            if rp and not (rp in res_in_zip and rp in res_listed):
+                problems.append(f"new strip #{nid}: its state file {rp} is missing or not in Resources.plist")
         # round 1: a new bus / hardware input placeholder / send is where Loopy keeps such a thing, once, with no empty routing
         if getattr(pl, "obj_ids", None):
             proj_n = next((d for t, d in objs.values() if t == "Project"), {})
@@ -3431,11 +4218,13 @@ def validate(src, new, p, pl):
                 if nid_ not in objs:
                     continue
                 t_, d_ = objs[nid_]
-                if t_ in ("AudioBus", "HardwareAudioSource"):
-                    lst = "audioBuses" if t_ == "AudioBus" else "audioSources"
+                if t_ in COPY_STRIPS:
+                    lst = "audioBuses" if t_ == "AudioBus" else "midiSources" if t_ == "PluginMIDISource" else "audioSources"
                     if [r["_value"] for r in (proj_n.get(lst) or []) if isinstance(r, dict)].count(nid_) != 1:
                         problems.append(f"new {t_} #{nid_} is not once in Project.{lst}")
-                    if [x for _, x in mco_n].count(nid_) != 1:
+                    if not mco_n:
+                        pass          # the project has no stored order
+                    elif [x for _, x in mco_n].count(nid_) != 1:
                         problems.append(f"new {t_} #{nid_} is not once in Project.mixerChannelsOrder")
                     else:
                         i_ = [x for _, x in mco_n].index(nid_)
@@ -3445,7 +4234,7 @@ def validate(src, new, p, pl):
                         if (before_ and max(before_) > me_) or (after_ and min(after_) < me_):
                             problems.append(f"new {t_} #{nid_} sits in the wrong section of Project.mixerChannelsOrder")
                     oc_ = d_.get("outputConfigurations")
-                    if not (isinstance(oc_, dict) and oc_):
+                    if "outputConfigurations" in d_ and not (isinstance(oc_, dict) and oc_):
                         problems.append(f"new {t_} #{nid_} has an empty outputConfigurations (Loopy crashes on that)")
                     if t_ == "HardwareAudioSource" and not (isinstance(d_.get("inputConfigurations"), dict) or "inputConfigurations" not in pl_like_keys(p, pl, uid_)):
                         problems.append(f"new HardwareAudioSource #{nid_} has a bad inputConfigurations")
@@ -3471,6 +4260,13 @@ def validate(src, new, p, pl):
             if t != typ:
                 problems.append(f"#{oid}: the object type changed from {typ} to {t}")
             for mk, value in todo.items():
+                if mk == "lib":
+                    with zipfile.ZipFile(new) as z:
+                        listed = set(plistlib.loads(z.read("Resources.plist"))) if "Resources.plist" in z.namelist() else set()
+                        res = {n[len("Resources/"):]: z.read(n) for n in z.namelist()
+                               if n.startswith("Resources/") and n[len("Resources/"):] == d.get("resourcePath") and n[len("Resources/"):] in listed}
+                    _check_library_swap(objs, res, oid, typ, p.objs[oid][1], pl.mx_lib[oid], todo, problems)
+                    continue
                 if mk in ("pre", "post"):
                     got = [r["_value"] for r in (d.get(MX_FILE_KEY[mk]) or []) if isinstance(r, dict)]
                     if got != _id_list(value):
@@ -3526,16 +4322,14 @@ def validate(src, new, p, pl):
                     ok = got == value
                 if not ok:
                     problems.append(f"#{oid} {mk} ({fk}) read back as {got!r}, expected {value!r}")
-        # mixer (06.2 slice 4): mixerChannelsOrder is exactly the intended permutation of the same strips
+        # mixer (06.2 slice 4): mixerChannelsOrder is exactly the intended order and names every strip of the saved project, once
         if pl.mx_order is not None:
             proj_new = next((d for t, d in objs.values() if t == "Project"), {})
             got_o = [r["_value"] for r in (proj_new.get("mixerChannelsOrder") or []) if isinstance(r, dict)]
-            if got_o != pl.mx_order:
+            if [i for i in got_o if i in p.objs] != pl.mx_order:
                 problems.append(f"mixerChannelsOrder read back as {got_o}, expected {pl.mx_order}")
-            proj_old = next((d for t, d in p.objs.values() if t == "Project"), {})
-            old_o = [r["_value"] for r in (proj_old.get("mixerChannelsOrder") or []) if isinstance(r, dict)]
-            if sorted(old_o) != sorted(got_o):
-                problems.append("mixerChannelsOrder is not a permutation of the original strips")
+            if got_o != lp_names.strip_order(proj_new, lambda i: objs[i][0] if i in objs else None):
+                problems.append("mixerChannelsOrder does not name every strip once")
             if pl.seq_new == pl.seq_old and meta != p.meta:
                 problems.append("meta changed by a mixer reorder")
         # deletedGroups (colour delete): row gone, no Project list still holds it, and the whole

@@ -30,6 +30,8 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+import lp_targets
+
 PROFILE = "Control Profile.lpcontrolprofile/Internal.Internal.controllerprofile"
 MIDI_TYPES = {0x80: "Note Off", 0x90: "Note On", 0xA0: "Poly Pressure", 0xB0: "CC",
               0xC0: "Program Change", 0xD0: "Channel Pressure", 0xE0: "Pitch Bend"}
@@ -83,9 +85,9 @@ def decode_midi(hexmsg):
 def subject_name(subject, objs):
     if not isinstance(subject, str):
         return ""
-    m = re.search(r"#(\d+)", subject)
-    if m and int(m.group(1)) in objs:
-        typ, d = objs[int(m.group(1))]
+    ids = lp_targets.ids(subject)
+    if ids and ids[0] in objs:
+        typ, d = objs[ids[0]]
         return f"{typ}: {d.get('title', '')}".strip(": ")
     return ""
 

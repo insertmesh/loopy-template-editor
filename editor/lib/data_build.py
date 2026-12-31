@@ -6,7 +6,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-import lp_core, decode_actions  # noqa: E402
+import lp_core, lp_names, decode_actions  # noqa: E402
 
 
 def _load(name):
@@ -16,10 +16,23 @@ def _load(name):
     return m
 
 
+def _layout(p):
+    """The layout; a clip in a color without a name shows the same text as the mixer and the target lists."""
+    D = lp_core.build_layout(p)
+    labels = lp_names.no_name_labels(p.objs)
+    of = {t: labels[str(i)] for i, (typ, d) in p.objs.items() if typ == "Group" and str(i) in labels
+          for t in lp_core.refs(d.get("tracks"))}
+    for page in D["pages"]:
+        for it in page["items"]:
+            if it["kind"] == "track" and it["id"] in of:
+                it["group"] = of[it["id"]]
+    return D
+
+
 def build_all(path):
     path = Path(path)
     p = lp_core.read_project(path)
-    layout = "<script>window.LP_DATA = " + json.dumps(lp_core.build_layout(p), ensure_ascii=False).replace("</", "<\\/") + ";</script>"
+    layout = "<script>window.LP_DATA = " + json.dumps(_layout(p), ensure_ascii=False).replace("</", "<\\/") + ";</script>"
     hw = "<script>window.LP_HW = " + json.dumps(lp_core.build_hw(p), ensure_ascii=False).replace("</", "<\\/") + ";</script>"
     tmpd = tempfile.mkdtemp(prefix="te_data_")
     try:

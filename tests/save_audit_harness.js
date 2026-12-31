@@ -41,7 +41,10 @@ function loadPage(opts){
   scripts.forEach((s, i) => { try { vm.runInContext(s, ctx, {filename: "script" + i}); } catch (e) { errs.push(i + ": " + e.message); } });
   const R = expr => vm.runInContext(expr, ctx);
   const J = expr => JSON.parse(vm.runInContext("JSON.stringify(" + expr + ")", ctx));
-  return {ctx, R, J, store, fetchLog, timers, reloads, errs, els, doc, toast: () => R("document.getElementById('toast').innerHTML")};
+  /* TE-123: answer the "still in use" question with "Remove the actions" (if the last step asked one) */
+  const answer = () => { timers.splice(0).forEach(f => f());
+    if (R("typeof IU == 'object' && !!IU.S")) R("IU.S.ch.mode='remove'; IU.redraw(); if (document.getElementById('iugo').onclick) document.getElementById('iugo').onclick(); IU.S=null"); };
+  return {ctx, R, J, store, fetchLog, timers, reloads, errs, els, doc, answer, toast: () => R("document.getElementById('toast').innerHTML")};
 }
 
 
@@ -82,7 +85,6 @@ op("global profile edit", (R, p) => R(`commit(()=>{ E.ctrlGlobals={ "/x/p.lpcont
 op("save points trim", (R, p) => R(`commit(()=>{ E.savePts={keep:0,remove:1,total:1}; })`));
 // kinds the editor cannot write: they must be NAMED by the safety net (teCoverage)
 op("[unwritable] Toggle checkbox alone", (R, p) => R(`setField(${q(p.btn)}, {toggle:true})`), true);
-op("remove leftover trigger IDs", (R, p) => R(`commit(()=>{ E.orphans=true; })`));
 op("new bus", (R, p) => R(`mxAddBus("AuditBus",true)`));
 op("[unwritable] colour of a clip (not possible in the page)", (R, p) => R(`commit(()=>setEdit(${q(p.clip)}, {color:"#123456"}))`), true);
 
@@ -96,7 +98,7 @@ op("[unwritable] colour of a clip (not possible in the page)", (R, p) => R(`comm
       const clip=BASE.flat().find(i=>i.kind=="track"); const gs=Object.keys(MO).filter(id=>MO[id].t=="Group"); const fx=Object.keys(MO).find(id=>MO[id].t=="Effect"&&fxOwners(id).length);
       return {w:w.uid, btn:w.uid, act:act.uid, clip:clip.uid, g1:gs[0], g2:gs[1], fx:fx}; })()`);
     let err = null;
-    try { o.fn(R, p); R("teApplyAll({quiet:true})"); } catch (e) { err = String(e && e.message || e); }
+    try { o.fn(R, p); g.answer(); R("teApplyAll({quiet:true})"); } catch (e) { err = String(e && e.message || e); }
     const P = err ? {} : J("teBuildPayload()"), cov = err ? [] : J("teCoverage().map(x=>x.what)"), n = err ? 0 : R("changes().length");
     const file = o.name.replace(/[^a-z0-9]+/gi, "_") + ".json";
     if (!err) fs.writeFileSync(path.join(outDir, file), JSON.stringify(P));

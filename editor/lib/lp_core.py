@@ -24,9 +24,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import lpproj_zip  # noqa: E402  (tested writer from 02_prototype)
+import lp_targets  # noqa: E402  (v0.20.007: what counts as an object number in a text)
 import lp_names  # noqa: E402  (v0.19 TE-94: names, never object numbers)
+import structure_check  # noqa: E402  (v0.20.007 TE-143: projects of other Loopy versions)
 
-SUPPORTED_BUILD = "725"            # Loopy Pro 2.0.5 (build 725) - the only build the format is known for
+SUPPORTED_BUILD = "725"            # Loopy Pro 2.0.5 (build 725): the build the format is known from; other builds: see read_project / may_save
 PROFILE = "Control Profile.lpcontrolprofile/Internal.Internal.controllerprofile"
 WIDGET_TYPES = {"ButtonWidget": "button", "SliderWidget": "slider", "SteppedDialWidget": "steppeddial",
                 "ButtonGridWidget": "buttongrid", "XYPadWidget": "xypad", "ClipSlicerWidget": "clipslicer",
@@ -91,7 +93,7 @@ JUNK = re.compile(r"(^|/)(__MACOSX(/|$)|\._|\.DS_Store$)")
 
 
 def source_kind(path):
-    """'zip' (a normal .lpproj zip), 'fileszip' (Files-app zip of a package) or 'folder' (a package)."""
+    """'zip' (a normal .lpproj zip), 'fileszip' (a zip with the project in one top folder, as the Files app makes it) or 'folder' (a package)."""
     path = Path(path)
     if path.is_dir():
         if not (path / "Info.plist").is_file():
@@ -109,27 +111,37 @@ def source_kind(path):
         raise PushError(f"{path.name} is not a zip and not a Loopy project. Nothing opened.")
     if "Info.plist" in names:
         return "zip"
-    if _package_top(names):
+    tops = _package_tops(names)
+    if len(tops) == 1:
         return "fileszip"
-    raise PushError(f"{path.name} holds no Loopy project (no Info.plist, and no X.lpproj/ folder with one). Nothing opened.")
+    if tops:
+        raise PushError(f"{path.name} holds {len(tops)} Loopy projects ({', '.join(tops[:5])}{' …' if len(tops) > 5 else ''}). "
+                        "Unzip it and open one of them. Nothing opened.")
+    raise PushError(f"{path.name} holds no Loopy project (no folder in it has both Info.plist and Project.sqlite). Nothing opened.")
+
+
+def _package_tops(names):
+    """The top folders of a zip that hold a project (Info.plist and Project.sqlite), whatever they are called."""
+    names = set(names)
+    return sorted({n.split("/", 1)[0] for n in names if "/" in n and {n.split("/", 1)[0] + "/Info.plist", n.split("/", 1)[0] + "/Project.sqlite"} <= names})
 
 
 def _package_top(names):
-    """The single top folder 'X.lpproj/' of a Files-app zip that holds X.lpproj/Info.plist, else None."""
-    tops = {n.split("/", 1)[0] for n in names}
-    if len(tops) == 1:
-        top = tops.pop()
-        if top.lower().endswith(".lpproj") and top + "/Info.plist" in names:
-            return top
-    return None
+    """The one top folder of a zip that holds a project, else None."""
+    tops = _package_tops(names)
+    return tops[0] if len(tops) == 1 else None
 
 
 def package_name(path):
-    """The project's own name: 'X' for X.lpproj, X.lpproj/ or a Files zip whose top folder is X.lpproj/."""
+    """The project's own name: 'X' for X.lpproj, X.lpproj/ or a Files zip whose top folder is X.lpproj/. A top folder with any
+    other name (TE-145) says nothing about the project: the file's name is used."""
     path = Path(path)
     if source_kind(path) == "fileszip":
         with zipfile.ZipFile(path) as z:
-            return Path(_package_top([n for n in z.namelist() if not JUNK.search(n)])).stem
+            top = _package_top([n for n in z.namelist() if not JUNK.search(n)])
+        if top.lower().endswith(".lpproj"):
+            return Path(top).stem
+        return Path(path.stem).stem if path.stem.lower().endswith(".lpproj") else path.stem     # "X.lpproj.zip" -> X
     return path.stem
 
 
@@ -155,13 +167,17 @@ def package_entries(path):
     return out
 
 
+def _import_folder():
+    folder = Path(tempfile.gettempdir()) / "te_import"
+    folder.mkdir(exist_ok=True)
+    return folder
+
+
 def import_zip(path, token=None):
     """Path of a normal .lpproj zip with the content of a package folder / Files zip (cached per content
     hash in the temp folder; built the same way 07_create builds files Loopy opens)."""
     token = token or file_token(path)
-    folder = Path(tempfile.gettempdir()) / "te_import"
-    folder.mkdir(exist_ok=True)
-    out = folder / f"{package_name(path)}.{token['sha256'][:16]}.lpproj"
+    out = _import_folder() / f"{package_name(path)}.{token['sha256'][:16]}.lpproj"
     if out.is_file():
         return out
     tmp = out.with_suffix(".tmp")
@@ -186,8 +202,15 @@ def read_project(path):
     p.token = file_token(path)
     p.zip = path if p.kind == "zip" else import_zip(path, p.token)   # what every reader opens
     p.name = package_name(path)
+    p.check = None                                                   # build 725: no check (v0.20.007 TE-143)
     with zipfile.ZipFile(p.zip) as z:
         p.info = plistlib.loads(z.read("Info.plist"))
+    if str(p.info.get("Build")) != SUPPORTED_BUILD:
+        p.check = structure_check.run(p.zip, p.token["sha256"])
+        if not p.check["ok"]:                                        # view-only: the readers get what could be read; no save accepts this project
+            p.zip = structure_check.view_copy(p.zip, _import_folder() / f"{p.name}.{p.token['sha256'][:16]}.view.lpproj")
+    p.saves = "all" if p.check is None else "new" if p.check["ok"] else "none"
+    with zipfile.ZipFile(p.zip) as z:
         p.names = z.namelist()
         sqlite_bytes = z.read("Project.sqlite")
         p.profile_bytes = z.read(PROFILE)
@@ -198,11 +221,27 @@ def read_project(path):
                 p.hw[(m.group(1), m.group(2))] = z.read(n)
     p.build = str(p.info.get("Build"))
     p.date = p.info.get("Date")
-    p.date_s = p.date.isoformat() if p.date else ""
+    p.date_s = "" if not p.date else p.date.isoformat() if hasattr(p.date, "isoformat") else str(p.date)
     p.token["info_date"] = p.date_s
     p.objs, p.meta, p.raw = load_objects(sqlite_bytes)
     p.profile = plistlib.loads(p.profile_bytes)
     return p
+
+
+def may_save(p, new_file):
+    """The build check of every save. Build 725: always. Another build that passed the structure check: only into a new file.
+    Another build that did not pass: never. Raises PushError, or returns the line for the result."""
+    if p.saves == "all":
+        return f"Build check: Loopy Pro build {p.build} - supported"
+    if p.saves == "none":
+        raise PushError(f"Build check failed: this project comes from Loopy Pro build {p.build} and is built differently ("
+                        + "; ".join(p.check["failures"][:3]) + (" …" if len(p.check["failures"]) > 3 else "") + "). It is view-only. Nothing written.")
+    if not new_file:
+        raise PushError(f"Build check failed: this project comes from Loopy Pro build {p.build}; it can only be saved into a new file "
+                        "(Save new version or Save as new project). Nothing written.")
+    u = p.check["unknown"]
+    return (f"Build check: Loopy Pro build {p.build} - structure as expected"
+            + (f"; unknown to the editor and kept as it is: {', '.join(u[:12])}{' …' if len(u) > 12 else ''}" if u else ""))
 
 
 def load_objects(sqlite_bytes):
@@ -246,22 +285,21 @@ def hexcol(c):
 
 
 # ------------------------------------------------------------------ layout data for the page
-def _fmt_params(p):
-    return ",".join(f"{k}={v}" for k, v in (p or {}).items())
+def cells_of(typ, d):
+    """The names of a grid's or dial's cells, in order ("" = no name)."""
+    t = d.get("titles") if isinstance(d.get("titles"), dict) else {}
+    return [str(n + 1) if typ == "ClipSlicerWidget" else str(t.get(str(n)) or "") for n in range(int(d.get("count") or 0))]
 
 
-def _live_hand(h, gl, reach):
-    """A hand note (inventory of the original template) that names objects (#id) only still applies while
-    the page really has the problem it describes: the widget's actions reach a named object AND that object is
-    still shared by 2 or more colour groups / widgets of the page (a copy leftover). Retargeted, or a target that only this
-    widget uses, or another project: the old note is dropped, so a correct target (own effect, colour group,
-    several tracks ...) is never flagged as a wrong one. Notes without ids are kept as before."""
-    if not h:
-        return h
-    ids = set(re.findall(r"#(\d+)", " ".join(h.get("notes", []))))
-    if ids and not any(len(reach.get(i, ())) >= 2 for i in ids & set(re.findall(r"#(\d+)", " ".join(gl)))):
-        return None
-    return h
+def _fmt_params(p, cells=()):
+    """`cells` = the cell names of the action's target: "Press#1" is its second cell."""
+    def word(k, v):
+        m = re.fullmatch(r"Press#(\d+)", v) if k == "Widget Action" and isinstance(v, str) else None
+        if not m:
+            return f"{k}={v}"
+        n = int(m.group(1))
+        return f"cell {n + 1}" + (f" “{cells[n]}”" if n < len(cells) and cells[n] else "")
+    return ",".join(word(k, v) for k, v in (p or {}).items())
 
 
 def build_layout(p):
@@ -307,7 +345,7 @@ def build_layout(p):
         for act in b.get("Actions", []):
             txt = f"{act.get('Identifier','')} [{subj_name(act.get('Subject'))}]"
             if act.get("Parameters"):
-                txt += " " + _fmt_params(act["Parameters"])
+                txt += " " + _fmt_params(act["Parameters"], next((cells_of(*O[i]) for i in lp_targets.ids(act.get("Subject")) if i in O), ()))
             lst.append(txt.replace(" []", ""))
 
     # hardware bindings that target an object id (short text, for tooltips and counts)
@@ -320,29 +358,15 @@ def build_layout(p):
         devname = pl.get("Device Name") or dev.split(".")[-1]
         for b in pl.get("Bindings", []):
             for act in b.get("Actions", []):
-                for m in re.finditer(r"#(\d+)", str(act.get("Subject", ""))):
-                    HW.setdefault(int(m.group(1)), []).append(f"{devname} {b.get('Trigger','')} → {act.get('Identifier','')}   [profile {prof}]")
+                for oid in lp_targets.ids(act.get("Subject")):
+                    HW.setdefault(oid, []).append(f"{devname} {b.get('Trigger','')} → {act.get('Identifier','')}   [profile {prof}]")
 
-    notes_file = Path(__file__).parent.parent / "data" / "hand_notes.json"
-    hand = json.loads(notes_file.read_text(encoding="utf-8")) if notes_file.exists() and \
-        project.get("title", "") is not None else {}
-
-    # same family + label on several pages (for the "copies" overview)
-    seen_pages = {}
     scenes = refs(project.get("scenes")) or [i for i, (t, _) in O.items() if t == "Scene"]
-    for pi, sid in enumerate(scenes):
-        for w in refs(O[sid][1].get("widgets")):
-            if w in O and O[w][1].get("title"):
-                seen_pages.setdefault((O[w][0], O[w][1]["title"]), set()).add(pi + 1)
 
     pages = []
     for pi, sid in enumerate(scenes):
         sd = O[sid][1]
         items = []
-        reach = {}   # object id -> the colour groups / widgets of this page whose actions reach it
-        for _w in refs(sd.get("tracks")) + refs(sd.get("widgets")):
-            for _i in set(re.findall(r"#(\d+)", json.dumps(G.get(_w, {}), ensure_ascii=False))):
-                reach.setdefault(_i, set()).add(("g", group_of[_w]) if _w in group_of else ("w", _w))
         for tid in refs(sd.get("tracks")):
             if tid not in O:
                 continue
@@ -355,10 +379,6 @@ def build_layout(p):
             if any("⚠deleted" in x for x in gl):
                 flags.append("ghost")
                 notes.append("Some gesture targets point at deleted tracks (ghost).")
-            h = _live_hand(hand.get(f"{pi}|track|{d.get('title') or ''}"), gl, reach)
-            if h:
-                flags += [f for f in h["flags"] if f not in flags]
-                notes += h["notes"]
             layers = refs(d.get("layers"))
             items.append({"kind": "track", "id": tid, "label": d.get("title") or "",
                           "group": gd.get("name", "—"), "color": hexcol(gd.get("color")) or "#888888",
@@ -381,14 +401,6 @@ def build_layout(p):
             if kind not in ("text", "tutorial") and not ges:
                 flags.append("noaction")
                 notes.append("No on-screen action: touching it does nothing.")
-            others = sorted(seen_pages.get((t, label), set()) - {pi + 1}) if label else []
-            if others:
-                flags.append("dup")
-                notes.append("Same control also on pages " + ", ".join(map(str, others)) + ".")
-            h = _live_hand(hand.get(f"{pi}|{kind}|{label}"), gl, reach)
-            if h:
-                flags += [f for f in h["flags"] if f not in flags]
-                notes += h["notes"]
             item = {"kind": kind, "id": wid, "label": label or "(no label)", "options": [],
                     "frame": ref_rect(d), "color": hexcol(d.get("color")), "gestures": gl,
                     "midi": HW.get(wid, []), "flags": sorted(set(flags)), "notes": notes}
@@ -491,7 +503,7 @@ RE_TITLE = re.compile(rb'"title":"(?:[^"\\]|\\.)*"')
 
 def edit_object(raw, edit, typ):
     """Apply {frame, label, color} to one object's JSON bytes; every other byte stays."""
-    out = raw
+    out, held = structure_check.hold_unknown(raw, typ)
     if "frame" in edit:
         f = edit["frame"]
         if len(f) != 4 or not all(isinstance(x, (int, float)) for x in f) or f[2] <= 0 or f[3] <= 0:
@@ -588,46 +600,55 @@ def edit_object(raw, edit, typ):
                 out = out[:i] + b"," + new + out[i:]
             else:
                 raise PushError(f"{k} found more than once")
+    out = structure_check.give_back(out, held)
     json.loads(out)  # still valid JSON
     return out
 
 
-# ---- v0.19 Find & replace, build B: swap one widget kind for another (same id, same place)
-# Only swaps whose every key is known from real rows Loopy wrote (docs/file-format/plugin-library.md, new-objects.md section 2, real files):
-#   SliderWidget         color, frame, type (1 = fader, 0 = dial), value / title when set
-#   RotaryEncoderWidget  color, frame  (the one real row, #139 in the base; no title, no value)
-# so: fader <-> dial (the `type` number), slider -> rotary encoder (frame + colour kept; title and value have no key there),
-# rotary encoder -> slider (frame + colour kept, title "" and value 0 like a new slider). Everything else is refused.
-RETYPE_FROM = {"SliderWidget": "slider", "RotaryEncoderWidget": "rotaryencoder"}
+# ---- v0.19 Find & replace, build B + v0.20.008: swap any widget kind for any other (same id, same place)
+# The new row is the row a NEW widget of the target kind gets (lp_push05.new_widget_json: key sets Loopy itself wrote), with the frame,
+# the colour and the name of the old row put back byte for byte. A kind without a name key (rotary encoder, clip slicer) loses the name.
+# fader <-> dial only changes the `type` number, so the value stays. Everything else the old kind stored is not kept.
 RETYPE_STYLE = {"fader": 1, "dial": 0}
-KIND_WORDS = {"SliderWidget": "slider / dial", "RotaryEncoderWidget": "rotary encoder"}
+KIND_WORDS = {"ButtonWidget": "button", "SliderWidget": "slider / dial", "SteppedDialWidget": "stepped dial", "ButtonGridWidget": "button grid",
+              "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer", "TextWidget": "text", "TutorialWidget": "info widget",
+              "RotaryEncoderWidget": "rotary encoder"}
 RE_TYPENUM = re.compile(rb'"type":(-?\d+)')
 
 
-def retype_raw(raw, typ, to, style=None):
-    """One widget row -> (new type name, new row bytes). Refuses (PushError) every swap that is not listed above."""
-    if typ not in RETYPE_FROM:
-        raise PushError(f"a {typ} cannot be swapped for another widget kind (only sliders / dials and rotary encoders can)")
-    if to not in ("slider", "rotaryencoder"):
-        raise PushError(f"a widget cannot be swapped for {to!r} (only slider / dial and rotary encoder)")
-    if to == "slider" and style not in RETYPE_STYLE:
-        raise PushError(f"swap to slider: the style must be fader or dial, not {style!r}")
+def row_parts(raw, what="widget"):
+    """(frame, colour or None, name or None) of one row, as the exact bytes `"key":value`."""
     fr, co, ti = RE_FRAME.findall(raw), RE_COLOR.findall(raw), RE_TITLE.findall(raw)
-    if len(fr) != 1 or len(co) != 1 or len(ti) > 1:
-        raise PushError("the widget row is not in the expected shape (frame / colour / title not found exactly once)")
-    if to == "slider" and typ == "SliderWidget":
-        if len(RE_TYPENUM.findall(raw)) != 1:
-            raise PushError("the slider has no single type key")
-        return "SliderWidget", RE_TYPENUM.sub(('"type":%d' % RETYPE_STYLE[style]).encode(), raw, count=1)
-    if to == "rotaryencoder":
-        if typ == "RotaryEncoderWidget":
-            return typ, raw
-        out = b"{" + co[0] + b"," + fr[0] + b"}"
-        json.loads(out)
-        return "RotaryEncoderWidget", out
-    out = b"{" + fr[0] + b"," + (ti[0] if ti else b'"title":""') + (',"value":0,"type":%d,' % RETYPE_STYLE[style]).encode() + co[0] + b"}"
+    if len(fr) != 1 or len(co) > 1 or len(ti) > 1:
+        raise PushError(f"the {what} row is not in the expected shape (frame / colour / title not found exactly once)")
+    return fr[0], co[0] if co else None, ti[0] if ti else None
+
+
+def put_parts(blank, frame, color=None, title=None):
+    """A blank new row with the given `"key":value` bytes in place of its own (a key the blank row lacks is left out)."""
+    out = blank
+    for rx, val in ((RE_FRAME, frame), (RE_COLOR, color), (RE_TITLE, title)):
+        if val is not None:
+            out = rx.sub(lambda m: val, out, count=1)
     json.loads(out)
-    return "SliderWidget", out
+    return out
+
+
+def retype_slider(raw, style):
+    """fader <-> dial: only the `type` number changes."""
+    if style not in RETYPE_STYLE:
+        raise PushError(f"swap to slider: the style must be fader or dial, not {style!r}")
+    if len(RE_TYPENUM.findall(raw)) != 1:
+        raise PushError("the slider has no single type key")
+    return RE_TYPENUM.sub(('"type":%d' % RETYPE_STYLE[style]).encode(), raw, count=1)
+
+
+def empty_clip_row(frame, title, midi, loop, sends=b"[]"):
+    """A brand-new empty clip, in the form the editor's "add clip" writes (`frame` / `title` = exact `"key":value` bytes)."""
+    out = (b'{"speed":1,"volume":1,"rate":1,"pitch":0,"renderedPitch":0,"renderedSpeed":1,"gain":1,"loop":' + (b"true" if loop else b"false")
+           + b',"type":' + (b"1" if midi else b"0") + b"," + title + b',"layers":[],"sends":' + sends + b"," + frame + b"}")
+    json.loads(out)
+    return out
 
 
 # ---- v0.19 Find & replace, build D: a clip swapped between loop and one-shot (audio stays audio, MIDI stays MIDI).
@@ -704,9 +725,7 @@ def push(path, token, edits, log=print):
 
     # 1. build check
     p = read_project(path)
-    if p.build != SUPPORTED_BUILD:
-        raise PushError(f"Build check failed: the file says Loopy Pro build {p.build}; only build {SUPPORTED_BUILD} (2.0.5) is supported. Nothing written.")
-    steps.append(f"Build check: Loopy Pro build {p.build} - supported")
+    steps.append(may_save(p, new_file=False))
 
     # 2. stale check
     cur = dict(p.token)

@@ -15,6 +15,10 @@ Every shape made here was seen in Samuel's own Loopy-written controller profiles
 """
 import re
 
+import re
+
+import lp_targets
+import mx_delete
 from lp_core import PushError, Gone, WIDGET_TYPES
 
 CLIP_MAKE = {"clip_play": ("Track Play/Stop", {"Type": 0}),
@@ -99,6 +103,11 @@ def build_actions(specs, old_actions, objs, deleted, trig=None, src=None):
             if not isinstance(j, int) or not 0 <= j < len(pool):
                 raise PushError(f"controller: there is no existing action #{j} on this control")
             a = dict(pool[j])
+            if "par" in s:           # TE-125: the new target is a send: which "Send N"
+                if not mx_delete.RE_SEND.match(str(s["par"])):
+                    raise PushError(f"controller: {s['par']!r} is not a send")
+                a = mx_delete.clean(a)
+                a["Parameters"] = dict(a.get("Parameters") or {}, Parameter=str(s["par"]))
             if "subj" not in s and "wa" not in s:
                 out.append(_range_speed(s, a, trig))
                 continue
@@ -116,6 +125,8 @@ def build_actions(specs, old_actions, objs, deleted, trig=None, src=None):
                 elif old_type != typ:
                     raise PushError(f"controller: {ident!r} can only move to the same kind of object "
                                     f"({old_type or 'unknown'}), #{oid} is a {typ}")
+                if set(lp_targets.ids(s["subj"])) != set(lp_targets.ids(a.get("Subject"))):
+                    a = mx_delete.clean(a)       # another target chosen: counted as the sends are after the save
                 a["Subject"] = s["subj"]
                 # a new widget type must understand the widget action that is already there
                 if ident == "Trigger Widget" and typ != old_type and "wa" not in s:

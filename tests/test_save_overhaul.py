@@ -252,7 +252,7 @@ try:
         ck("mixer effect deleted + patched + still in a slot list in one save: delete wins, save succeeds", r.get("ok") is True and eff not in p2.objs, r.get("error", "") + json.dumps(names(r))[:200])
         ck("... and nothing refers to the deleted effect", not dangling(p2))
     else:
-        print("  (no mixer effect in this sample: delete-wins check for effects skipped)")
+        print("skipped: no mixer effect in this sample: the delete-wins check for effects did not run")
     # a new widget on a page deleted in the same save + page index shift
     pages = [i for i, (t, d) in O.items() if t == "Scene"]
     proj = next(d for t, d in O.values() if t == "Project")
@@ -373,7 +373,7 @@ try:
         jf2.write_text(js, encoding="utf-8")
         ck("node --check of lib\\save_overhaul_page.js", subprocess.run([node, "--check", str(jf2)], capture_output=True).returncode == 0)
     else:
-        print("  (node not found: --check of the page script skipped)")
+        print("skipped: node not found: the --check of the page script did not run")
 
     # ------------------------------------------------------------------ R6 + server routes
     print("R6) nothing to write is a plain message; server: stopped save, skipped list, numbers")
@@ -573,7 +573,7 @@ try:
            json.dumps(r.get("skipped"))[:200] + r.get("error", ""))
         invariants("R8 mixed colours", p1, ref_empty)
     else:
-        print("  (no deletable unused colour in this sample: that one check is skipped)")
+        print("skipped: no deletable unused colour in this sample: that one check did not run")
 
     # S63: an empty new controller profile
     w = fresh("r8g.lpproj")
@@ -632,7 +632,7 @@ try:
         pl, sk = save_resilient.plan(pb, base_payload(edits=ed))
         ck("big project: 80 edits with 3 bad ones planned in a few seconds", len(sk) == 3 and time.time() - t0 < 20, "%.1f s" % (time.time() - t0))
     else:
-        print("BIG) skipped: no larger project given (second argument)")
+        print("skipped: no larger project given (second argument): the BIG) checks did not run")
 finally:
     if real_ctl is not None:
         es.ctrl_view.CONTROLLER_DIR = real_ctl

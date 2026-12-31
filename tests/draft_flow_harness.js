@@ -42,7 +42,10 @@ function loadPage(opts){
   scripts.forEach((s, i) => { try { vm.runInContext(s, ctx, {filename: "script" + i}); } catch (e) { errs.push(i + ": " + e.message); } });
   const R = expr => vm.runInContext(expr, ctx);
   const J = expr => JSON.parse(vm.runInContext("JSON.stringify(" + expr + ")", ctx));
-  return {ctx, R, J, store, fetchLog, timers, reloads, errs, els, doc, toast: () => R("document.getElementById('toast').innerHTML")};
+  /* TE-123: answer the "still in use" question with "Remove the actions" (if the last step asked one) */
+  const answer = () => { timers.splice(0).forEach(f => f());
+    if (R("typeof IU == 'object' && !!IU.S")) R("IU.S.ch.mode='remove'; IU.redraw(); if (document.getElementById('iugo').onclick) document.getElementById('iugo').onclick(); IU.S=null"); };
+  return {ctx, R, J, store, fetchLog, timers, reloads, errs, els, doc, answer, toast: () => R("document.getElementById('toast').innerHTML")};
 }
 
 const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Array.isArray(v)) ? Object.keys(v).sort().reduce((a, x) => { a[x] = v[x]; return a; }, {}) : v);
@@ -144,7 +147,7 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   // references to something removed: an action that targets a new mixer object
   R(`(()=>{ const id = mxNew({t: "AudioBus", name: "Test bus"}); window.__bus = id; })()`);
   const bus = R("window.__bus");
-  R(`setActs(${JSON.stringify(pick.act)}, L=>{ L[0].a.push({act: "Set Bus Volume", subj: "Bus #${bus}", kind: "bus", p: {}}); })`);
+  R(`setActs(${JSON.stringify(pick.act)}, L=>{ L[0].a.push({act: "Set Bus Volume", subj: "#${bus}", kind: "bus", p: {}}); })`);
   R("teApplyAll({quiet: true})");
   const planB = J(`teRemovePlan(changes().find(c=>c.uid==${JSON.stringify(bus)})).map(p=>strip(p.e.t)+" | "+p.how)`);
   ck("C10 removing a new mixer object: the action that targets it is named as going with it (or losing a part)", planB.some(t => /Actions/.test(t) && /goes too|loses a part/.test(t)), JSON.stringify(planB));
@@ -223,11 +226,11 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
 
   // deleting something other actions point at: the save window asks ONE question, the choice goes into the payload
   const gp = loadPage({fetch: async (u) => ({json: async () => (u === "/api/preview" ? {ok: true, skipped: [], warnings: [], ghost_lines: ["Button A -> Clip B"]} : {ok: true, steps: [], lines: [], skipped: [], warnings: [], file: "X.lpproj", path: "p"})})});
-  gp.R(`commit(()=>setEdit(${JSON.stringify(pick.c)}, {deleted: true}))`);
+  gp.R(`commit(()=>setEdit(${JSON.stringify(pick.c)}, {deleted: true}))`); gp.answer();
   await gp.R("teSaveOpen('project')"); await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
-  ck("E13 the save window asks about actions that point at a deleted widget (remove / keep as ghosts), default remove", /name='ghosts'/.test(gp.R("document.getElementById('mbox').querySelector('#teskipbox').innerHTML")) && /Button A -&gt; Clip B/.test(gp.R("document.getElementById('mbox').querySelector('#teskipbox').innerHTML")), gp.R("document.getElementById('mbox').querySelector('#teskipbox').innerHTML").slice(0, 200));
+  ck("E13 the save window says that actions still pointing at something deleted are removed, no keep choice", !/name='ghosts'/.test(gp.R("document.getElementById('mbox').querySelector('#teskipbox').innerHTML")) && /They are removed/.test(gp.R("document.getElementById('mbox').querySelector('#teskipbox').innerHTML")) && /Button A -&gt; Clip B/.test(gp.R("document.getElementById('mbox').querySelector('#teskipbox').innerHTML")), gp.R("document.getElementById('mbox').querySelector('#teskipbox').innerHTML").slice(0, 200));
   gp.fetchLog.length = 0; await gp.R("teSaveGo('project')");
-  ck("E14 the choice is sent as payload.ghosts", (gp.fetchLog.find(f => f.url === "/api/push") || {body: {}}).body.ghosts === "remove");
+  ck("E14 no keep-ghosts choice is sent", (gp.fetchLog.find(f => f.url === "/api/push") || {body: {}}).body.ghosts === undefined);
 
   /* ===== F. payload complete: the old flow's payload for the same edits ===== */
   pg = loadPage(); ({R, J} = pg);
@@ -240,7 +243,7 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   R(`sel = new Set([${JSON.stringify(pick.act)}]); duplicateSel();`);
   R("teAddPage('blank')");
   R(`commit(()=>{ E.deletedGroups = (E.deletedGroups||[]); })`);
-  R(`commit(()=>{ setEdit(${JSON.stringify(pick.c)}, {deleted: true}); })`);
+  R(`commit(()=>{ setEdit(${JSON.stringify(pick.c)}, {deleted: true}); })`); pg.answer();
   const dev = J("Object.keys(LP_CTRL.views)[0]");
   R(`(()=>{ const dev = ${JSON.stringify(dev)}, v = LP_CTRL.views[dev], sh = JSON.parse(JSON.stringify(v.shapes)), k = Object.keys(sh)[0]; sh[k].x += 1;
     CTRL_API.stageShapes(dev, {shapes: sh, crop: v.crop, hidden: v.hidden||[]}, {shapes: v.shapes, crop: v.crop, hidden: v.hidden||[]}, dev);

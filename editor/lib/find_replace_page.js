@@ -1,32 +1,40 @@
-/* ---- v0.19 Find & replace (builds A + B): the popup with a type, filters, a hit list, "Select ticked" and "Replace…".
-   Replaces frScan / frCount / frDraw / frApply / frOpen of the 06_bulk dialog (make_page.py cuts that part out and puts this file in its place).
-   Kept from the old dialog (defined before this file): frTargets, frMatch, frNewSubj, frUids, frKind, frShown, frSw, frCell, frMenuScope, the entry points.
-   Types: targets (any action target), colors (one Loopy Color), action (one action kind), gesture (one gesture), widget (one widget kind; Replace = swap
-   the kind), names (text in a widget / clip name; Replace = new text), plugin (one plugin; Replace = point the actions at another plugin's slot, or swap
-   the plugin itself = the old "Retire a plugin"). The filters are the same row for every type; one that cannot apply to the type is greyed out
-   (disabled) and ignored. Find only LISTS; "Select ticked" selects the widgets of the ticked rows on every page; "Replace…" stages drafts / edits (one Ctrl+Z).
-   Everything shown is by name, never by object number.  Name matching ignores capitals everywhere. */
-const FR_TYPES = [["targets", "Targets"], ["colors", "Colors"], ["action", "Action"], ["gesture", "Gesture"], ["widget", "Widget"], ["names", "Names"], ["plugin", "Plugin"], ["bindings", "Controller bindings"], ["midi", "MIDI"]];
-const FR_FILTERS = {targets: ["page", "color", "kind", "name"], colors: ["page", "kind", "name"], action: ["page", "color", "kind", "name"],
-  gesture: ["page", "color", "kind", "name"], widget: ["page", "color", "name"], names: ["page", "color", "kind"], plugin: ["page", "color", "kind", "name"],
-  bindings: [], midi: []};   // which filters apply to which type
-const FR_WROWS = ["widget", "names"];                                  // types whose hits are widgets / clips (the others list actions)
+/* ---- Find & replace: the popup with a Type, filters, a result list, "Select ticked" and "Replace…".
+   Takes the place of the 06_bulk dialog (make_page.py cuts that part out and puts this file in its place).
+   Kept from the old dialog (defined before this file): frTargets, frMatch, frUids, frShown, frSw, frMenuScope, the entry points.
+   Types: Widget / clip, Plugin, Target, Action, Gesture, Controller bindings, MIDI. Everything shown is by name, never by object number.
+   Name matching ignores capitals everywhere. */
+
 const FR_NAMEMODES = [["is", "is exactly"], ["has", "contains"], ["not", "does not contain"]];
 const FR_ANY = "@any";                                                // the "Any" entry of the What list: no restriction on that field
 const FR_SWAPS = [["slider:fader", "Slider (fader)"], ["slider:dial", "Slider (dial)"], ["rotaryencoder", "Rotary encoder"]];   // the widget kinds a swap can start from / end at (only these: see lp_core.retype_raw)
 const FR_CLIPS = [["track:audio:loop", "Audio loop"], ["track:audio:oneshot", "Audio one-shot"], ["track:midi:loop", "MIDI loop"], ["track:midi:oneshot", "MIDI one-shot"]];   // the four clip kinds of the palette; a swap keeps audio / MIDI and flips loop / one-shot (lp_core.retype_clip)
-const FR_WIDGETS = [["button", "Button"], ["buttongrid", "Button grid"], ["clipslicer", "Clip slicer"], ["rotaryencoder", "Rotary encoder"], ["slider:dial", "Slider (dial)"],
-  ["slider:fader", "Slider (fader)"], ["steppeddial", "Stepped dial"], ["text", "Text"], ["xypad", "XY pad"]];   // the 9 widget kinds the left palette offers
-function frSwapTo(kk){                                                // the kinds a widget / clip of kind kk can be swapped to (never across audio / MIDI)
-  if (FR_SWAPS.some(x=>x[0] == kk)) return FR_SWAPS.filter(x=>x[0] != kk);
-  const m = String(kk).match(/^track:(audio|midi):(loop|oneshot)$/);
-  return m ? FR_CLIPS.filter(x=>x[0] != kk && x[0].split(":")[1] == m[1]) : [];
-}
+const FR_WIDGETS = [["button", "Button"], ["buttongrid", "Button grid"], ["clipslicer", "Clip slicer"], ["tutorial", "Info"], ["rotaryencoder", "Rotary encoder"], ["slider:dial", "Slider (dial)"],
+  ["slider:fader", "Slider (fader)"], ["steppeddial", "Stepped dial"], ["text", "Text"], ["xypad", "XY pad"]];   // the 10 widget kinds the left palette offers
 let FR_LAST = null;                                                   // the last search (its state; FR.sig = the project state it was made on)
-function frFilterOn(f){ return (FR_FILTERS[FR && FR.type] || FR_FILTERS.targets).indexOf(f) >= 0; }
-function frEff(){                                                     // the filter values that count (a greyed filter counts as empty)
-  return {col: frFilterOn("color") ? String(FR.fcol || "") : "", kind: frFilterOn("kind") ? String(FR.fwk || "") : "",
-    nt: frFilterOn("name") ? String(FR.fnt || "").trim() : "", nm: FR.fnm || "is"};
+/* "Target strip": the kind of mixer strip an action reaches; an effect or a send counts for the strip it sits on */
+const FR_STRIPS = [["color", "Color groups", ["Group", "GroupAudioSource", "GroupMIDIDestination"]], ["bus", "Buses", ["AudioBus", "MasterOutputChannel"]],
+  ["input", "Inputs", ["HardwareAudioSource"]], ["source", "Sources", ["PluginAudioSource"]], ["midi", "MIDI tracks", ["KeyboardMIDISource", "CoreMIDISource", "PluginMIDISource", "GroupMIDISource"]]];
+const frStripOf = t=>{ const s = FR_STRIPS.find(x=>x[2].indexOf(t) >= 0); return s ? s[0] : ""; };
+function frStripList(){                                               // [[key, name]]: only the kinds the project has
+  const have = new Set(mxOrder().map(id=>frStripOf(mo(id).t)));
+  return FR_STRIPS.filter(x=>have.has(x[0])).map(x=>[x[0], x[1]]);
+}
+function frReach(subj){                                               // the strip kinds one target string reaches
+  const s = String(subj == null ? "" : subj).trim(), out = new Set(), add = id=>{ const o = mo(id); if (!o) return false;
+    if (o.t == "Effect") fxOwners(id).forEach(x=>out.add(frStripOf(mo(x[0]).t))); else out.add(frStripOf(o.t)); return true; };
+  const pl = s.match(/^Plugin:#(\d+)/);
+  if (pl) add(pl[1]);
+  else if (!/^Endpoint:/.test(s)) s.split(",").forEach(t=>{ t = t.trim();
+    if (/^Group #\d+/.test(t)) { out.add("color"); return; }
+    const m = t.match(/^#(\d+)/); if (!m || add(m[1])) return;
+    const it = itemByUid(m[1]) || BYID[m[1]]; if (it && it.kind == "track" && trackGid(it)) out.add("color"); });
+  out.delete("");
+  return out;
+}
+function frStripOk(r, st){
+  if (r.bnd) return r.subs.some(s=>frReach(s).has(st));
+  if (r.w) return (draftOf(r.uid) || []).some(b=>(b.a || []).some(a=>frReach(a.subj).has(st)));
+  return frReach(r.old).has(st);
 }
 function frLab(it){ return String(it && it.label != null ? it.label : "").replace(/^\(no label\)$/, "").trim(); }   // a name; "(no label)" is the page's stand-in for an empty one
 function frKK(it){                                                    // the widget / clip kind as the Widget type tells them apart
@@ -41,17 +49,6 @@ function frItemColours(it){                                           // the Loo
     const m = p.trim().match(/^Group #(\d+)/); if (m && out.indexOf(m[1]) < 0) out.push(m[1]); })));
   return out;
 }
-function frRowOk(r){                                                  // colour / widget kind / name filters (the page filter is in frShown)
-  if (r.bnd || r.mid) return frBndOk(r);                              // build F: Controller bindings / MIDI have their own filters
-  const e = frEff(); if (!e.col && !e.kind && !e.nt) return true;
-  if (r.hw) return false;                                             // a hardware binding has no widget
-  const it = itemByUid(r.uid); if (!it) return false;
-  if (e.kind && !frKindOk(it, e.kind)) return false;
-  if (e.col && frItemColours(it).indexOf(e.col) < 0) return false;
-  if (e.nt){ const l = frLab(it).toLowerCase(), has = l.indexOf(e.nt.toLowerCase()) >= 0;
-    if (e.nm == "is" ? l !== e.nt.toLowerCase() : e.nm == "has" ? !has : has) return false; }
-  return true;
-}
 function frWName(r, it){ return r.hw ? (r.device + " · " + r.prof + " · " + r.trig) : (it ? (frLab(it) || KINDNAME[it.kind] || it.kind) : "a deleted widget"); }
 function frAllUids(){ return Object.keys(BYUID).concat(E.added.map(a=>a.uid)); }
 function frEach(fn, all){                                             // fn(uid, it, bi, ai, block, action) for every action of the widgets in scope
@@ -62,147 +59,130 @@ function frARow(uid, bi, ai, b, a){ return {uid:uid, bi:bi, ai:ai, g:b.g, act:aN
 function frItems(){                                                   // the widgets / clips in scope, as merged items (deleted ones left out)
   return frUids().map(uid=>itemByUid(uid)).filter(it=>it && !(E.edits[it.uid] && E.edits[it.uid].deleted));
 }
-function frWidgetKinds(){                                             // [[key, name]]: the 9 widget kinds of the palette and the 4 clip kinds, whether or not the project has them
+function frWidgetKinds(){                                             // [[key, name]]: the 10 widget kinds of the palette and the 4 clip kinds, whether or not the project has them
   return FR_WIDGETS.concat(FR_CLIPS);
 }
-function frActionKinds(){ const m = {}; frEach((uid, it, bi, ai, b, a)=>{ if (a.act && !m[a.act]) m[a.act] = aName(a); }, true);
-  return Object.keys(m).map(k=>[k, m[k]]).sort((a, b)=>String(a[1]).toLowerCase() < String(b[1]).toLowerCase() ? -1 : 1); }
-function frGestureKinds(){ const m = {}; frEach((uid, it, bi, ai, b)=>{ const g = String(b.g).split("#")[0]; if (g) m[g] = 1; }, true);
-  return Object.keys(m).sort().map(g=>[g, g]); }
+function frStripIds(t){                                               // the instrument / MIDI plugin strips of the project, new ones included
+  return Object.keys(MO).concat(Object.keys(teMxAdd())).filter(i=>(mo(i) || {}).t == t && !isDelMx(i)).map(String);
+}
 function frPlugGroups(){                                              // every plugin of the project, by kind: Instruments (AUv3 instruments), MIDI (MIDI plugins), Effects (as the Plugin swap groups them)
   const by = {}, out = [];
   const L = rpGroups();
   L.named.concat(L.dead).forEach(g=>{ const x = {key:g.key, name:g.name, grp:"Effects", ids:g.ids.map(String), dead:!!g.dead, unit:"slot"}; by[x.key] = x; out.push(x); });
   const own = (t, pre, grp, keyOf)=>{ const m = {};
-    Object.keys(MO).forEach(i=>{ const o = MO[i]; if (o.t != t) return; const k = pre + keyOf(o), g = m[k] || (m[k] = {key:k, name:o.name || "?", grp:grp, ids:[], dead:false, unit:"instance"}); g.ids.push(String(i)); });
+    frStripIds(t).forEach(i=>{ const o = mo(i), k = pre + keyOf(o), g = m[k] || (m[k] = {key:k, name:o.name || "?", grp:grp, ids:[], dead:false, unit:"instance"}); g.ids.push(i); });
     Object.keys(m).sort((a, b)=>String(m[a].name).toLowerCase() < String(m[b].name).toLowerCase() ? -1 : 1).forEach(k=>{ by[k] = m[k]; out.push(m[k]); }); };
   own("PluginAudioSource", "inst:", "Instruments", o=>o.comp || o.name || "?");
   own("PluginMIDISource", "midi:", "MIDI", o=>o.name || "?");
   return {by:by, all:out};
 }
-function frPlugins(){                                                 // [[key, label, group]] in the order Instruments, MIDI, Effects
-  const L = frPlugGroups().all;
-  return ["Instruments", "MIDI", "Effects"].flatMap(grp=>L.filter(g=>g.grp == grp).map(g=>[g.key, g.name + (g.dead ? "" : " (" + g.ids.length + " " + g.unit + (g.ids.length == 1 ? "" : "s") + ")"), grp]));
-}
-function frPlugGrp(){ const g = frPlugGroups().by[FR.find]; return g ? g.grp : ""; }   // the kind of the picked plugin ("" = none / Any)
-function frSelf(){ return FR.type == "plugin" && frPMode() == "self" && !!frPG(); }   // Replace: "the plugin itself"
-function frPlugOthers(){                                              // the targets "point the actions at" can offer: the other plugins of the same kind only
-  const g = frPlugGroups().by[FR.find]; if (!g) return [];
-  if (g.grp == "Effects") return frTargets().filter(x=>x.g == "Effects" && g.ids.indexOf(String(x.v).replace(/^#/, "")) < 0).map(x=>[x.v, x.label]);
-  const rows = []; Object.keys(MO).forEach(i=>{ const o = MO[i]; if (o.t == (g.grp == "MIDI" ? "PluginMIDISource" : "PluginAudioSource") && g.ids.indexOf(String(i)) < 0) rows.push(o.name || "?"); });
-  const seen = {}, tot = {}; rows.forEach(n=>{ tot[n] = (tot[n] || 0) + 1; });
-  const out = []; Object.keys(MO).forEach(i=>{ const o = MO[i]; if (o.t == (g.grp == "MIDI" ? "PluginMIDISource" : "PluginAudioSource") && g.ids.indexOf(String(i)) < 0){
-    const n = o.name || "?"; seen[n] = (seen[n] || 0) + 1; out.push(["#" + i, tot[n] > 1 ? n + " (" + seen[n] + ")" : n]); } });
-  return out;
-}
-
-/* ---- build E: Replace for the Plugin type. One line "Replace:" with three choices (the plugin itself / a parameter / a plugin action), the details of the
-   chosen one right below the hit list, no second step. "the plugin itself" swaps the plugin in place (Effects, Instruments, MIDI) or merges several instances
-   of an effect into one shared instance; "the plugin itself" and "a parameter" have a parameter table (old -> new, one line per parameter used). ---- */
-const FR_PMODES = [["self", "the plugin itself"], ["param", "a parameter"], ["action", "a plugin action (UI, on/off)"]];
 const FR_DEL = "@del", FR_SKIP = "@skip", FR_MERGE = "@merge";
-function frPMode(){ return FR && FR.pmode || "self"; }
-function frPG(){ return FR && FR.type == "plugin" && FR.find && FR.find != FR_ANY ? (frPlugGroups().by[FR.find] || null) : null; }
 function frTokOf(t){ const m = String(t).trim().match(/^#(\d+)(?::(.*))?$/); return m ? {id:m[1], p:m[2] == null ? null : m[2]} : null; }
 function frKnown(ids){                                                // the parameter names the editor knows for these plugin instances (only effects have any)
-  const out = []; ids.forEach(id=>{ if ((MO[id] || {}).t == "Effect") rpNames(id).forEach(n=>{ if (!out.some(x=>x.toLowerCase() == n.toLowerCase())) out.push(n); }); }); return out; }
+  const out = []; ids.forEach(id=>{ if ((mo(id) || {}).t == "Effect") rpNames(id).forEach(n=>{ if (!out.some(x=>x.toLowerCase() == n.toLowerCase())) out.push(n); }); }); return out; }
 function frNewIds(){                                                  // the plugin the parameter names are matched against
   const g = frPG(); if (!g) return [];
-  if (frPMode() == "self"){ const S = FR.repl && FR.repl != FR_MERGE ? frPlugGroups().by[FR.repl] : null; return S ? S.ids : []; }
-  return FR.repl ? [String(FR.repl).replace(/^#/, "")] : g.ids;
+  const S = FR.repl && FR.repl != FR_MERGE ? frSwapGroup(FR.repl) : null, src = S ? frSwapSrc() : null;
+  return src !== null ? [src] : (S ? S.ids : []);
 }
-function frNewKnown(){ return frKnown(frNewIds()); }
-function frUsedParams(){                                              // [{k, name, n}]: the parameters named by the ticked rows, one entry per name (capitals ignored)
+function frNewKnown(){
+  const S = FR.repl && FR.repl != FR_MERGE ? frSwapGroup(FR.repl) : null, src = S && S.grp == "Effects" ? frSwapSrc() : null;
+  return src !== null ? Object.keys(MO[src].params || {}) : frKnown(frNewIds());   // a swap: the names of the copied state itself
+}
+function frUsedParams(){                                              // [{k, name, n}]: the parameters named by the copies that change, one entry per name (capitals ignored)
   const g = frPG(), out = [], seen = {}; if (!g) return out;
-  frPlRows().forEach(r=>{
-    String(r.old).split(",").forEach(t=>{ const x = frTokOf(t); if (!x || x.p == null || g.ids.indexOf(x.id) < 0) return;
+  const ids = frPlugIds();
+  frCollectAll(ids).forEach(r=>{
+    String(r.old).split(",").forEach(t=>{ const x = frTokOf(t); if (!x || x.p == null || ids.indexOf(x.id) < 0) return;
       const k = x.p.toLowerCase(); if (!seen[k]){ seen[k] = {k:k, name:x.p, n:0}; out.push(seen[k]); } seen[k].n++; }); });
   return out;
 }
-function frLineVal(L){                                                // the new parameter of one line: what was picked, else the same name on the new plugin (capitals ignored)
-  const v = (FR.pmap || {})[L.k]; if (v) return v;
-  const hit = frNewKnown().find(n=>n.toLowerCase() == L.k); return hit || "";
+function frSlotBuses(subjs, n){                                       // the buses slot n sends to on these targets
+  const out = []; teSendStrips({subj:(subjs || []).filter(Boolean).join(",")}).forEach(id=>{ const sd = (teSendsOf(id) || [])[n - 1], b = sd ? String(frSendBus(sd)) : ""; if (b && out.indexOf(b) < 0) out.push(b); });
+  return out;
 }
-function frLinesOk(){ const m = frPMode(); if (m == "action") return true; return frUsedParams().every(L=>!!frLineVal(L)); }
+function frMatchParam(name, known, picked, olds, to){                 // what was picked, else the same name on the new target (capitals ignored), else ""; a send (olds, to given): the send to the same bus, never the same slot
+  if (picked) return known.find(n=>n.toLowerCase() == String(picked).toLowerCase()) || picked;   // typed with other capitals: the known spelling
+  const m = String(name).match(/^Send (\d+)$/i), was = m && to ? frSlotBuses(olds, +m[1]) : [];
+  const has = t=>teSendStrips({subj:t}).some(id=>teSendsOf(id));
+  if (m && to && has((olds || []).filter(Boolean).join(",")) && has(to))
+    return was.length != 1 ? "" : known.find(n=>{ const k = String(n).match(/^Send (\d+)$/i), b = k ? frSlotBuses([to], +k[1]) : []; return b.length == 1 && b[0] == was[0]; }) || "";
+  return known.find(n=>n.toLowerCase() == String(name).toLowerCase()) || "";
+}
+function frLineVal(L){ return frMatchParam(L.k, frNewKnown(), (FR.pmap || {})[L.k]); }   // the new parameter of one line (Plugin type)
+function frParamTableHTML(lines, o){                                  // old -> new, one line per old parameter; also used by Fix all (lib/fix_all_page.js)
+  let h = '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px">';
+  lines.forEach(x=>{ const known = o.known(x), v = o.val(x);
+    const opts = known.map(n=>'<option value="'+esc(n)+'"'+(v == n ? " selected" : "")+'>'+esc(o.label(n, x, true))+'</option>').join("")
+      + '<option value="'+FR_DEL+'"'+(v == FR_DEL ? " selected" : "")+'>delete these actions</option>'
+      + (o.skip ? '<option value="'+FR_SKIP+'"'+(v == FR_SKIP ? " selected" : "")+'>don\'t replace this one</option>' : "");
+    const tag = !known.length ? '<span style="color:#cc6">parameter not known yet</span>' : (!v ? '<span style="color:#f88">pick one</span>' : "");
+    h += '<tr style="border-bottom:1px solid #1c1c22"><td style="padding:3px">'+esc(o.label(x.name, x))+' <span style="color:var(--dim)">('+x.n+')</span></td><td>→</td>'
+      + '<td style="padding:3px"><select data-frl="'+esc(x.k)+'" style="min-width:0;max-width:100%"><option value="">- pick one -</option>'+opts+'</select> '+tag+'</td></tr>'; });
+  return h + '</table>';
+}
+function frLinesOk(){ return frUsedParams().every(L=>!!frLineVal(L)); }
 function frMergeIds(){ const g = frPG(); return g ? g.ids.filter(id=>id == FR.mowner || !FR.mskip || !FR.mskip.has(id)) : []; }
 function frPlOk(){
-  const g = frPG(); if (!g) return false;
-  const m = frPMode();
-  if (m == "self"){ if (!FR.repl) return false;
-    if (FR.repl == FR_MERGE) return g.grp == "Effects" && g.ids.length > 1 && !!FR.mowner && frMergeIds().length > 1;
-    return frSwapSrc() !== null && frLinesOk(); }
-  if (!FR.tick.size && !frPlRows().length) return false;
-  if (m == "param") return frUsedParams().length > 0 && frLinesOk();
-  return !!FR.repl && frBareRows().length > 0;
+  const g = frPG(); if (!g || !FR.repl) return false;
+  if (FR.repl == FR_MERGE) return g.grp == "Effects" && !!g.key && g.ids.length > 1 && !!FR.mowner && frMergeIds().length > 1;
+  const S = frSwapGroup(FR.repl);
+  return !!S && (!!S.lib || frSwapSrc() !== null) && frPlugIds().length > 0 && frLinesOk();
 }
-function frPlRows(){                                                  // the rows a plugin replace works on: the ticked actions, and every controller binding that targets the plugin (not listed, still re-pointed)
+function frOrig(id){                                                  // the instance in the file that carries the plugin this one has now (null: only in the library)
+  if (MO[id]){ const p = ((E.mx||{}).p||{})[id]; return p && p.lib ? null : teOrigin(id); }
+  const add = teMxAdd(); let o = add[id], n = 0;
+  while (o && o.copyOf && n++ < 20){ if (MO[o.copyOf]) return frOrig(o.copyOf); o = add[o.copyOf]; }
+  return null;
+}
+function frSrcIds(S){                                                 // the instances of a plugin group whose state can be copied by a swap
+  const out = [...new Set((S.file ? S.ids : S.ids.map(frOrig)).filter(x=>x !== null && MO[x]))];   // a file group already names the originals
+  return S.grp != "Effects" ? out : out.filter(id=>rpState(MO[id]) == "inline");
+}
+function frFileGroups(){                                              // the plugins the FILE holds, whatever the draft has swapped them to (same keys as frPlugGroups)
+  const by = {};
+  Object.keys(MO).forEach(i=>{ const o = MO[i]; if (isDelMx(i)) return;
+    const k = o.t == "Effect" ? (o.comp || o.name || "?") : o.t == "PluginAudioSource" ? "inst:" + (o.comp || o.name || "?") : o.t == "PluginMIDISource" ? "midi:" + (o.name || "?") : null;
+    if (k === null) return;
+    const g = by[k] || (by[k] = {key:k, name:o.name || "?", grp:o.t == "Effect" ? "Effects" : o.t == "PluginAudioSource" ? "Instruments" : "MIDI", ids:[], unit:o.t == "Effect" ? "slot" : "instance", file:true});
+    g.ids.push(String(i)); });
+  return by;
+}
+function frSwapGroup(key){                                            // a plugin that can be swapped in: from the library, one in use, else one the draft swapped away
+  if (String(key).indexOf("lib:") === 0){ const g = frPG(), x = g && frLibPlugins(g.grp).find(y=>y[0] == key);
+    return x ? {key:key, name:x[1], grp:g.grp, ids:[], lib:x[2]} : null; }
+  return frPlugGroups().by[key] || frFileGroups()[key] || null; }
+function frSwapSrc(){                                                 // the instance whose plugin identity is copied
+  const S = frSwapGroup(FR.repl); if (!S || S.lib) return null;
+  const ok = frSrcIds(S); return ok.length ? (ok.find(id=>MO[id].on !== false) || ok[0]) : null;
+}
+function frSwapOptions(){                                             // the plugins of the same group that can take the place: the project's [[key, label]]
   const g = frPG(); if (!g) return [];
-  const hit = s=>String(s == null ? "" : s).split(",").some(t=>{ const x = frTokOf(t); return x && g.ids.indexOf(x.id) >= 0; });
-  return FR.rows.filter((r, i)=>FR.tick.has(i)).concat(hwScanRows().filter(r=>hit(r.old)));
-}
-function frBareRows(){ const g = frPG(); if (!g) return [];
-  return frPlRows().filter(r=>String(r.old).split(",").some(t=>{ const x = frTokOf(t); return x && x.p == null && g.ids.indexOf(x.id) >= 0; })); }
-function frSwapSrc(){                                                 // the instance whose plugin identity is copied (effects: one with inline state)
-  const S = frPlugGroups().by[FR.repl]; if (!S || !S.ids.length) return null;
-  if (S.grp != "Effects") return S.ids[0];
-  const ok = S.ids.filter(id=>rpState(MO[id]) == "inline"); return ok.length ? (ok.find(id=>MO[id].on !== false) || ok[0]) : null;
-}
-function frSwapOptions(){                                             // the other plugins of the same group that can replace this one: [[key, label]]
-  const g = frPG(); if (!g) return [];
-  return frPlugGroups().all.filter(x=>x.grp == g.grp && x.key != g.key && !x.dead && (g.grp != "Effects" || x.ids.some(id=>rpState(MO[id]) == "inline")))
+  return frPlugGroups().all.filter(x=>x.grp == g.grp && x.key !== g.key && !x.dead && frSrcIds(x).length)
     .map(x=>[x.key, x.name + " (" + x.ids.length + " " + x.unit + (x.ids.length == 1 ? "" : "s") + ")"]);
 }
 function frInstLabel(id){ return fxName(id) + fxLetter(id) + (plWhere(id) ? " · " + plWhere(id) : ""); }
-function frPlHTML(){                                                  // the Replace: line and the details of the chosen one
-  const g = frPG(); if (!g) return "";
-  const m = frPMode(), sel = (cur, opts, id, first)=>'<select id="'+id+'" style="'+FR_SELCSS+'"><option value="">'+first+'</option>'
-    + opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(cur) == String(o[0]) ? " selected" : "")+'>'+esc(o[1])+'</option>').join("") + '</select>';
-  let h = '<div id="frpl" style="border:1px solid #2a2a33;border-radius:6px;padding:6px;margin:6px 0"><div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap"><b>Replace:</b>'
-    + FR_PMODES.map(o=>'<label><input type="radio" name="frpmode" value="'+o[0]+'"'+(m == o[0] ? " checked" : "")+'> '+o[1]+'</label>').join("") + '</div>';
-  if (m == "self"){
-    const opts = frSwapOptions(); if (g.grp == "Effects" && g.ids.length > 1) opts.unshift([FR_MERGE, "one shared instance of " + g.name]);
-    h += '<div class="k">Replace with</div>' + sel(FR.repl, opts, "frpr", "- pick one from this project -");
-    if (FR.repl == FR_MERGE){
-      const own = FR.mowner || ""; h += '<div class="k">Instance that stays (the others become this one)</div>'
-        + sel(own, g.ids.map(id=>[id, frInstLabel(id)]), "frmo", "- pick one -");
-      if (own) h += '<div class="k">Merged into it</div>' + g.ids.filter(id=>id != own).map(id=>'<label style="display:block"><input type="checkbox" data-frmc="'+id+'"'
-        + (FR.mskip && FR.mskip.has(id) ? "" : " checked")+'> '+esc(frInstLabel(id))+'</label>').join("");
-    }
-  } else if (m == "param"){
-    h += '<div class="k">Parameters of</div>' + sel(FR.repl, frPlugOthers(), "frpr", "this plugin (" + esc(g.name) + ")");
-  } else {
-    h += '<div class="k">Point the plugin actions at</div>' + sel(FR.repl, frPlugOthers(), "frpr", "- pick one from this project -")
-      + '<div class="hint">' + frBareRows().length + ' ticked action(s) are plugin actions without a parameter.</div>';
-  }
-  if (m != "action" && !(m == "self" && (!FR.repl || FR.repl == FR_MERGE))){
-    const L = frUsedParams(), known = frNewKnown();
-    if (!L.length) h += '<div class="hint">No ticked action names a parameter.</div>';
-    else {
-      h += '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px">';
-      L.forEach(x=>{ const v = frLineVal(x), none = !known.length;
-        const opts = known.map(n=>'<option value="'+esc(n)+'"'+(v == n ? " selected" : "")+'>'+esc(n)+'</option>').join("")
-          + '<option value="'+FR_DEL+'"'+(v == FR_DEL ? " selected" : "")+'>delete these actions</option>'
-          + (m == "param" ? '<option value="'+FR_SKIP+'"'+(v == FR_SKIP ? " selected" : "")+'>don\'t replace this one</option>' : "");
-        const tag = none ? '<span style="color:#cc6">parameter not known yet</span>' : (!v ? '<span style="color:#f88">pick one</span>' : "");
-        h += '<tr style="border-bottom:1px solid #1c1c22"><td style="padding:3px">'+esc(x.name)+' <span style="color:var(--dim)">('+x.n+')</span></td><td>→</td>'
-          + '<td style="padding:3px"><select data-frl="'+esc(x.k)+'" style="min-width:0;max-width:100%"><option value="">- pick one -</option>'+opts+'</select> '+tag+'</td></tr>'; });
-      h += '</table>';
-    }
-  }
-  return h + '<div class="row"><button class="tb primary" id="frgo" disabled>Replace</button><button class="tb" id="frcancel">Cancel</button></div></div>';
+const FR_FAMILY = {Effects:"effect", Instruments:"audio_source", MIDI:"midi_source"};   // the catalog's target kind of each plugin group
+const frOwners = id=>[...new Set(fxOwners(id).map(x=>String(x[0])))].sort();
+const frOnStrips = (strips)=>[...new Set([].concat(...strips.map(s=>{ const o = mo(s) || {}; return (o.pre || []).concat(o.post || []).map(String); })))];
+function frStripNames(L){ const n = L.map(mxName); return n.slice(0, 3).join(", ") + (n.length > 3 ? " +" + (n.length - 3) : ""); }
+function frStripTakes(s){ const o = mo(s) || {}; return !isNewMx(s) && !!MX_PATCH_TYPES[o.t] && MX_PATCH_TYPES[o.t].indexOf("pre") >= 0; }
+function frNewEffect(C){                                              // the row of a new instance of plugin group C (null: nothing to make it from)
+  if (C.lib) return {t:"Effect", name:C.name, comp:C.lib.identifier, builtin:C.lib.form == "builtin", on:true, params:{}, lib:C.lib.key};
+  for (const id of C.ids){ const o = mo(id); if (mxBlobFrom(o.comp) !== null) return {t:"Effect", name:o.name, comp:o.comp, builtin:!!o.builtin, on:true, params:{}}; }
+  for (const id of C.ids){ const a = teMxAdd()[id]; if (a && a.lib) return {t:"Effect", name:a.name, comp:a.comp, builtin:!!a.builtin, on:true, params:{}, lib:a.lib}; }
+  return null;
 }
-function frPlDraw(){                                                  // (re)build the Replace: block inside the hit list area and wire it
-  const box = document.getElementById("frpl0"); if (!box) return;
-  box.innerHTML = frPlHTML();
-  if (!box.innerHTML) return;                                         // not a plugin search: leave the shared Replace button alone
-  const $ = id=>document.getElementById(id);
-  box.querySelectorAll("[name=frpmode]").forEach(r=>r.onchange = ()=>{ FR.pmode = r.value; FR.repl = ""; FR.pmap = {}; frPlDraw(); });
-  const pr = $("frpr"); if (pr) pr.onchange = ()=>{ FR.repl = pr.value; FR.pmap = {}; frPlDraw(); };
-  const mo_ = $("frmo"); if (mo_) mo_.onchange = ()=>{ FR.mowner = mo_.value; FR.mskip = new Set(); frPlDraw(); };
-  box.querySelectorAll("[data-frmc]").forEach(c=>c.onchange = ()=>{ FR.mskip = FR.mskip || new Set(); if (c.checked) FR.mskip.delete(c.dataset.frmc); else FR.mskip.add(c.dataset.frmc); frPlDraw(); });
-  box.querySelectorAll("[data-frl]").forEach(c=>c.onchange = ()=>{ FR.pmap = FR.pmap || {}; FR.pmap[c.dataset.frl] = c.value; frPlDraw(); });
-  const go = $("frgo"); if (go){ go.disabled = !frPlOk(); go.onclick = frApply; }
-  const cn = $("frcancel"); if (cn) cn.onclick = ()=>{ FR.repl = ""; FR.pmap = {}; FR.mowner = ""; FR.mskip = new Set(); frPlDraw(); };
+function frCandState(C, locs){                                        // {state: "ok" | "add" | "no", why, addTo: [strips that get the plugin]}
+  const miss = locs.filter(L=>!frOnStrips(L.strips).some(id=>C.ids.indexOf(id) >= 0));
+  if (!miss.length) return {state:"ok", why:"", addTo:[], miss:[]};
+  const addTo = [];
+  miss.forEach(L=>L.strips.forEach(s=>{ if (addTo.indexOf(s) < 0) addTo.push(s); }));   // a shared effect: the new one is shared by the same strips
+  const no = addTo.find(s=>!frStripTakes(s));
+  if (no !== undefined) return {state:"no", why:"can't be added to " + mxName(no) + " before it is saved", addTo:addTo, miss:miss};
+  if (!frNewEffect(C)) return {state:"no", why:"no copy to add from", addTo:addTo, miss:miss};
+  if (!TE_WRITER_NEW_FX) return {state:"no", why:"not on " + frStripNames(addTo) + "; add it there and save first", addTo:addTo, miss:miss};
+  return {state:"add", why:"", addTo:addTo, miss:miss};
 }
 function frRewrite(rows, mapTok){                                     // re-point / delete the plugin targets of these rows (widget actions -> drafts, hardware bindings -> hardware drafts); the caller is inside commit()
   const per = {}, hw = [];
@@ -221,6 +201,15 @@ function frRewrite(rows, mapTok){                                     // re-poin
     if (r.gone){ e.del = true; nDel++; } E.hwd[r.key] = e; });
   return {widgets:Object.keys(per).length, hw:hw.length, del:nDel};
 }
+function frDropAim(cut){                                             // as Save does: what OTHER objects and controller bindings aim at these is removed
+  const groups = new Map();
+  frCollectAll(cut).forEach(r=>{ const own = r.hw ? "" : String(itemByUid(r.uid).id), k = cut.indexOf(own) >= 0 ? own : "";
+    if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); });
+  const out = {del:0, hw:0};
+  groups.forEach((rows, own)=>{ const res = frRewrite(rows, t=>{ const x = frTokOf(t); return x && x.id != own && cut.indexOf(x.id) >= 0 ? null : undefined; });
+    out.del += res.del; out.hw += res.hw; });
+  return out;
+}
 function frDropOrphan(fid){ if (fxOwners(fid).length) return; const x = mxE(); if (MO[fid]) x.del[fid] = true; else delete x.add[fid]; }
 function frCollectAll(ids){                                           // every action and hardware binding of the project that targets one of these plugin ids (not limited by the Where / hardware choices)
   const rows = [], hit = s=>String(s == null ? "" : s).split(",").some(t=>{ const x = frTokOf(t); return x && ids.indexOf(x.id) >= 0; });
@@ -230,198 +219,858 @@ function frCollectAll(ids){                                           // every a
 }
 function frApplyPlug(){
   const g = frPG(); if (!g || !frPlOk()) return;
-  const m = frPMode(), ids = g.ids, T = {nSwap:0, r:null, msg:""};
-  const rowsT = frPlRows();
-  if (m == "self" && FR.repl == FR_MERGE){
+  const T = {nSwap:0, r:null};
+  if (FR.repl == FR_MERGE){
     const own = FR.mowner, gone = frMergeIds().filter(id=>id != own);
     commit(()=>{
       T.r = frRewrite(frCollectAll(gone), t=>{ const x = frTokOf(t); return x && gone.indexOf(x.id) >= 0 ? "#" + own + (x.p == null ? "" : ":" + x.p) : undefined; });
       mxOrder().forEach(sid=>{ ["pre", "post"].forEach(w=>{ const L = (mo(sid)[w] || []); if (!gone.some(id=>L.includes(id))) return;
         const out = []; L.forEach(f=>{ const n = gone.includes(f) ? own : f; if (!out.includes(n)) out.push(n); }); mxPut(sid, {[w]:out}); }); });
       gone.forEach(frDropOrphan); });
-    toast("Merged " + gone.length + " instance(s) of " + g.name + " into " + fxName(own) + fxLetter(own),
-      "They now share one instance. Their actions and bindings point at it. The remaining instances are lettered again. One Ctrl+Z undoes it.");
+    toast("Merged " + gone.length + " instance(s) into " + fxName(own) + fxLetter(own), "One Ctrl+Z undoes it.");
     closeModal(); return;
   }
-  let map = null, what = "";
-  const lineNew = x=>frLineVal({k:String(x.p).toLowerCase()});
-  if (m == "action"){ const to = FR.repl;
-    map = t=>{ const x = frTokOf(t); return x && x.p == null && ids.indexOf(x.id) >= 0 ? to : undefined; }; what = "plugin action(s)"; }
-  else {
-    const to = m == "param" && FR.repl ? String(FR.repl).replace(/^#/, "") : null;
-    map = t=>{ const x = frTokOf(t); if (!x || x.p == null || ids.indexOf(x.id) < 0) return undefined;
-      const v = lineNew(x); if (!v || v == FR_SKIP) return undefined; if (v == FR_DEL) return null;
-      return "#" + (to || x.id) + ":" + v; };
-    what = "parameter target(s)";
-  }
+  const S = frSwapGroup(FR.repl), ids = frPlugIds(), vals = {};
+  frUsedParams().forEach(L=>{ vals[L.k] = frLineVal(L); });
   commit(()=>{
-    if (m == "self"){ const S = frPlugGroups().by[FR.repl], src = frSwapSrc();
-      ids.forEach(id=>{ const o = {blobFrom:src}; if (g.grp == "Effects" && rpState(MO[id]) == "external") o.dropResource = true; mxPut(id, o); T.nSwap++; }); }
-    T.r = frRewrite(rowsT, map); });
-  const r = T.r;
-  toast(m == "self" ? "Replaced " + g.name + " by " + frPlugGroups().by[FR.repl].name + " (" + T.nSwap + " " + g.unit + (T.nSwap == 1 ? "" : "s") + ")" : "Replaced " + (r.widgets + r.hw) + " " + what,
-    (r.widgets || r.hw ? "Actions: " + r.widgets + " widget(s) and " + r.hw + " hardware binding(s) changed" + (r.del ? ", " + r.del + " deleted" : "") + ". Saved as drafts. Apply them, then Push. " : "")
-    + "One Ctrl+Z undoes it.");
+    T.r = frRewrite(frCollectAll(ids), t=>{ const x = frTokOf(t); if (!x || ids.indexOf(x.id) < 0) return undefined;
+      const v = x.p == null ? "" : vals[x.p.toLowerCase()]; if (v == FR_DEL) return null;
+      return !v || v == FR_SKIP ? undefined : "#" + x.id + ":" + v; });
+    if (S.lib){ const e = S.lib; ids.forEach(id=>{ const patch = {name:g.grp == "Effects" ? e.title || S.name : e.orig || S.name, comp:g.grp == "Effects" ? e.identifier : String(e.identifier).replace(/^AudioUnit\./, ""), lib:e.key};
+        if (g.grp == "Effects") Object.assign(patch, {params:{}, builtin:e.form == "builtin"}); else patch.module = patch.name;
+        mxPut(id, patch); T.nSwap++; }); }
+    else { const src = frSwapSrc(); ids.forEach(id=>{ const o = {blobFrom:src}; if (g.grp == "Effects" && MO[id] && rpState(MO[id]) == "external") o.dropResource = true; mxPut(id, o); T.nSwap++; }); } });
+  toast("Replaced " + g.name + " by " + S.name + " (" + T.nSwap + " " + g.unit + (T.nSwap == 1 ? "" : "s") + ")", "One Ctrl+Z undoes it.");
   closeModal();
-  if (m == "self") openApply();
-}
-function frWhatOptions(){
-  return FR.type == "action" ? frActionKinds() : FR.type == "gesture" ? frGestureKinds() : FR.type == "widget" ? frWidgetKinds() : FR.type == "plugin" ? frPlugins()
-    : FR.type == "bindings" ? frBndDevices() : FR.type == "midi" ? frMidWhat() : [];
 }
 function frNewLabel(l, ft, mode, repl){                               // the new name: "is exactly" = the whole name, "contains" = the matched part(s); new text exactly as typed
   if (mode == "is") return repl;
   return l.replace(new RegExp(ft.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), ()=>repl);
 }
+function frFxCand(){                                                 // the effect picked under "Replace with": one of the project, or one of the library that the project lacks
+  const m = String(FR.repl || "").match(/^fx:([\s\S]+)$/); if (!m) return null;
+  if (m[1].indexOf("lib:") === 0){ const x = frLibPlugins("Effects").find(y=>y[0] == m[1]); return x ? {key:m[1], name:x[1], grp:"Effects", ids:[], lib:x[2]} : null; }
+  return frPlugGroups().by[m[1]] || null;
+}
+const frFxKnown = (C, L)=>C.lib ? (String(L.name).toLowerCase() == "mix" ? ["mix"] : []) : fxKnownParams("#" + C.ids[0], L.src, L);   // of a library effect only "mix" is known (every effect has it)
+function frFxLines(){ const C = frFxCand(); if (!C) return [];
+  return fxLines(frFitRows(frTicked().map(x=>x.r)).filter(x=>x.par && x.t.kind == "effect" && C.ids.map(String).indexOf(x.t.id) < 0)); }
+function frFxVal(L){ const C = frFxCand(); return frMatchParam(L.name, frFxKnown(C, L), (FR.pmap || {})[L.k], L.olds, C.lib ? "" : "#" + C.ids[0]); }
+function frFxPlan(){                                                  // every row goes to the picked effect on its own strip: {by, n, ok, locs: strips with two copies, addTo, olds}
+  const C = frFxCand(), out = {by:{}, n:0, ok:false, locs:{}, addTo:[], olds:new Set()}; if (!C) return out;
+  const ids = C.ids.map(String), vals = {}; let blocked = false;
+  frFxLines().forEach(L=>{ vals[L.k] = frFxVal(L); });
+  frTicked().forEach(({r, i})=>{
+    const a = clone(r.a), toks = String(a.subj == null ? "" : a.subj).split(",").map(x=>x.trim()).filter(Boolean), add = [], words = [], olds = [];
+    let why = "", hit = false;
+    for (const t of r.m){
+      if (t.kind != "effect") continue;
+      hit = true; if (ids.indexOf(t.id) >= 0) continue;
+      const st = frOwners(t.id); if (!st.length){ why = "on no strip"; break; }
+      const v = t.par ? vals[t.psrc + "|" + t.par.toLowerCase()] : "", at = toks.indexOf(t.tok);
+      if (v === FR_DEL){ if (at >= 0){ olds.push(t.name); toks.splice(at, 1); } continue; }   // nothing to point at: no plugin is added for it
+      if (C.lib && t.par && !v){ why = "parameter not known yet"; break; }   // this action stays; the others go on
+      const key = st.join("+"), have = frOnStrips(st).filter(id=>ids.indexOf(id) >= 0);
+      let to = have[0];
+      if (have.length > 1){ out.locs[key] = {key:key, strips:st, have:have}; to = (FR.pick || {})[key];
+        if (have.indexOf(to) < 0){ why = "pick one"; blocked = true; break; } }
+      else if (!have.length){
+        const S = frCandState(C, [{strips:st, olds:[t.id]}]); if (S.state == "no"){ why = S.why; break; }
+        S.addTo.forEach(x=>{ if (out.addTo.indexOf(x) < 0) out.addTo.push(x); });
+        if (!FR.addOk){ why = "not on " + frStripNames(st); blocked = true; break; }
+        to = "NEW" + key; add.push({key:key, strips:st, old:t.id}); }
+      if (t.par && !v){ why = "pick a parameter"; blocked = true; break; }
+      if (at < 0) continue;
+      olds.push(t.name);
+      toks[at] = "#" + to + (t.psrc == "subj" ? ":" + v : t.tok.replace(/^#\w+/, ""));
+      if (t.psrc == "p") a.p = Object.assign({}, a.p, {Parameter:v});
+      words.push((mo(to) ? fxName(to) + fxLetter(to) : C.name) + (v ? " · " + frParWord(v) : "") + (mo(to) ? "" : " (added)"));
+    }
+    if (!why && !hit) why = "not an effect";
+    if (!why && !olds.length) why = "stays as it is";
+    if (why){ out.by[i] = {why:why}; return; }
+    a.subj = [...new Set(toks)].join(",");
+    olds.forEach(x=>out.olds.add(x));
+    out.by[i] = {a:toks.length ? a : null, neu:toks.length ? frActWords(a) + " → " + words.join(", ") : "action removed", add:add};
+    out.n++; });
+  out.ok = out.n > 0 && !blocked;
+  return out;
+}
+function frFxApply(){
+  const C = frFxCand(), P = frFxPlan(); if (!P.ok) return;
+  const per = {}; let n = 0, nGone = 0, nAdd = 0;
+  frTicked().forEach(({r, i})=>{ const x = P.by[i]; if (x && !x.why){ (per[r.uid] = per[r.uid] || []).push({r:r, a:x.a, add:x.add}); n++; } });
+  commit(()=>{ E.drafts = E.drafts || {};
+    const made = {}, at = {};                                         // strip -> the effect it got, place -> the new id
+    Object.keys(per).forEach(uid=>per[uid].forEach(x=>x.add.forEach(L=>{
+      if (at[L.key]) return;
+      const nid = L.strips.map(s=>made[s]).find(Boolean) || mxNew(frNewEffect(C));
+      L.strips.forEach(s=>{ if (made[s]) return;
+        const o = mo(s), w = (o.pre || []).map(String).indexOf(L.old) >= 0 ? "pre" : "post", list = (o[w] || []).slice();
+        list.splice(Math.max(0, list.map(String).indexOf(L.old)), 0, nid);   // where the old effect sits in the chain
+        mxPut(s, {[w]:list}); made[s] = nid; nAdd++; });
+      at[L.key] = nid; })));
+    Object.keys(per).forEach(uid=>{ const L = clone(draftOf(uid)), gone = [];
+      per[uid].forEach(x=>{ if (x.a === null){ gone.push([x.r.bi, x.r.ai]); return; }
+        x.add.forEach(A=>{ x.a.subj = String(x.a.subj).split(",").map(t=>t.indexOf("#NEW" + A.key) === 0 ? "#" + at[A.key] + t.slice(4 + A.key.length) : t).join(","); });
+        L[x.r.bi].a[x.r.ai] = x.a; });
+      gone.sort((a, b)=>b[0] - a[0] || b[1] - a[1]).forEach(g=>{ L[g[0]].a.splice(g[1], 1); nGone++; });
+      E.drafts[uid] = L.filter(b=>b.a.length); }); });
+  toast("Replaced " + n + " action(s) on " + Object.keys(per).length + " widget(s)", (nAdd ? "Added the plugin to " + nAdd + " strip(s). " : "") + (nGone ? nGone + " action(s) removed. " : "") + "One Ctrl+Z undoes it.");
+  closeModal();
+}
+function frPlainNames(sel){                                           // the picker list: effects once by name; clips and widgets show their page only when the name is not unique
+  const tg = [].concat(...frTicked().map(x=>x.r.m));
+  const group = (label, list)=>list.length ? '<optgroup label="' + label + '">' + list.map(x=>'<option value="' + esc("fx:" + x[0]) + '">' + esc(x[1]) + '</option>').join("") + '</optgroup>' : "";
+  let out = sel.replace(/<optgroup label="([^"]*)">([\s\S]*?)<\/optgroup>/g, (all, label, body)=>{
+    if (label == "Effects") return "";
+    if (label != "Clips" && label.indexOf("Widgets") !== 0) return all;
+    const re = /(<option [^>]*>)([\s\S]*?)(<\/option>)/g, parts = t=>t.match(/^(.*?) &quot;(.*)&quot; on page &quot;(.*)&quot;$/), n = {};
+    let m; while ((m = re.exec(body))){ const x = parts(m[2]); if (x) n[x[2].toLowerCase()] = (n[x[2].toLowerCase()] || 0) + 1; }
+    return '<optgroup label="' + label + '">' + body.replace(re, (o, a, text, z)=>{ const x = parts(text);
+      return x ? a + (n[x[2].toLowerCase()] == 1 ? x[2] : x[2] + " · " + (label == "Clips" ? "" : x[1] + " · ") + x[3]) + z : o; }) + '</optgroup>'; });
+  if (tg.some(t=>t.kind == "effect")){                                // the effects first, in the groups of type Plugin: Project, then Library
+    const only = new Set(tg.map(t=>t.kind == "effect" ? t.name.toLowerCase() : ""));
+    const L = frPlugGroups().all.filter(x=>x.grp == "Effects" && !x.dead && !(only.size == 1 && only.has(String(x.name).toLowerCase())))
+      .sort((a, b)=>a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+    const groups = group("Project", L.map(x=>[x.key, x.name])) + group("Library", frLibPlugins("Effects").map(x=>[x[0], x[1]]));
+    const at = out.indexOf("<optgroup"), end = at < 0 ? out.lastIndexOf("</select>") : at;
+    out = out.slice(0, end) + groups + out.slice(end);
+  }
+  return out;
+}
+function frFxHTML(){                                                  // under the picked effect: which copy, the strips that lack it, the parameters
+  const P = frFxPlan(), C = frFxCand(); let h = "";
+  Object.values(P.locs).forEach(L=>{ h += '<div class="k">Which one on ' + esc(frStripNames(L.strips)) + '</div><select data-frpick="' + L.key + '" style="' + FR_SELCSS + '"><option value="">- pick one -</option>'
+    + L.have.map(id=>'<option value="' + id + '"' + ((FR.pick || {})[L.key] == id ? " selected" : "") + '>' + esc(frFileName(id)) + '</option>').join("") + '</select>'; });
+  if (P.addTo.length) h += '<label style="display:block;margin-top:4px"><input type="checkbox" id="fradd"' + (FR.addOk ? " checked" : "") + '> Add it to ' + esc(mxName(P.addTo[0]))
+    + (P.addTo.length > 1 ? " (and " + (P.addTo.length - 1) + " more)" : "") + '?</label>';
+  const lines = frFxLines(), to = C.lib ? null : "#" + C.ids[0];
+  if (lines.length) h += frParamTableHTML(lines, {known:L=>frFxKnown(C, L), val:frFxVal, label:(n, L, isNew)=>isNew && !to ? fxParLabel(n) : fxParamWord(n, isNew ? [to] : L.olds), skip:false});
+  return h;
+}
+const frHeadHTML = names=>'<thead><tr>' + names.map(n=>'<th style="position:sticky;top:0;z-index:1;background:#121218;border-bottom:1px solid #2a2a33;padding:3px;text-align:left;font-weight:600;color:var(--dim)">' + esc(n) + '</th>').join("") + '</tr></thead>';
+function frSq(tok){                                                   // the colour square of a Loopy Color target, as in the mixer
+  const m = String(tok == null ? "" : tok).trim().match(/^(?:Group )?#(\d+)/), c = m ? mxColour(m[1]) : null;
+  return c ? '<i class="sq" style="background:' + esc(c) + '"></i> ' : "";
+}
+const frDot = tok=>frSw(tok) + frSq(tok);
+const frNames = subj=>{ const l = String(subj == null ? "" : subj).split(",").map(x=>x.trim()).filter(Boolean);
+  return l.length ? l.map(t=>frDot(t) + esc(hwName(t))).join(", ") : esc(hwName(subj)); };
+const frOf = (n, all)=>n == all ? String(all) : n + " of " + all;          // hits the filters leave, of all hits
+function frValueOptsHTML(){
+  return '<option value="">any</option>' + (FR.aopt ? frValues(FR.aopt).map(x=>'<option value="v:' + esc(x.id) + '"' + (FR.aval === "v:" + x.id ? " selected" : "") + '>' + esc(x.text) + ' (' + x.n + ')</option>').join("") : "");
+}
+function frPickerHTML(id, type, o){                                    // o (Fix all): {any:false = no "Any" entry, extra: more [{g, v, label}]}
+  const midi = type != "colors" && o && o.fit && o.fit("@midi") ? frMidDests() : null;   // the actions send MIDI: the grouped list of type MIDI
+  const idx = (type == "colors" ? (RT.colors||[]).map(c=>({g:"Colors", v:"Group #"+c.id, label:c.name})) : frTargets().concat((o && o.extra) || [])).filter(x=>!o || !o.fit || o.fit(x.v))
+    .filter(x=>!midi || (x.g != "MIDI out" && !midi.some(e=>e.subj === x.v)))
+    .map(x=>x.g == "Colours" ? {g:"Colors", v:x.v, label:x.label.replace(/^Colour /, "Color ")} : x), groups = [];
+  idx.forEach(x=>{ if (groups.indexOf(x.g)<0) groups.push(x.g); });
+  const opts = g => idx.filter(x=>x.g==g).map(x=>'<option value="'+esc(x.v)+'">'+esc(x.label)+'</option>').join("");
+  return '<select id="'+id+'" style="'+FR_SELCSS+'">'
+    + '<option value="">- pick one from this project -</option>' + (o && o.any === false ? "" : FR_ANYOPT)
+    + (type == "colors" ? opts("Colors") : groups.map(g=>'<optgroup label="'+esc(g)+'">'+opts(g)+'</optgroup>').join(""))
+    + (midi ? frMidOptionsHTML(midi.filter(e=>e.why || !e.subj || o.fit(e.subj)), (o && o.cur) || "") : "") + '</select>';
+}
+
+/* ---- the popup: the Type says what one result row IS; every filter says whose property it is (FIND_REPLACE_TYPES.md, SPEC) ---- */
+const FR_TYPES = [["widget", "Widget / clip"], ["plugin", "Plugin"], ["target", "Target"], ["action", "Action"], ["gesture", "Gesture"], ["bindings", "Controller bindings"], ["midi", "MIDI"]];
+const FR_TKINDS = [["Mixer", [["colorgroup", "Color group"], ["send", "Send"], ["bus", "Bus"], ["input", "Input"], ["instrument", "Instrument"], ["effect", "Effect"], ["midiplugin", "MIDI plugin"]]],
+  ["Clips", [["clip", "Clip"], ["clipplay", "Clip chosen while playing"], ["colorplay", "Color chosen while playing"], ["playgroup", "Play group"]]],
+  ["Other", [["mididest", "MIDI destination"], ["widget", "Widget"], ["page", "Page"], ["profile", "Control profile"], ["project", "Project"], ["keyboard", "MIDI keyboard"], ["none", "No target"]]]];
+const frTKindName = k=>{ for (const g of FR_TKINDS){ const x = g[1].find(y=>y[0] == k); if (x) return x[1]; } return k; };
+const FR_PREPOST = [["pre", "pre-fader"], ["post", "post-fader"]];
+function frFilterOn(f){ return false; }                               // frShown's old Page filter: every filter of these types is in frRowOk
+const frColorWord = s=>String(s == null ? "" : s).replace(/Colour/g, "Color").replace(/colour/g, "color");
+Object.keys(KLABEL).forEach(k=>{ KLABEL[k] = frColorWord(KLABEL[k]); });   // the target kinds of the action card read "Color" too
+if (typeof spTargetChoices == "function"){ const _spTargetChoices = spTargetChoices;
+  spTargetChoices = function(){ const o = _spTargetChoices.apply(this, arguments); o.list = o.list.map(x=>[x[0], String(x[1]).replace(/^Colour(?=[ :])/, "Color")]); return o; }; }
+
+/* ---- what an action points at: one entry per target, with what the filters ask about ---- */
+const frStripCols = id=>{ const o = mo(id); if (!o) return []; return o.t == "Group" ? [String(id)] : (o.targets || []).map(String).filter(g=>(mo(g) || {}).t == "Group"); };
+function frSendSlot(id, n){ const o = mo(id), s = o && o.sends && o.sends[n - 1]; return s ? {bus:frSendBus(s), name:mxName(frSendBus(s))} : null; }
+const frSendBus = sid=>String((mo(sid) || {}).bus);
+function frParWord(n){ return fxParLabel(n); }
+function frTargetsOf(a){
+  const r = resolveR(a), subj = String(a.subj == null ? "" : a.subj).trim(), p = a.p || {}, k0 = kindOf(a, r);
+  const stored = p.Parameter === undefined || p.Parameter === null ? "" : String(p.Parameter);
+  const T = (kind, o)=>Object.assign({kind:kind, tok:"", id:"", name:"", label:"", cols:[], strips:[], par:"", psrc:"", page:null, ck:""}, o);
+  const place = (k, tok)=>{
+    const words = tok && tok[0] != "[" ? tok : frColorWord(KLABEL[k] || tok);
+    const kind = /^play_group/.test(k) ? "playgroup" : /^clip_/.test(k) ? "clipplay" : /^color_/.test(k) ? "colorplay" : k == "project" ? "project" : k == "midi_keyboard" ? "keyboard" : "";
+    return kind ? T(kind, {tok:tok, name:frColorWord(words), label:frColorWord(words)}) : null; };
+  if (!subj) return [place(k0, "") || T("none", {label:"no target"})];
+  if (/^(Endpoint|Plugin):/.test(subj)) return [T("mididest", {tok:subj, name:frEpName(subj), label:frEpName(subj)})];
+  if (k0 == "control_profile") return [T("profile", {tok:subj, name:subj, label:subj})];
+  const toks = subj.split(",").map(x=>x.trim()).filter(Boolean);
+  return toks.map(tok=>{
+    const m = tok.match(/^(?:Group )?#(\w+)(?::(.*))?$/);
+    if (!m){
+      const k = kindOf({act:a.act, rname:a.rname, p:p, subj:tok}, r);
+      if (/^Play Group #/.test(tok)) return T("playgroup", {tok:tok, name:nameOfV3(tok), label:nameOfV3(tok)});
+      return place(k, tok) || T(k == "control_profile" ? "profile" : "none", {tok:tok, name:tok, label:frColorWord(tok)});
+    }
+    const id = m[1], suf = m[2] === undefined || m[2] == "AUDIO" ? "" : m[2], o = mo(id), it = o ? null : (itemByUid(id) || BYID[id]);
+    const par = suf || (toks.length == 1 ? stored : ""), psrc = suf ? "subj" : par ? "p" : "";
+    const sm = par.match(/^Send (\d+)$/);
+    const strip = o && STRIP_T.indexOf(o.t) >= 0 ? id : it && it.kind == "track" && trackGid(it) ? String(trackGid(it)) : "";
+    if (sm && strip && a.act != "Send MIDI"){
+      const s = frSendSlot(strip, +sm[1]), bus = s ? s.name : "(no send " + sm[1] + ")";
+      return T("send", {tok:tok, id:id, strip:strip, slot:+sm[1], bus:s ? s.bus : "", psrc:psrc, name:bus, label:mxName(strip) + " send to " + bus, cols:frStripCols(strip), strips:[strip]});
+    }
+    const P = {tok:tok, id:id, par:par, psrc:psrc};
+    const L = (name, extra)=>Object.assign(P, {name:name, label:name}, extra);
+    if (o){
+      if (a.act == "Send MIDI") return T("mididest", L(o.t == "Group" ? frColName(id) : mxName(id), {cols:o.t == "Group" ? [id] : []}));
+      if (o.t == "Group") return T("colorgroup", L(mxName(id), {cols:[id]}));
+      if (o.t == "AudioBus" || o.t == "MasterOutputChannel") return T("bus", L(mxName(id)));
+      if (o.t == "HardwareAudioSource") return T("input", L(mxName(id), {cols:frStripCols(id)}));
+      if (o.t == "PluginAudioSource") return T("instrument", L(mxName(id), {cols:frStripCols(id), label:mxName(id) + fxLetter(id)}));
+      if (o.t == "PluginMIDISource") return T("midiplugin", L(mxName(id), {cols:frStripCols(id), label:mxName(id) + fxLetter(id)}));
+      if (o.t == "Effect"){ const own = [...new Set(fxOwners(id).map(x=>String(x[0])))];
+        return T("effect", L(fxName(id), {label:fxName(id) + fxLetter(id), strips:own, cols:[...new Set([].concat(...own.map(frStripCols)))]})); }
+      if (o.t == "KeyboardMIDISource") return T("keyboard", L(mxName(id)));
+      return T("mididest", L(mxName(id), {cols:o.group ? [String(o.group)] : []}));
+    }
+    if (it){
+      if (it.kind == "track"){ const n = frLab(it) || "clip without name", g = trackGid(it);
+        return T("clip", L(n, {page:it.page, ck:frKK(it), cols:g ? [String(g)] : [], noName:!frLab(it)})); }
+      return T("widget", L(frLab(it) || KINDNAME[it.kind] || it.kind, {page:it.page, noName:!frLab(it)}));
+    }
+    const j = (RT.pages || []).findIndex(x=>String(x.id) == id);
+    if (j >= 0) return T("page", L(pageName(j)));
+    const k = {clip_specific:"clip", effect:"effect", effect_parameter:"effect", bus:"bus", page:"page", widget:"widget", color_specific:"colorgroup", audio_source:"instrument", audio_source_parameter:"instrument", midi_source:"midiplugin"}[k0] || "none";
+    return T(k, L("a deleted object"));
+  });
+}
+function frTgLabel(t){ return t.label + (t.par && t.kind != "send" ? " · " + frParWord(t.par) : ""); }
+function frTgList(l){ return l.slice(0, 3).map(frTgLabel).join(", ") + (l.length > 3 ? " +" + (l.length - 3) : ""); }
+function frActWords(a){                                               // the action and its direction, without parameter and target
+  const r = resolveR(a), x = r ? teDirOf(a, r) : null;
+  let s = r ? r.name : a.act;
+  if (x && x.vals && x.vals.length == 3){ const w = teTypeWords(x)[x.code == null ? 0 : x.code]; if (w !== undefined) s += " · " + w; }
+  return frColorWord(s);
+}
+function frDirWord(a){                                                // the direction of an action as the card names it ("" = it has none)
+  const r = resolveR(a), x = r ? teDirOf(a, r) : null;
+  return x && x.vals && x.vals.length == 3 ? frColorWord(teTypeWords(x)[x.code == null ? 0 : x.code] || "") : "";
+}
+function frDesc(a){ return frActWords(a) + " → " + frTgList(frTargetsOf(a)); }
+
+/* ---- name filters and the filter state ---- */
+const frNF = k=>FR.f[k] || (FR.f[k] = {m:"is", t:""});
+function frNameOk(values, k){
+  const f = FR.f[k], t = f ? String(f.t).trim().toLowerCase() : ""; if (!t) return true;
+  const l = values.map(v=>String(v).toLowerCase());
+  return f.m == "is" ? l.indexOf(t) >= 0 : f.m == "has" ? l.some(v=>v.indexOf(t) >= 0) : !l.some(v=>v.indexOf(t) >= 0);
+}
+function frApplies(){                                                 // the filter keys of this Type: the levels of the What line and the Where filters
+  const T = FR.type, widget = ["wpage", "wcol", "wname"];
+  if (T == "widget") return widget;
+  if (T == "plugin") return ["pname", "sits", "prepost"];
+  if (T == "target") return widget.concat("wkind", "tname", "tcol", "tstrip", "par", "tpage", "tclip", "act", "ges");
+  if (T == "action") return widget.concat("wkind", "tkind", "tname", "tcol", "tstrip", "tpage", "tclip", "ges", "act2", "apar");
+  if (T == "gesture") return widget.concat("wkind", "tkind", "tname", "tcol", "tstrip", "par", "tpage", "tclip", "act", "gsel");
+  if (T == "bindings") return ["tname"];
+  return [];
+}
+function frPrune(){ const keep = frApplies(); Object.keys(FR.f).forEach(k=>{ if (keep.indexOf(k) < 0) delete FR.f[k]; }); }
+function frWidgetOk(uid){
+  const f = FR.f, it = itemByUid(uid); if (!it) return false;
+  if (f.wpage !== undefined && f.wpage !== "" && it.page !== +f.wpage) return false;
+  if (f.wcol && frItemColours(it).indexOf(f.wcol) < 0) return false;
+  if (f.wkind && !frKindOk(it, f.wkind)) return false;
+  return frNameOk([frLab(it)], "wname");
+}
+function frTgOk(t){                                                   // one target passes ALL target filters
+  const f = FR.f;
+  if (FR.type == "target" && FR.find != FR_ANY && t.kind != FR.find) return false;
+  if (f.tkind && t.kind != f.tkind) return false;
+  if (!frNameOk(t.kind == "none" || t.noName ? [] : [t.name], "tname")) return false;   // a placeholder is no name
+  if (f.tcol && t.cols.indexOf(f.tcol) < 0) return false;
+  if (f.tstrip && !t.strips.some(s=>mxName(s).toLowerCase() == f.tstrip.toLowerCase())) return false;
+  if (f.tpage !== undefined && f.tpage !== "" && t.page !== +f.tpage) return false;
+  if (f.tclip && t.ck != f.tclip) return false;
+  return frNameOk(t.par && t.kind != "send" ? [t.par, frParWord(t.par)] : [], "par");
+}
+function frRowOk(r){
+  if (r.bnd || r.mid) return frBndOk(r);                              // Controller bindings / MIDI have their own filters
+  const T = FR.type, f = FR.f;
+  if (T == "plugin"){
+    if (!frNameOk([r.name], "pname")) return false;
+    if (f.sits && !r.strips.some(s=>mxName(s).toLowerCase() == f.sits.toLowerCase())) return false;
+    return !f.prepost || r.pp.indexOf(f.prepost) >= 0;
+  }
+  if (!frWidgetOk(r.uid)) return false;
+  if (T == "widget") return true;
+  const actOk = a=>!f.act || frColorWord(aName(a)) === f.act;
+  if (T == "gesture") return frNameOk([String(r.g).split("#")[0]], "gsel") && r.acts.some(x=>actOk(x.a) && x.tl.some(frTgOk));
+  if (T == "target" && !actOk(r.a)) return false;
+  if (T == "action" && !(frNameOk([frColorWord(aName(r.a))], "act2") && frNameOk(frParamWords(r), "apar"))) return false;
+  if (f.ges && String(r.g).split("#")[0] !== f.ges) return false;
+  r.m = r.tl.filter(frTgOk);
+  return r.m.length > 0 && frValOk(r);
+}
+function frRow(uid, bi, ai, b, a){ const r = frARow(uid, bi, ai, b, a); r.a = a; r.tl = frTargetsOf(a); r.tok = r.old; return r; }
+function frAllRows(){ const out = []; frEach((uid, it, bi, ai, b, a)=>out.push(frRow(uid, bi, ai, b, a))); return out; }
+function frPluginRows(){                                              // one row per copy (instance)
+  const G = frPlugGroups(), out = [];
+  G.all.forEach(g=>g.ids.forEach(id=>{
+    const eff = g.grp == "Effects", ow = eff ? fxOwners(id) : [[id, ""]];
+    out.push({plug:true, id:String(id), gkey:g.key, grp:g.grp, name:g.name, strips:[...new Set(ow.map(x=>String(x[0])))], pp:ow.map(x=>x[1]), ow:ow}); }));
+  return out;
+}
+/* "only the selected widget(s)" for the types whose rows are not widgets' actions (TE-160): bindings aimed at them (cells / steps included),
+   the MIDI messages in their actions, the plugins their actions point at. What cannot belong to a widget is not found then. */
+const frSelOn = ()=>!!(FR && FR.scope == "sel" && FR.uids && FR.uids.length);
+function frBndScoped(rows){                                           // controller bindings with a target that is one of the selected widgets / clips
+  if (!frSelOn()) return rows;
+  const ids = new Set(frItems().filter(it=>it.id !== undefined && it.id !== null).map(it=>String(it.id)));
+  return rows.filter(r=>(r.subs || [r.subj]).some(s=>String(s).split(",").some(t=>{ const x = frTokOf(t); return x && ids.has(x.id); })));
+}
+function frPointed(){                                                 // the plugin instances the selected widgets' actions point at
+  const out = new Set();
+  frEach((uid, it, bi, ai, b, a)=>String(a.subj == null ? "" : a.subj).split(",").forEach(t=>{ const x = frTokOf(t), p = t.match(/^Plugin:#([^,]+)$/);
+    if (x) out.add(x.id); else if (p){ const id = frPlugStrip(p[1]); if (id) out.add(String(id)); } }));
+  return out;
+}
 function frScan(){
   FR.rows = []; if (!FR.find) return;
-  const T = FR.type;
-  const any = FR.find == FR_ANY;
-  if (T == "bindings"){ if (!any) frBndRows(FR.find).forEach(r=>FR.rows.push(r)); }
-  else if (T == "midi"){ frMidRows().forEach(r=>{ if (any || frMidSide(r)) FR.rows.push(r); }); }
-  else if (T == "widget"){
-    frItems().forEach(it=>{ if (any || frKK(it) == FR.find) FR.rows.push({uid:it.uid, w:true, kk:frKK(it)}); });
-  } else if (T == "names"){
-    const ft = String(FR.find).trim(), lo = ft.toLowerCase(), mode = FR.nmode || "has";
-    if (ft) frItems().forEach(it=>{ if (it.kind == "rotaryencoder") return;      // a rotary encoder has no name in the file
-      const l = frLab(it), ll = l.toLowerCase(), has = ll.indexOf(lo) >= 0;
-      if (mode == "is" ? ll === lo : mode == "has" ? has : !has) FR.rows.push({uid:it.uid, w:true, kk:frKK(it), nm:l}); });
-  } else if (T == "plugin"){
-    const PG = frPlugGroups(), g = PG.by[FR.find], ids = any ? [].concat(...PG.all.map(x=>x.ids)) : (g ? g.ids.map(String) : []);
-    const hit = subj=>{ const parts = String(subj == null ? "" : subj).split(",").map(x=>x.trim()).filter(Boolean);
-      for (let i = 0; i < parts.length; i++){ const m = parts[i].match(/^#(\d+)(:.*)?$/); if (m && ids.indexOf(m[1]) >= 0) return {tok:parts[i], find:"#" + m[1]}; } return null; };
-    frEach((uid, it, bi, ai, b, a)=>{ const h = hit(a.subj); if (h){ const r = frARow(uid, bi, ai, b, a); r.tok = h.tok; r.find = h.find; FR.rows.push(r); } });
-  } else if (T == "action" || T == "gesture"){
-    frEach((uid, it, bi, ai, b, a)=>{ if (any || (T == "action" ? a.act === FR.find : String(b.g).split("#")[0] === FR.find)){ const r = frARow(uid, bi, ai, b, a); r.tok = r.old; FR.rows.push(r); } });
-  } else if (any){                                                    // Targets / Colors, Any: every action with a target (a Color: one that points at a Loopy Color)
-    const want = s=>{ const parts = String(s == null ? "" : s).split(",").map(x=>x.trim()).filter(Boolean);
-      return T == "colors" ? parts.find(x=>/^Group #\d+/.test(x)) : parts[0]; };
-    frEach((uid, it, bi, ai, b, a)=>{ const t = want(a.subj); if (t){ const r = frARow(uid, bi, ai, b, a); r.tok = t; FR.rows.push(r); } });
-  } else {
-    frEach((uid, it, bi, ai, b, a)=>{ if (frMatch(a.subj, FR.find)) FR.rows.push(frARow(uid, bi, ai, b, a)); });
-    FR.rows.forEach(r=>{ const h = frMatch(r.old, FR.find); r.tok = h ? h.token : r.old; });
+  const T = FR.type, any = FR.find == FR_ANY;
+  if (T == "bindings"){ if (!any) frBndScoped(frBndRows(FR.find, {split:true, glob:true})).forEach(r=>FR.rows.push(r)); }
+  else if (T == "midi"){ const rows = frMidRows().filter(r=>!frSelOn() || (!r.hw && r.dir == "send")), e = any ? null : frMidList(frMidRows(true)).find(x=>x.key === FR.find); rows.forEach(r=>{ if (any || (e && frMidHit(r, e))) FR.rows.push(r); }); }
+  else if (T == "widget") frItems().forEach(it=>{ if (any || frKK(it) == FR.find) FR.rows.push({uid:it.uid, w:true, kk:frKK(it)}); });
+  else if (T == "plugin"){ const pt = frSelOn() ? frPointed() : null; FR.rows = frPluginRows().filter(r=>(any || r.gkey === FR.find) && (!pt || pt.has(r.id))); }
+  else if (T == "target") FR.rows = frAllRows().filter(r=>any || r.tl.some(t=>t.kind == FR.find));
+  else if (T == "action") FR.rows = frAllRows().filter(r=>any || r.a.act === FR.find);
+  else if (T == "gesture"){
+    const by = new Map();
+    frAllRows().forEach(x=>{ if (!any && String(x.g).split("#")[0] !== FR.find) return;
+      const k = x.uid + "|" + x.g; if (!by.has(k)) by.set(k, {uid:x.uid, g:x.g, acts:[]}); by.get(k).acts.push(x); });
+    FR.rows = [...by.values()];
   }
 }
-function frFind(){ FR.rows = []; frScan(); FR.sig = snap(); FR.tick = new Set(frShown().map(x=>x.i)); frDraw(); }   // Find: scan, tick every row the filters let through
-function frCanRepl(){                                                 // is the Replace button allowed (its text / pick is filled in)
-  if (frIsBnd()) return frBndPlan().ok;
-  if (FR.type == "action" || FR.type == "gesture") return false;
-  if (FR.find == FR_ANY) return false;                                // "Any" is no one thing to replace
-  if (FR.type == "plugin") return frPlOk();
-  if (FR.type == "names") return (FR.nmode || "has") != "not" && !!FR.replT;
-  if (FR.type == "plugin") return frPlOk();
-  return !!FR.repl;
+function frHitTargets(rows){                                          // the targets of rows that the other filters let through
+  return [].concat(...rows.map(r=>r.acts ? [].concat(...r.acts.map(x=>x.tl.filter(frTgOk))) : (r.tl || []).filter(frTgOk)));
 }
+function frSuggest(k){                                                // the values a field offers: a What field depends only on the fields to its left, a Where filter on What and the filters before it
+  const what = frWhatKeys(), where = FR_WHERE.filter(x=>what.indexOf(x) < 0);
+  const drop = what.indexOf(k) >= 0 ? what.slice(what.indexOf(k)).concat(where) : where.slice(where.indexOf(k));
+  return frWithout(drop, ()=>{
+    const rows = frShown().map(x=>x.r), uniq = l=>{ const m = new Map(); l.forEach(v=>{ if (v !== "" && !m.has(String(v).toLowerCase())) m.set(String(v).toLowerCase(), v); }); return [...m.values()].sort((a, b)=>String(a).toLowerCase() < String(b).toLowerCase() ? -1 : 1); };
+    if (k == "pname") return uniq(rows.map(r=>r.name));
+    if (k == "sits") return uniq([].concat(...rows.map(r=>r.strips.map(mxName))));
+    if (k == "wname") return uniq(rows.map(r=>frLab(itemByUid(r.uid))));
+    if (k == "act2") return uniq(rows.map(r=>frColorWord(aName(r.a))));
+    if (k == "apar") return uniq([].concat(...rows.map(frParamWords)));
+    if (k == "act") return uniq([].concat(...rows.map(r=>r.acts ? r.acts.filter(x=>x.tl.some(frTgOk)).map(x=>frColorWord(aName(x.a))) : [frColorWord(aName(r.a))])));
+    if (k == "gsel" || k == "ges") return uniq(rows.map(r=>String(r.g).split("#")[0]));
+    const T = frHitTargets(rows);
+    if (k == "tname") return uniq(T.filter(t=>t.kind != "none" && !t.noName).map(t=>t.name));
+    if (k == "par") return uniq(T.filter(t=>t.par && t.kind != "send").map(t=>frParWord(t.par)));
+    if (k == "tstrip") return uniq([].concat(...T.map(t=>t.strips.map(mxName))));
+    if (k == "tkind") return [].concat(...FR_TKINDS.map(g=>g[1])).filter(x=>T.some(t=>t.kind == x[0]));
+    if (k == "tcol") return (RT.colors || []).filter(c=>T.some(t=>t.cols.indexOf(String(c.id)) >= 0)).map(c=>[String(c.id), c.name]);
+    if (k == "tpage") return (D.pages || []).map((p, j)=>[j, pageName(j)]).filter(p=>T.some(t=>t.page === p[0]));
+    if (k == "tclip") return FR_CLIPS.filter(c=>T.some(t=>t.ck == c[0]));
+    return [];
+  });
+}
+function frFind(){ FR.rows = []; frScan(); frOptFix(); FR.sig = snap(); FR.tick = new Set(frShown().map(x=>x.i)); frDraw(); frRenderFilters(); }
+
+/* ---- Replace ---- */
+const frTicked = ()=>frShown().filter(x=>FR.tick.has(x.i));
+function frTickedGroup(){                                             // the ticked plugin copies, if they are all of one group (Instruments, MIDI or Effects), else null
+  if (!FR || FR.type != "plugin") return null;
+  const L = frTicked(); if (!L.length) return null;
+  const grp = L[0].r.grp; if (L.some(x=>x.r.grp !== grp)) return null;
+  const keys = [...new Set(L.map(x=>x.r.gkey))];
+  return {grp:grp, keys:keys, key:keys.length == 1 ? keys[0] : "", ids:L.map(x=>x.r.id), name:keys.length == 1 ? L[0].r.name : keys.length + " plugins", unit:grp == "Effects" ? "slot" : "instance"};
+}
+function frPG(){ return frTickedGroup(); }
+/* ---- TE-137 / TE-153: what gets replaced = the last level of the What line that is not "Any" ---- */
+const frPicked = k=>!!(FR.f[k] && String(FR.f[k].t).trim());
+function frLevel(){
+  const T = FR.type;
+  if (T == "widget") return FR.find != FR_ANY && frPicked("wname") ? "name" : "kind";
+  if (T == "plugin") return "plugin";
+  if (T == "gesture") return "gesture";
+  if (T == "target") return FR.find == "send" ? "send" : FR.find != FR_ANY && frPicked("tname") && frPicked("par") ? "param" : "target";
+  if (T == "action") return FR.aopt ? "option" : frPicked("apar") ? "apar" : "action";
+  return "";
+}
+function frParamField1(r){ const F = frFieldsOf(r); return F["Parameter"] || F["Plugin parameter"] || null; }   // the parameter an action stores, if it stores one
+function frChoiceWord(a, c){ return /^Send \d+$/.test(c.id) ? teParamName(a, c.id) : c.text; }               // a send by its bus: "Send → MON A"
+function frParamWords(r){                                             // the words of the parameter of one action ([] = it stores none)
+  if (FR.type != "action") return [];
+  const f = frParamField1(r); if (!f) return [];
+  if (f.type == "par") return String(f.id).split(", ").map(fxParLabel);
+  if (f.type == "sel") return [frChoiceWord(frAct(r), {id:f.id, text:frClean(f.text)})];
+  return [];
+}
+const FR_WHERE = ["wpage", "wcol", "wname", "wkind", "tkind", "tname", "tcol", "tstrip", "par", "tpage", "tclip", "act", "ges", "sits", "prepost"];
+function frWhatKeys(){                                                // the fields of the What line, left to right
+  const T = FR.type;
+  if (T == "widget") return ["wname"];
+  if (T == "plugin") return ["pname"];
+  if (T == "gesture") return ["gsel"];
+  if (T == "action") return ["act2", "apar", "aopt", "aval"];
+  if (T == "target") return FR.find != FR_ANY && FR.find != "none" ? ["tname", "par"] : [];
+  return [];
+}
+function frWithout(keys, fn){                                         // run fn with these fields left open
+  const keep = {}, o = FR.aopt, v = FR.aval;
+  keys.forEach(k=>{ if (k == "aopt") FR.aopt = ""; else if (k == "aval") FR.aval = ""; else { keep[k] = FR.f[k]; delete FR.f[k]; } });
+  try { return fn(); }
+  finally { Object.keys(keep).forEach(k=>{ if (keep[k] !== undefined) FR.f[k] = keep[k]; }); FR.aopt = o; FR.aval = v; }
+}
+function frRowsAt(key){                                               // the hits of the What fields left of this one (Where filters do not narrow a What list)
+  const what = frWhatKeys(), i = what.indexOf(key);
+  return frWithout((i < 0 ? [] : what.slice(i)).concat(FR_WHERE.filter(x=>what.indexOf(x) < 0)), ()=>frShown().map(x=>x.r));
+}
+function frLibPlugins(grp){                                           // library plugins of a group that the project does not hold: [[key, label, entry]]
+  const PL = window.LP_PLUGINS || {}, type = {Effects:"fx", Instruments:"inst", MIDI:"midi"}[grp];
+  const norm = s=>String(s == null ? "" : s).replace(/^AudioUnit\./, "").replace(/^built-in /, "").toLowerCase();
+  const have = new Set();
+  frPlugGroups().all.filter(g=>g.grp == grp).forEach(g=>{ have.add(norm(g.name)); g.ids.forEach(id=>{ const o = mo(id); if (o && o.comp) have.add(norm(o.comp)); }); });
+  const seen = new Set(), out = [];
+  (PL.entries || []).forEach(e=>{ if (e.type != type || !e.stateOk) return;
+    const k = norm(e.identifier), name = (PL.names || {})[e.key] || e.name;
+    if (have.has(k) || seen.has(k) || (grp == "MIDI" && have.has(norm(name)))) return;
+    seen.add(k); out.push(["lib:" + e.key, name, e]); });
+  return out.sort((a, b)=>a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1);
+}
+function frPlugIds(){                                                 // the ticked copies that would change (those already of the new plugin stay)
+  const g = frPG(); if (!g) return [];
+  return g.ids.filter(id=>(frTicked().find(x=>x.r.id == id) || {r:{}}).r.gkey !== FR.repl);
+}
+function frBusList(){                                                 // the buses a strip sends to: [[id, name]]
+  const m = new Map(); mxOrder().forEach(id=>((mo(id) || {}).sends || []).forEach(s=>{ if (s) m.set(frSendBus(s), mxName(frSendBus(s))); }));
+  return [...m.entries()].sort((a, b)=>String(a[1]).toLowerCase() < String(b[1]).toLowerCase() ? -1 : 1);
+}
+function frFitRows(rows){                                             // [{a, total, old, par}] as the pickers of the editor ask for
+  const out = [];
+  rows.forEach(r=>{ const toks = String(r.a.subj).split(",").filter(x=>x.trim());
+    r.m.forEach(t=>{ if (t.kind == "send" || t.kind == "none") return;
+      out.push({r:r, t:t, a:r.a, total:/^(Endpoint|Plugin):/.test(String(r.a.subj)) ? 1 : toks.length, old:fxBase(t.tok), par:t.par && t.kind != "profile" ? {name:t.par, src:t.psrc} : null}); }); });
+  return out;
+}
+const frTgVal = L=>frMatchParam(L.name, fxKnownParams(FR.repl, L.src, L), (FR.pmap || {})[L.k], L.olds, FR.repl);
+function frBusOf(){ const m = String(FR.repl || "").match(/^bus:(.+)$/); return m ? m[1] : ""; }
+function frPlanTarget(r, fit, vals){                                  // {a: the new action | null = action removed} or {why}
+  const repl = String(FR.repl || ""), bus = frBusOf(), a = clone(r.a);
+  const toks = /^(Endpoint|Plugin):/.test(String(a.subj)) ? [String(a.subj)] : String(a.subj == null ? "" : a.subj).split(",").map(x=>x.trim()).filter(Boolean);
+  const sends = r.m.filter(t=>t.kind == "send");
+  if (bus){
+    if (!sends.length) return {why:"not a send"};
+    let pslot = 0; const bn = (frBusList().find(x=>x[0] == bus) || [])[1];
+    for (const t of sends){
+      const o = mo(t.strip), i = ((o && o.sends) || []).findIndex(s=>s && frSendBus(s) == bus);
+      if (i < 0) return {why:"no send to " + bn};
+      const n = "Send " + (i + 1);
+      if (t.psrc == "subj"){ const at = toks.indexOf(t.tok); toks[at] = fxBase(t.tok) + ":" + n; }
+      else { if (pslot && pslot != i + 1) return {why:"slots differ per strip"}; pslot = i + 1; a.p = Object.assign({}, a.p, {Parameter:n}); }
+    }
+    if (pslot && r.tl.length > sends.length) return {why:"other targets share it"};
+    a.subj = [...new Set(toks)].join(",");
+  } else {
+    const rows = frFitRows([r]); if (!rows.length) return {why:sends.length ? "pick a bus" : "has no target"};
+    for (const x of rows){
+      if (x.old === repl) continue;
+      if (!fit(x)) return {why:"can't point at it"};
+      let v = "";
+      if (x.par){ const k = x.par.src + "|" + x.par.name.toLowerCase(); v = vals[k] || ""; if (!v) return {why:"pick a parameter"}; if (v == FR_DEL) return {a:null}; }
+      const at = toks.indexOf(x.t.tok); if (at < 0) continue;
+      toks[at] = repl + (x.par && x.par.src == "subj" ? ":" + v : (/:AUDIO$/.test(x.t.tok) && /^Group #/.test(repl) ? ":AUDIO" : ""));
+      if (x.par && x.par.src == "p" && v.toLowerCase() != x.par.name.toLowerCase()) a.p = Object.assign({}, a.p, {Parameter:v});
+    }
+    a.subj = [...new Set(toks)].join(",");
+  }
+  return JSON.stringify(a) === JSON.stringify(r.a) ? {why:"stays as it is"} : {a:a};
+}
+function frFileName(id){ return fxName(id) + fxLetter(id); }
+const frParamKnownFor = x=>fxKnownParams(fxBase(x.t.tok), x.par.src, {name:x.par.name, olds:[fxBase(x.t.tok)]});
+function frPlanParam1(r){                                             // Type Target, level Parameter: the same target, the one new parameter
+  const a = clone(r.a), toks = String(a.subj).split(",").map(x=>x.trim()).filter(Boolean);
+  const rows = frFitRows([r]).filter(x=>x.par); if (!rows.length) return {why:"no parameter"};
+  for (const x of rows){
+    const v = frParamKnownFor(x).find(n=>frParWord(n).toLowerCase() == String(FR.repl).toLowerCase());
+    if (!v) return {why:"no " + FR.repl};
+    if (x.par.src == "subj"){ const at = toks.indexOf(x.t.tok); if (at >= 0) toks[at] = fxBase(x.t.tok) + ":" + v; a.subj = [...new Set(toks)].join(","); }
+    else a.p = Object.assign({}, a.p, {Parameter:v});
+  }
+  return JSON.stringify(a) === JSON.stringify(r.a) ? {why:"stays as it is"} : {a:a};
+}
+function frActParamChoices(rows){                                     // the parameters these actions can take, in words
+  const out = [], add = w=>{ if (w && w.indexOf("⚠") < 0 && out.indexOf(w) < 0) out.push(w); };
+  rows.forEach(r=>{ const f = frParamField1(r); if (!f) return;
+    if (f.type == "sel") f.choices.forEach(c=>add(frChoiceWord(frAct(r), c)));
+    else if (f.type == "par") (f.known || []).forEach(n=>add(fxParLabel(n))); });
+  return out;
+}
+function frPlanActParam(r){                                           // Type Action, level Parameter
+  const f = frParamField1(r), a = clone(frAct(r)); if (!f) return {why:"no parameter"};
+  const want = String(FR.repl);
+  if (frParamWords(r).join(", ") === want) return {why:"stays as it is"};
+  if (f.type == "sel"){ const c = f.choices.filter(c=>frChoiceWord(a, c) === want).sort((x, y)=>(x.v === "") - (y.v === ""))[0]; if (!c) return {why:"no " + want}; f.apply(a, c.id); }
+  else if (f.type == "par"){ const n = (f.known || []).find(n=>fxParLabel(n) === want); if (!n || f.why(n)) return {why:"no " + want}; f.apply(a, n); }
+  else return {why:"no parameter"};
+  return JSON.stringify(a) === JSON.stringify(frAct(r)) ? {why:"stays as it is"} : {a:a};
+}
+/* Type Gesture: all actions of the ticked rows move to the other gesture */
+const FR_CONFLICT = [["replace", "Replace them"], ["add", "Add after them"], ["leave", "Leave these widgets"]];
+function frGestureChoices(){
+  const have = [], cur = new Set(frTicked().map(x=>String(x.r.g).split("#")[0]));
+  frTicked().forEach(x=>{ const it = itemByUid(x.r.uid); if (it) manualFor(it).forEach(g=>{ const b = String(g).split("#")[0]; if (have.indexOf(b) < 0) have.push(b); }); });
+  return have.filter(g=>!(cur.size == 1 && cur.has(g))).sort();
+}
+function frGesturePlan(){                                             // {by:{row: {neu, why, key, n}}, n, conflicts}
+  const out = {by:{}, n:0, conflicts:0}, to = String(FR.repl || ""); if (!to) return out;
+  frTicked().forEach(({r, i})=>{
+    const it = itemByUid(r.uid), base = String(r.g).split("#")[0], cell = String(r.g).split("#")[1];
+    if (base == to) return out.by[i] = {why:"stays as it is"};
+    if (![...manualFor(it)].some(g=>String(g).split("#")[0] == to)) return out.by[i] = {why:frKW(frKK(it)) + ": no " + to};
+    let key = to;
+    if (CELL_GESTURE[it.kind] == to){ if (cell === undefined) return out.by[i] = {why:"needs a cell"}; key = to + "#" + cell; }
+    const has = draftOf(r.uid).filter(b=>b.g === key).reduce((n, b)=>n + b.a.length, 0);
+    if (has) out.conflicts++;
+    if (has && !FR.gmode) return out.by[i] = {why:"has " + to};
+    if (has && FR.gmode == "leave") return out.by[i] = {why:"left: has " + to};
+    out.by[i] = {neu:gLabel(it, key) + (has ? (FR.gmode == "replace" ? " · replaces " : " · after ") + has : ""), key:key};
+    out.n++; });
+  return out;
+}
+function frGestureApply(P){
+  const per = {}; frTicked().forEach(({r, i})=>{ const x = P.by[i]; if (x && x.key) (per[r.uid] = per[r.uid] || []).push({from:r.g, to:x.key}); });
+  commit(()=>{ E.drafts = E.drafts || {};
+    Object.keys(per).forEach(uid=>{ let L = clone(draftOf(uid));
+      const moved = per[uid].map(m=>({to:m.to, b:L.filter(b=>b.g === m.from)}));
+      L = L.filter(b=>!per[uid].some(m=>m.from === b.g));
+      if (FR.gmode == "replace") L = L.filter(b=>!per[uid].some(m=>m.to === b.g));
+      moved.forEach(m=>m.b.forEach(b=>{ const t = L.find(y=>y.g === m.to); if (t) t.a = t.a.concat(b.a); else L.push(Object.assign({}, b, {g:m.to})); }));
+      E.drafts[uid] = L; }); });
+  toast("Moved the actions of " + P.n + " gesture(s)", Object.keys(per).length + " widget(s). One Ctrl+Z undoes it.");
+  closeModal();
+}
+const frLoses = (it, kk)=>it.kind == "track" && !!it.filled && !(kk.indexOf("track:") === 0 && (kk.split(":")[1] == "midi") === !!it.midiclip);   // the recording in a clip would be lost
+function frLostCount(){ return FR.type == "widget" && frLevel() == "kind" && FR.repl ? frTicked().filter(x=>x.r.kk != FR.repl && frLoses(itemByUid(x.r.uid), FR.repl)).length : 0; }
+function frPlan(){   // {by:{row index: {neu, why, a}}, n: ticked rows that change, ok, say: the second sentence, warn}
+  const out = {by:{}, n:0, ok:false, say:"", warn:""};
+  if (!FR || frIsBnd()) return out;
+  const L = frTicked(), level = frLevel(), T = FR.type;
+  const count = w=>out.n + " " + w + (out.n == 1 ? "" : "s");
+  const olds = new Set();
+  const put = (i, x)=>{ out.by[i] = x; if (!x.why && x.neu) out.n++; };
+  const cap = s=>s ? s[0].toUpperCase() + s.slice(1) : s;
+  const say = (things, neu, unit, pre)=>{ out.say = (olds.size > 1 ? olds.size + " different " + things + " become " : cap((pre || "") + [...olds][0]) + " becomes ") + neu + ", on " + count(unit); };
+  const one = (s, many)=>s.size == 1 ? [...s][0] : s.size + " different " + many;
+  if (T == "widget"){
+    if (!FR.repl) return out;
+    L.forEach(({r, i})=>{ const it = itemByUid(r.uid);
+      if (level == "kind"){
+        if (r.kk == FR.repl) return put(i, {why:"stays as it is"});
+        if (/^track:/.test(FR.repl) && it.kind != "track" && !frClipGid(it)) return put(i, {why:"no Color"});
+        olds.add(frKW(r.kk)); put(i, {neu:frKW(FR.repl) + (frLoses(it, FR.repl) ? " · recording lost" : "")});
+      } else {
+        if (FR_NONAME.includes(it.kind)) return put(i, {why:"has no name"});
+        const l = frLab(it);
+        const wn = FR.f.wname, nw = wn.m == "has" ? frNewLabel(l, String(wn.t).trim(), "has", FR.repl) : FR.repl;
+        if (l === nw) return put(i, {why:"stays as it is"});
+        olds.add('"' + l + '"'); put(i, {neu:nw, name:nw});
+      } });
+    out.ok = out.n > 0;
+    if (out.n && level == "name" && FR.f.wname.m == "has") out.say = '"' + String(FR.f.wname.t).trim() + '" becomes "' + FR.repl + '", on ' + count("widget");
+    else if (out.n) say(level == "kind" ? "kinds" : "names", level == "kind" ? frKW(FR.repl) : '"' + FR.repl + '"', "widget");
+  } else if (T == "gesture"){
+    const P = frGesturePlan(); out.by = P.by; out.n = P.n; out.conflicts = P.conflicts;
+    out.ok = P.n > 0 && (!P.conflicts || !!FR.gmode);
+    if (P.n){ L.forEach(({r, i})=>{ if (P.by[i] && P.by[i].key) olds.add(String(r.g).split("#")[0]); }); say("gestures", FR.repl, "gesture"); }
+  } else if (T == "action" && level == "action"){
+    const P = frActPlan(); out.by = P.by; out.n = P.n; out.ok = P.n > 0;
+    if (out.n){ P.olds.forEach(x=>olds.add(x)); say("actions", P.name, "action"); }
+  } else if (T == "action" && level == "apar"){
+    if (!FR.repl) return out;
+    L.forEach(({r, i})=>{ const x = frPlanActParam(r);
+      if (x.why) return put(i, {why:x.why});
+      olds.add(frParamWords(r).join(", ")); put(i, {neu:frDesc(x.a), a:x.a}); });
+    out.ok = out.n > 0;
+    if (out.n) say("parameters", FR.repl, "action", "");
+  } else if (T == "action"){
+    const P = frOptPlan(), news = new Set();
+    const send = (r, t)=>{ const m = String(t).match(/^Send (\d+)/); if (!m) return t; const n = teSendNames(r.a, +m[1]); return n.length ? "send to " + n.join(" / ") : t; };
+    L.forEach(({r, i})=>{ const x = P.by[i]; if (!x) return; const neu = x.neu ? send(r, x.neu) : "";
+      out.by[i] = {now:send(r, x.now), neu:x.why ? "" : neu, why:x.why.replace(/^(no send \d+ on [^,]+),.*/, "$1"), a:x.a};
+      if (x.a){ out.n++; olds.add(send(r, x.now)); news.add(neu); } });
+    out.ok = out.n > 0;
+    if (out.n) out.say = FR.aopt + ": " + one(olds, "values") + (olds.size == 1 ? " becomes " : " become ") + one(news, "values") + ", on " + count("action");
+  } else if (T == "target"){
+    if (!FR.repl || String(FR.repl).indexOf(FR_ANY) >= 0) return out;
+    if (level == "target" && frFxCand()){
+      const P = frFxPlan(); out.by = P.by; out.n = P.n; out.ok = P.ok;
+      if (P.n) out.say = (P.olds.size > 1 ? P.olds.size + " different effects become " : [...P.olds][0] + " becomes ") + frFxCand().name + ", on " + count("action");
+      return out;
+    }
+    let fit = null, vals = {};
+    if (level != "param" && !frBusOf()){
+      const F = frFitRows(L.map(x=>x.r)), seen = new Map();
+      fit = x=>{ const k = JSON.stringify([fxAllowedKinds(x.a), x.old, x.total > 1]); if (!seen.has(k)) seen.set(k, fxFitFn([x])(FR.repl)); return seen.get(k); };
+      fxLines(F.filter(x=>x.old !== FR.repl && x.par && fit(x))).forEach(l=>{ vals[l.k] = frTgVal(l); });
+    }
+    const news = new Set();
+    L.forEach(({r, i})=>{ const x = level == "param" ? frPlanParam1(r) : frPlanTarget(r, fit, vals);
+      if (x.why) return put(i, {why:x.why});
+      const nt = x.a ? frTargetsOf(x.a) : [];
+      const word = t=>level == "param" ? frParWord(t.par) : t.kind == "send" ? t.name : t.label;
+      const changed = l=>l.filter(t=>!r.tl.some(o=>frTgLabel(o) == frTgLabel(t)));
+      r.m.filter(t=>level != "param" || (t.par && t.kind != "send")).forEach(t=>{ if (level == "param" || !x.a || !nt.some(n=>frTgLabel(n) == frTgLabel(t))) olds.add(word(t)); });
+      if (x.a) changed(nt).forEach(t=>news.add(word(t))); else news.add("action removed");
+      put(i, {neu:x.a ? frDesc(x.a) : "action removed", a:x.a}); });
+    out.ok = out.n > 0;
+    if (out.n){ const things = level == "send" ? "sends" : level == "param" ? "parameters" : "targets";
+      const neu = one(news, "targets");
+      out.say = (olds.size > 1 ? olds.size + " different " + things + " become " : (level == "send" ? "Send to " : level == "param" ? "Parameter " : "") + [...olds][0] + " becomes ") + neu + ", on " + count("action"); }
+  } else if (T == "plugin"){
+    const g = frPG();
+    if (!g){ if (L.length) out.warn = "Tick one group"; return out; }
+    if (!FR.repl) return out;
+    const S = FR.repl != FR_MERGE ? frSwapGroup(FR.repl) : null, own = FR.repl == FR_MERGE ? FR.mowner : "";
+    L.forEach(({r, i})=>{
+      if (S){ if (r.gkey === FR.repl) return put(i, {why:"stays as it is"}); olds.add(r.name); return put(i, {neu:S.name}); }
+      if (!own) return;
+      if (r.id == own) return put(i, {why:"stays, shared"});
+      if (FR.mskip && FR.mskip.has(r.id)) return put(i, {why:"not merged"});
+      olds.add(frFileName(r.id)); put(i, {neu:frFileName(own)}); });
+    out.ok = out.n > 0 && frPlOk();
+    if (out.n) say("plugins", S ? S.name : "one shared " + frFileName(own), "slot");
+  }
+  return out;
+}
+function frHasRepl(){ return frIsBnd() || !!FR.rows.length; }
+function frCanRepl(){ return frIsBnd() ? frBndPlan().ok : frPlan().ok; }
 function frCount(){
   const go = document.getElementById("frgo"), n = FR.tick.size, cn = document.getElementById("frnt"), sb = document.getElementById("frselect");
-  if (cn){ const hid = [...FR.tick].filter(i=>!frShown().some(x=>x.i===i)).length; cn.textContent = n+" ticked"+(hid?" ("+hid+" of them hidden by the filters)":""); }
-  if (go && FR.type != "plugin"){ go.disabled = !n || !frCanRepl(); go.textContent = "Replace ticked"; }
+  if (cn){ const shownI = new Set(frShown().map(x=>x.i)), hid = [...FR.tick].filter(i=>!shownI.has(i)).length; cn.textContent = n+" ticked"+(hid?" ("+hid+" of them hidden by the filters)":""); }
+  if (go){ go.disabled = !n || !frCanRepl(); go.textContent = "Replace ticked"; }
   if (sb) sb.disabled = ![...FR.tick].some(i=>FR.rows[i] && !FR.rows[i].hw);
 }
-function frNone(){                                                    // the sentence shown when a search finds nothing
-  const w = FR.scope == "sel" ? "the selection" : "this project";
-  return FR.type == "colors" ? 'No action in '+w+' has this Color'
-    : FR.type == "targets" ? 'No action in '+w+' has this target'
-    : FR.type == "bindings" ? 'No binding of this controller matches'
-    : FR.type == "midi" ? 'No action in this project sends or receives MIDI like this'
-    : FR.type == "action" ? 'No action of this kind in '+w
-    : FR.type == "gesture" ? 'No action on this gesture in '+w
-    : FR.type == "widget" ? 'No widget of this kind in '+w
-    : FR.type == "names" ? 'No widget or clip in '+w+' has a matching name'
-    : 'No action in '+w+' targets this plugin';
+function frNone(){
+  if (FR.type == "bindings") return 'No binding of this controller matches';
+  if (FR.type == "midi") return 'No action in this project sends or receives MIDI like this';
+  return 'Nothing found';
 }
-function frCellR(r){                                                  // the changed target by name (with the new one when a Replace is open)
-  const f = r.find || FR.find, h = frMatch(r.old, f); if (!h) return frSw(r.old)+esc(hwName(r.old));
-  const nt = h.whole ? FR.repl : FR.repl + h.suffix, more = String(r.old).split(",").filter(x=>x.trim()).length - 1;
-  return frSw(h.token)+esc(hwName(h.token))+' → '+frSw(nt)+esc(hwName(nt))+(more>0 ? ' <span style="color:var(--dim)">(+'+more+' other target'+(more==1?'':'s')+' in this action)</span>' : '');
+
+/* ---- the result list ---- */
+function frSentence(n){                                               // what is found
+  const f = FR.f, T = FR.type, any = FR.find == FR_ANY, q = k=>{ const x = f[k]; if (!x || !String(x.t).trim()) return ""; return (x.m == "is" ? "" : x.m == "has" ? "containing " : "not containing ") + '"' + String(x.t).trim() + '"'; };
+  const pl = (w, many)=>n + " " + (n == 1 ? w : many || w + "s");
+  const parts = [], exact = k=>frPicked(k) && f[k].m == "is" ? String(f[k].t).trim() : "";
+  const whatName = T == "widget";
+  if (f.wkind) parts.push("on " + frKW(f.wkind) + " widgets");
+  if (q("wname") && !whatName) parts.push((f.wkind ? "named " : "on widgets ") + (f.wname.m == "is" ? (f.wkind ? "" : "named ") : "") + q("wname"));
+  if (f.wcol) parts.push("on " + mxName(f.wcol) + " widgets");
+  if (f.wpage !== undefined && f.wpage !== "") parts.push("on page " + pageName(+f.wpage));
+  let head;
+  const kindN = ()=>{ const w = frKW(FR.find), l = /^MIDI/.test(w) ? w : w.toLowerCase(); return n + " " + (n == 1 ? l : l.replace(/^(.*?)( \(.*\))?$/, "$1s$2")); };
+  if (T == "widget") head = (any ? pl("widget and clip", "widgets and clips") : kindN()) + (whatName && q("wname") ? " named " + q("wname") : "");
+  else if (T == "plugin"){ head = exact("pname") ? pl("copy", "copies") + " of the plugin " + exact("pname") : pl("plugin copy", "plugin copies") + (q("pname") ? " " + q("pname") : "");
+    if (f.sits) head += " on " + f.sits; if (f.prepost) head += " " + f.prepost + "-fader"; return head; }
+  else if (T == "target"){
+    const tk = any ? "" : FR.find, nm = q("tname"), kind = tk ? frTKindName(tk) : "target";
+    let o = "";
+    if (tk == "send") o = nm ? "a send to bus " + nm : "a send";
+    else if (tk && tk != "none"){ const k = tk == "midiplugin" || tk == "mididest" || tk == "keyboard" ? kind : tk == "colorgroup" ? "Color group" : kind.toLowerCase();
+      o = (nm ? "the " + k + " " + nm : "a " + k).replace(/^a (?=[aeio])/i, "an "); }
+    head = pl("action") + (tk == "none" ? " with no target" : o ? " that " + (n == 1 ? "controls " : "control ") + o : " with any target");
+    if (q("par")) parts.push("with parameter " + q("par"));
+  } else if (T == "action"){
+    head = pl("action") + (exact("act2") ? " " + exact("act2") : q("act2") ? " " + q("act2") : "");
+    if (q("apar")) parts.push("with parameter " + q("apar"));
+    if (FR.aopt){ const v = FR.aval && frValues(FR.aopt).find(x=>"v:" + x.id === FR.aval); parts.push(v ? "with " + FR.aopt + " " + v.text : "with option " + FR.aopt); }
+  } else head = pl("gesture") + (q("gsel") ? " " + q("gsel") : "");
+  const what = frWhatKeys();
+  if (f.tkind) parts.push("with target kind " + frTKindName(f.tkind));
+  if (q("tname") && what.indexOf("tname") < 0) parts.push("with target name " + q("tname"));
+  if (q("par") && what.indexOf("par") < 0 && T != "target") parts.push("with parameter " + q("par"));
+  if (f.tcol) parts.push("with target Color " + mxName(f.tcol));
+  if (f.tstrip) parts.push((FR.find == "send" ? "from " : "on ") + f.tstrip);
+  if (f.tpage !== undefined && f.tpage !== "") parts.push("with a target on page " + pageName(+f.tpage));
+  if (f.tclip) parts.push("with target clip kind " + frKW(f.tclip));
+  if (f.act) parts.push("with action " + f.act);
+  if (f.ges) parts.push("on the gesture " + f.ges);
+  return [head].concat(parts).join(" ");
 }
-function frTargetLike(){ return FR.type == "targets" || FR.type == "colors"; }
+function frWhere(uid, g){ const it = itemByUid(uid); return [frWName({}, it), pageName(it.page), g === undefined ? "" : gLabel(it, g)].filter(Boolean).join(" · "); }
+function frCells(r){                                                  // [found, where, now] of one row
+  const T = FR.type;
+  if (T == "widget"){ const it = itemByUid(r.uid); return [frWName(r, it), pageName(it.page), FR.repOpen && frLevel() == "name" ? (frLab(it) || "no name") : frKW(r.kk)]; }
+  if (T == "plugin") return [frFileName(r.id), r.grp == "Effects" ? (r.ow.map(x=>mxName(x[0]) + " (" + x[1] + ")").join(", ") || "on no strip") : mxName(r.id), r.name];
+  if (T == "gesture"){ const it = itemByUid(r.uid); return [gLabel(it, r.g), frWhere(r.uid), r.acts.map(x=>frDesc(x.a)).join("  |  ")]; }
+  if (T == "target"){ const l = r.m.map(t=>t.kind == "send" ? "Send to " + t.name : t.kind == "none" ? "No target" : frTgLabel(t));
+    return [[...new Set(l)].slice(0, 3).join(", ") + (new Set(l).size > 3 ? " +" + (new Set(l).size - 3) : ""), frWhere(r.uid, r.g), frDesc(r.a)]; }
+  return [frColorWord(aName(r.a)), frWhere(r.uid, r.g), [frDirWord(r.a), frTgList(r.tl)].filter(Boolean).join(" → ")];
+}
+function frRowSq(r){                                                 // the Color square(s) of what a row found, as in the mixer
+  if (FR.type == "plugin") return r.grp == "Effects" ? frSw("#" + r.id) : "";
+  const t = FR.type == "target" && r.m && r.m[0]; return t && (t.kind == "colorgroup" || t.kind == "effect") ? frDot(t.tok) : "";
+}
 function frDraw(){
   const box = document.getElementById("frprev"); if (!box) return;
-  const z0 = document.getElementById("frpl0"); if (z0) z0.innerHTML = "";
-  if (!FR.find){ box.innerHTML = ""; FR.tick = new Set(); frCount(); return; }
-  const pl = frPG() ? '<div id="frpl0"></div>' : "";                  // Plugin: the Replace: block above the list
-  if (!FR.rows.length){ box.innerHTML = pl + '<div class="warn">'+frNone()+'.</div>'; FR.tick = new Set(); frCount(); frPlDraw(); return; }
-  if (frIsBnd()){ frBndDraw(pl); return; }
-  const SH = frShown(), W = FR_WROWS.indexOf(FR.type) >= 0, showNew = FR.repOpen && frCanRepl() && (W || frTargetLike());
-  const nW = new Set(FR.rows.map(r=>r.uid)).size;
-  const nClip = W ? FR.rows.filter(r=>String(r.kk).indexOf("track") == 0).length : 0;
-  const showK = !W && FR.type != "plugin";
-  let h = pl + '<div class="hint">' + (W ? '<b>'+(FR.rows.length-nClip)+' widget(s)</b>'+(nClip?' and <b>'+nClip+' clip(s)</b>':'')
-      : '<b>'+FR.rows.length+' action(s)</b>'+(nW?' on <b>'+nW+' widget(s)</b>':'')) + '</div>'
-    + '<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:4px 0">'
-    + (showK ? 'Show <select id="frfk">' + FR_KINDS.map(k=>'<option value="'+k[0]+'"'+(FR.fkind==k[0]?" selected":"")+'>'+k[1]+'</option>').join("") + '</select>' : '')
-    + '<button type="button" class="tb tbs" id="frsa">Select all shown</button><button type="button" class="tb tbs" id="frsn">Select none shown</button>'
+  const old = document.getElementById("frlist"), top = old && old.scrollTop || 0;
+  if (!FR.find){ box.innerHTML = ""; FR.tick = new Set(); frRepFill(); frCount(); return; }
+  if (!FR.rows.length){ box.innerHTML = '<div class="warn">'+frNone()+'.</div>'; FR.tick = new Set(); frRepFill(); frCount(); return; }
+  if (frIsBnd()){ frRepFill(); frBndDraw(""); return; }
+  const SH = frShown(), showNew = FR.repOpen && frHasRepl();
+  frRepFill();                                                        // the panel first: it settles the picked mode and value
+  const P = showNew ? frPlan() : null, opt = FR.type == "action" && !!FR.aopt, OP = opt && !showNew ? frOptPlan() : null;
+  let h = '<div id="frsent" style="font-size:13px;font-weight:600">' + esc(frSentence(SH.length)) + '</div>'
+    + (P && P.say ? '<div id="frsent2" style="font-size:13px;color:#9cf">' + esc(P.say) + '</div>' : "")
+    + '<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:4px 0"><button type="button" class="tb tbs" id="frsa">Select all shown</button><button type="button" class="tb tbs" id="frsn">Select none shown</button>'
     + '<span id="frnt" style="color:var(--dim)"></span></div>';
-  if (!SH.length) h += '<div class="warn">The filters hide all '+FR.rows.length+' hit(s). <button type="button" class="tb tbs" id="frclr">Clear filters</button></div>';
-  h += '<div style="max-height:32vh;overflow:auto;border:1px solid #2a2a33;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:11px">';
+  if (!SH.length) h += '<div class="warn" style="margin:4px 0">The filters hide all '+FR.rows.length+' hit(s). <button type="button" class="tb tbs" id="frclr">Clear filters</button></div>';
+  h += '<div id="frlist" style="max-height:' + (FR.repOpen ? "22vh" : "36vh") + ';overflow:auto;border:1px solid #2a2a33;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:11px">';
   const td = (x, st)=>'<td style="padding:3px'+(st||"")+'">'+x+'</td>';
-  SH.forEach(({r, i})=>{ const it = itemByUid(r.uid), pg = !it ? "" : pageName(it.page);
-    h += '<tr style="border-bottom:1px solid #1c1c22"><td style="padding:3px"><input type="checkbox" data-fr="'+i+'" '+(FR.tick.has(i)?"checked":"")+'></td>';
-    if (W){
-      const nw = !showNew ? "" : FR.type == "widget" ? frKW(FR.repl) : frNewLabel(r.nm, String(FR.find).trim(), FR.nmode || "has", FR.repl);
-      h += td(esc(frWName(r, it))) + td(esc(pg)) + td(esc(frKW(r.kk))) + (showNew ? td('→ ' + esc(nw || "(no name)"), ";color:#9cf") : '');
-    } else {
-      const st = r.draft ? "draft" : "applied", ges = gLabel(it||{}, r.g);
-      h += td(esc(frWName(r, it))) + td(esc(pg)) + td(esc(ges)) + td(esc(r.act))
-        + (showNew ? '<td style="padding:3px;color:#9cf" title="'+esc(hwName(r.old)+' -> '+hwName(frNewSubj(r.old, r.find||FR.find, FR.repl)||r.old))+'">'+frCellR(r)+'</td>' : '')
-        + td(st, ";color:var(--dim)");
-    }
-    h += '</tr>'; });
-  h += '</table></div>';
-  box.innerHTML = h;
-  const fk = document.getElementById("frfk"), fc = document.getElementById("frclr");
-  if (fk) fk.onchange = ()=>{ FR.fkind = fk.value; frDraw(); };
-  if (fc) fc.onclick = ()=>{ FR.fkind = "all"; FR.fpage = -1; FR.fcol = ""; FR.fwk = ""; FR.fnt = ""; FR.fnm = "is"; frRender(); frFind(); };
-  const sa = document.getElementById("frsa"), sn = document.getElementById("frsn");
+  h += frHeadHTML(["", "Found", "Where", "Now"].concat(showNew ? ["New"] : []));
+  const row = ({r, i})=>{
+    const c = frCells(r), x = P && P.by[i], grey = x && x.why && FR.tick.has(i);
+    let now = c[2]; if (opt){ const o = (x && x.now !== undefined) ? x : OP && OP.by[i]; if (o && o.now && o.now !== frDirWord(r.a)) now += " · " + FR.aopt + ": " + o.now; }
+    return '<tr' + (grey ? ' data-frno' : '') + ' style="border-bottom:1px solid #1c1c22' + (grey ? ';opacity:.5' : '') + '"><td style="padding:3px"><input type="checkbox" data-fr="'+i+'" '+(FR.tick.has(i)?"checked":"")+'></td>'
+      + td(frRowSq(r) + '<b>' + esc(c[0]) + '</b>') + td(esc(c[1])) + td(esc(now))
+      + (showNew ? '<td data-frnew style="padding:3px;color:#9cf">' + esc(!x || !FR.tick.has(i) ? "" : x.why || x.neu || "") + '</td>' : "") + '</tr>'; };
+  frList(box, h, SH, row, top);
+  const $ = id=>document.getElementById(id), fc = $("frclr"), sa = $("frsa"), sn = $("frsn");
+  if (fc) fc.onclick = ()=>{ FR.f = {}; FR.aval = ""; frRender(); frFind(); };
   if (sa) sa.onclick = ()=>{ frShown().forEach(x=>FR.tick.add(x.i)); frDraw(); };
   if (sn) sn.onclick = ()=>{ frShown().forEach(x=>FR.tick.delete(x.i)); frDraw(); };
-  box.querySelectorAll("[data-fr]").forEach(c=>c.onchange=()=>{ const i = +c.dataset.fr; if (c.checked) FR.tick.add(i); else FR.tick.delete(i); frCount(); frPlDraw(); });
-  frCount(); frPlDraw();
+  frCount();
+}
+const FR_CHUNK = 150;                                                 // rows drawn at once: the next ones follow while scrolling. Ticks, counts and Apply work on all hits
+function frList(box, head, SH, row, top){                             // head = everything up to the column headers (the list box and its table are open)
+  let n = Math.min(SH.length, top ? Math.max(FR_CHUNK, FR.drawn || 0) : FR_CHUNK);
+  box.innerHTML = head + '<tbody id="frbody">' + SH.slice(0, n).map(row).join("") + '</tbody></table></div>';
+  FR.drawn = n;
+  const wire = ()=>box.querySelectorAll("[data-fr]").forEach(c=>c.onchange = ()=>{ const i = +c.dataset.fr; if (c.checked) FR.tick.add(i); else FR.tick.delete(i); frDraw(); });
+  const l = document.getElementById("frlist");
+  wire();
+  if (!l) return;
+  if (top) l.scrollTop = top;
+  l.onscroll = ()=>{ if (n >= SH.length || l.scrollTop + l.clientHeight < l.scrollHeight - 300) return;
+    const more = SH.slice(n, n + FR_CHUNK); n += more.length; FR.drawn = n;
+    document.getElementById("frbody").insertAdjacentHTML("beforeend", more.map(row).join("")); wire(); };
+}
+
+/* ---- the Replace panel ---- */
+const frSelH = (id, opts, cur, first)=>'<select id="'+id+'" style="'+FR_SELCSS+'"><option value="">'+(first || "- pick one -")+'</option>'
+  + opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(cur) == String(o[0]) ? " selected" : "")+'>'+esc(o[1])+'</option>').join("") + '</select>';
+function frRepHTML(){
+  const go = '<div class="row" style="margin-top:6px"><button class="tb primary" id="frgo" disabled>Replace ticked</button></div>';
+  if (frIsBnd()) return frBndRepHTML(go);
+  if (!frHasRepl()) return "";
+  if (!frTicked().length) return go;
+  const T = FR.type, level = frLevel(), K = '<div class="k">Replace with</div>';
+  const none = why=>'<div class="warn">' + esc(why) + '</div>';
+  let h = "";
+  if (T == "action"){
+    if (level == "action") return '<div id="frnabox"></div>' + go;
+    if (level == "option") return K + '<div id="frovbox"></div>' + go;
+    const opts = frActParamChoices(frTicked().map(x=>x.r)).filter(w=>frTicked().some(x=>frParamWords(x.r).join(", ") !== w));
+    return K + (opts.length ? frSelH("frpr", opts.map(w=>[w, w]), FR.repl) : none("no other parameter")) + go;
+  }
+  if (T == "gesture"){
+    const L = frGestureChoices();
+    h += K + (L.length ? frSelH("frpr", L.map(g=>[g, g]), FR.repl) : none("no other gesture"));
+    if (FR.repl && frGesturePlan().conflicts) h += '<div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 0">'
+      + FR_CONFLICT.map(m=>'<label><input type="radio" name="frgm" value="' + m[0] + '"' + (FR.gmode == m[0] ? " checked" : "") + '> ' + m[1] + '</label>').join("") + '</div>';
+  } else if (T == "widget"){
+    if (level == "kind"){
+      const kks = new Set(frTicked().map(x=>x.r.kk)), to = frWidgetKinds().filter(x=>!(kks.size == 1 && kks.has(x[0])));
+      h += K + frSelH("frpr", to, FR.repl);
+      const n = frLostCount(); if (n) h += '<div class="warn" id="frlost" style="margin-top:4px">' + n + (n == 1 ? " recording" : " recordings") + ' lost</div>';
+    } else h += K + '<input type="text" id="frnew" value="' + esc(FR.repl || "") + '" style="' + FR_SELCSS + '">';
+  } else if (T == "plugin"){
+    const g = frPG();
+    if (!g) return none("Tick one group") + go;
+    const own = frSwapOptions(), lib = frLibPlugins(g.grp);
+    if (g.grp == "Effects" && g.key && g.ids.length > 1) own.unshift([FR_MERGE, "one shared instance of " + g.name]);
+    const grp = (name, L)=>L.length ? '<optgroup label="' + name + '">' + L.map(o=>'<option value="' + esc(o[0]) + '"' + (FR.repl === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>').join("") + '</optgroup>' : "";
+    h += K + (own.length + lib.length ? '<select id="frpr" style="' + FR_SELCSS + '"><option value="">- pick one -</option>' + grp("Project", own) + grp("Library", lib) + '</select>' : none("no other plugin"));
+    if (FR.repl == FR_MERGE){
+      h += '<div class="k">Instance that stays</div>' + frSelH("frmo", g.ids.map(id=>[id, frInstLabel(id)]), FR.mowner);
+      if (FR.mowner) h += g.ids.filter(id=>id != FR.mowner).map(id=>'<label style="display:block"><input type="checkbox" data-frmc="'+id+'"'+(FR.mskip && FR.mskip.has(id) ? "" : " checked")+'> '+esc(frInstLabel(id))+'</label>').join("");
+    } else if (FR.repl){ const L = frUsedParams(), known = frNewKnown(); if (L.length) h += frParamTableHTML(L, {known:()=>known, val:frLineVal, label:n=>n, skip:false}); }
+  } else if (level == "send"){
+    h += K + frSelH("frpr", frBusList().map(b=>["bus:" + b[0], b[1]]), FR.repl);
+  } else if (level == "param"){
+    const rows = frFitRows(frTicked().map(x=>x.r)).filter(x=>x.par), opts = [], cur = new Set(rows.map(x=>frParWord(x.par.name)));
+    rows.forEach(x=>frParamKnownFor(x).forEach(n=>{ const w = frParWord(n); if (opts.indexOf(w) < 0 && !(cur.size == 1 && cur.has(w))) opts.push(w); }));
+    h += K + (opts.length ? frSelH("frpr", opts.map(w=>[w, w]), FR.repl) : none("no other parameter"));
+  } else {
+    const tg = [].concat(...frTicked().map(x=>x.r.m)), F = frFitRows(frTicked().map(x=>x.r)), reps = new Map();
+    F.forEach(x=>{ const k = JSON.stringify([fxAllowedKinds(x.a), x.old, x.total > 1]); if (!reps.has(k)) reps.set(k, x); });
+    const fits = [...reps.values()].map(x=>fxFitFn([x])), fit = v=>v === FR.repl || fits.some(f=>f(v));
+    const buses = tg.some(t=>t.kind == "send") ? frBusList() : [];
+    if (!F.length && !buses.length) return K + none("no target") + go;
+    let sel = frPlainNames(frPickerHTML("frpr", "targets", {any:false, extra:fxExtraTargets(), fit:v=>F.length > 0 && fit(v)}).replace("- pick one from this project -", "- pick one -"));
+    if (buses.length) sel = sel.replace("</option>", '</option><optgroup label="Send">' + buses.map(b=>'<option value="bus:'+esc(b[0])+'">'+esc(b[1])+'</option>').join("") + '</optgroup>');
+    h += K + sel;
+    if (frFxCand()) h += frFxHTML();
+    else if (FR.repl && !frBusOf()){ const lines = fxLines(F.filter(x=>x.par && x.old !== FR.repl && fxFitFn([x])(FR.repl)));
+      if (lines.length) h += frParamTableHTML(lines, {known:L=>fxKnownParams(FR.repl, L.src, L), val:frTgVal, label:(n, L, isNew)=>fxParamWord(n, isNew ? [FR.repl] : L.olds), skip:false}); }
+  }
+  return h + go;
+}
+function frNewValue(){ FR.nset = {}; FR.pmap = {}; FR.addOk = false; FR.pick = {}; FR.mowner = ""; FR.mskip = new Set(); FR.gmode = ""; FR.oval = null; }
+function frRepFill(){                                                 // (re)build the Replace panel and wire it
+  const $ = id=>document.getElementById(id), P = $("frrp"), b = $("frrepl"), has = frHasRepl(); if (!P) return;
+  if (b && b.style) b.style.display = has ? "" : "none";
+  P.style.display = has && FR.repOpen ? "block" : "none";
+  const top = P.scrollTop || 0;
+  P.innerHTML = has && FR.repOpen ? frRepHTML() : "";
+  if (top) P.scrollTop = top;
+  const e = $("frpr"); if (e && FR.repl) e.value = FR.repl;
+  if (e) e.onchange = ()=>{ FR.repl = e.value; frNewValue(); frDraw(); };
+  P.querySelectorAll("[name=frgm]").forEach(r=>r.onchange = ()=>{ FR.gmode = r.value; frDraw(); });
+  P.querySelectorAll("[data-frl]").forEach(c=>c.onchange = ()=>{ FR.pmap = FR.pmap || {}; FR.pmap[c.dataset.frl] = c.value; frDraw(); });
+  P.querySelectorAll("[data-frpick]").forEach(c=>c.onchange = ()=>{ FR.pick = FR.pick || {}; FR.pick[c.dataset.frpick] = c.value; frDraw(); });
+  P.querySelectorAll("[data-frmc]").forEach(c=>c.onchange = ()=>{ FR.mskip = FR.mskip || new Set(); if (c.checked) FR.mskip.delete(c.dataset.frmc); else FR.mskip.add(c.dataset.frmc); frDraw(); });
+  const mo_ = $("frmo"); if (mo_) mo_.onchange = ()=>{ FR.mowner = mo_.value; FR.mskip = new Set(); frDraw(); };
+  const ad = $("fradd"); if (ad) ad.onchange = ()=>{ FR.addOk = ad.checked; frDraw(); };
+  const nw = $("frnew");
+  if (nw) nw.oninput = ()=>{ FR.repl = nw.value; const at = nw.selectionStart; frDraw(); const n = $("frnew"); if (n && n !== nw){ n.focus(); n.setSelectionRange(at, at); } };
+  if (FR.type == "action" && !frIsBnd() && FR.repOpen){ if (frLevel() == "action") frActFill(); else if (frLevel() == "option") frOptFill(); }
+  const go = $("frgo"); if (go) go.onclick = frApply;
+  frBndRepWire();
 }
 function frApply(){
-  if (FR && FR.type == "plugin") return frApplyPlug();
   if (frIsBnd()) return frBndApply();
-  if (!FR || !FR.tick.size || !frCanRepl()) return;
-  const rows = FR.rows.filter((r,i)=>FR.tick.has(i)); if (!rows.length) return;
-  const repl = FR.repl, T = FR.type;
-  if (T == "widget" && String(repl).indexOf("track:") == 0){          // swap a clip between loop and one-shot: a loop edit, written by the same retype step
-    if (!frSwapTo(FR.find).some(x=>x[0] == repl)) return toast("That swap is not possible", "A clip stays audio or MIDI; only loop and one-shot swap.");
-    const loop = repl.split(":")[2] == "loop";
-    commit(()=>{ rows.forEach(r=>{ if (itemByUid(r.uid)) setEdit(r.uid, {loop:loop}); }); });
-    toast("Swapped "+new Set(rows.map(r=>r.uid)).size+" clip(s) to "+frKW(repl), "Position, size, name, colour and actions stay. One Ctrl+Z undoes it.");
+  if (!FR || !FR.tick.size) return;
+  const P = frPlan(); if (!P.ok) return;
+  const T = FR.type, level = frLevel();
+  if (T == "plugin") return frApplyPlug();
+  if (T == "gesture") return frGestureApply(P);
+  if (T == "target" && level == "target" && frFxCand()) return frFxApply();
+  if (T == "action" && level == "option") return frOptApply();
+  if (T == "widget"){
+    const rows = frTicked().filter(x=>P.by[x.i] && P.by[x.i].neu), repl = FR.repl;
+    let nDel = 0, nHw = 0;
+    commit(()=>{ const cut = [];                                      // saved widgets / clips that turn into the other sort
+      rows.forEach(({r, i})=>{ if (!rawOf(r.uid)) return;
+        if (level == "name") return setEdit(r.uid, {label:P.by[i].name});
+        const was = itemByUid(r.uid); if (!was.isNew && (was.kind == "track") != (String(repl).indexOf("track:") === 0)) cut.push(String(was.id));
+        E.edits[r.uid] = frSwapEdit(r.uid, repl); });
+      if (cut.length){ const res = frDropAim(cut); nDel = res.del; nHw = res.hw; } });
+    toast((level == "name" ? "Renamed " : "Changed ") + rows.length + " widget(s) / clip(s)" + (level == "name" ? "" : " to " + frKW(repl)),
+      (nDel ? nDel + " action(s) removed. " : "") + "One Ctrl+Z undoes it.");
     closeModal(); return;
   }
-  if (T == "widget"){                                                 // swap the widget kind: kind / style edits, written by the writer's retype step
-    if (!frSwapTo(FR.find).some(x=>x[0] == repl)) return toast("That swap is not possible", "");
-    const parts = repl.split(":"), kind = parts[0], style = parts[1] || null;
-    commit(()=>{ rows.forEach(r=>{ const b = rawOf(r.uid), cur = itemByUid(r.uid), e = E.edits[r.uid] || {};
-      if (!b || !cur) return;
-      const o = {kind:kind, style:kind == "slider" ? style : null};
-      if (kind == "rotaryencoder"){ if (cur.kind != "rotaryencoder") o.lab0 = (e.lab0 !== undefined) ? e.lab0 : cur.label; o.label = ""; }   // a rotary encoder has no name in the file
-      else if (cur.kind == "rotaryencoder"){ o.label = (e.lab0 !== undefined) ? e.lab0 : ""; o.lab0 = undefined; }
-      setEdit(r.uid, o); }); });
-    const nW = new Set(rows.map(r=>r.uid)).size;
-    toast("Swapped "+nW+" widget(s) to "+frKW(repl), kind == "rotaryencoder" ? "A rotary encoder has no name in the file, so the names are not kept. Position, size, colour and actions stay. One Ctrl+Z undoes it."
-      : "Position, size, name, colour and actions stay. One Ctrl+Z undoes it.");
-    closeModal(); return;
-  }
-  if (T == "names"){
-    const ft = String(FR.find).trim(), mode = FR.nmode || "has";
-    commit(()=>{ rows.forEach(r=>{ const it = itemByUid(r.uid); if (!it) return; setEdit(r.uid, {label:frNewLabel(frLab(it), ft, mode, repl)}); }); });
-    toast("Renamed "+rows.length+" widget(s) / clip(s)", "Position, size, colour and actions stay. One Ctrl+Z undoes it.");
-    closeModal(); return;
-  }
-  const find = FR.find;
-  const per = {};
-  rows.forEach(r=>{ (per[r.uid] = per[r.uid]||[]).push(r); });
-  commit(()=>{ E.drafts = E.drafts||{};
-    Object.keys(per).forEach(uid=>{ const L = clone(draftOf(uid));
-      per[uid].forEach(r=>{ const B = L[r.bi]; if (!B || !B.a || !B.a[r.ai]) return;
-        const ns = frNewSubj(B.a[r.ai].subj, r.find||find, repl); if (ns!==null) B.a[r.ai].subj = ns; });
-      E.drafts[uid] = L; }); });
-  const nW = Object.keys(per).length;
-  toast("Replaced "+rows.length+" target(s)"+(nW?" on "+nW+" widget(s)":""), "Saved as drafts. Apply them (Actions tab or \"Apply all drafts\"), then Push. One Ctrl+Z undoes it.");
+  const per = {}; let n = 0, nGone = 0;
+  frTicked().forEach(({r, i})=>{ const x = P.by[i]; if (x && !x.why && x.a !== undefined){ (per[r.uid] = per[r.uid] || []).push({r:r, a:x.a}); n++; } });
+  commit(()=>{ E.drafts = E.drafts || {};
+    Object.keys(per).forEach(uid=>{ const L = clone(draftOf(uid)), gone = [];
+      per[uid].forEach(x=>{ if (x.a === null) gone.push([x.r.bi, x.r.ai]); else L[x.r.bi].a[x.r.ai] = x.a; });
+      gone.sort((a, b)=>b[0] - a[0] || b[1] - a[1]).forEach(g=>{ L[g[0]].a.splice(g[1], 1); nGone++; });
+      E.drafts[uid] = L.filter(b=>b.a.length); }); });
+  toast("Replaced " + n + " action(s) on " + Object.keys(per).length + " widget(s)", (nGone ? nGone + " action(s) removed. " : "") + "One Ctrl+Z undoes it.");
   closeModal();
 }
 function frSelectTicked(){                                            // select the widgets of the ticked rows, on every page, and close the popup
@@ -436,120 +1085,233 @@ function frSelectTicked(){                                            // select 
 }
 const FR_SELCSS = 'width:100%;background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px;padding:3px';
 const FR_ANYOPT = '<option value="' + FR_ANY + '">Any</option>';
-function frPickerHTML(id, type){
-  const idx = type == "colors" ? (RT.colors||[]).map(c=>({g:"Colors", v:"Group #"+c.id, label:c.name})) : frTargets(), groups = [];
-  idx.forEach(x=>{ if (groups.indexOf(x.g)<0) groups.push(x.g); });
-  const opts = g => idx.filter(x=>x.g==g).map(x=>'<option value="'+esc(x.v)+'">'+esc(x.label)+'</option>').join("");
-  return '<select id="'+id+'" style="'+FR_SELCSS+'">'
-    + '<option value="">- pick one from this project -</option>' + FR_ANYOPT
-    + (type == "colors" ? opts("Colors") : groups.map(g=>'<optgroup label="'+esc(g)+'">'+opts(g)+'</optgroup>').join("")) + '</select>';
+/* ---- the filters and the whole popup ---- */
+const FR_INCSS = 'min-width:0;background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px;padding:3px';
+function frOptions(opts, cur, first){
+  return (first === null ? "" : '<option value="">' + first + '</option>') + opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(cur) == String(o[0]) ? " selected" : "")+'>'+esc(o[1])+'</option>').join("");
+}
+function frNameBox(k, names){                                         // is exactly / contains / does not contain + a text that suggests the names that occur
+  const f = FR.f[k] || {m:"is", t:""};
+  return '<div style="display:flex;gap:3px;min-width:0"><select data-frm="'+k+'" style="'+FR_INCSS+';flex:0 0 auto">' + frOptions(FR_NAMEMODES, f.m, null) + '</select>'
+    + '<input type="text" data-frt="'+k+'" id="frt_'+k+'" list="frdl_'+k+'" value="'+esc(f.t)+'" style="'+FR_INCSS+';flex:1;width:110px">'
+    + '<datalist id="frdl_'+k+'">' + names.map(n=>'<option value="'+esc(n)+'">').join("") + '</datalist></div>';
+}
+function frFiltersHTML(){                                             // "Where": only filters that say where to look
+  const keys = frApplies(), has = k=>keys.indexOf(k) >= 0, f = FR.f;
+  const lab = (k, text, inner, w)=>'<div data-fl="'+k+'" style="display:flex;flex-direction:column;min-width:0;flex:0 1 '+(w || 130)+'px"><span class="k" style="margin:0;font-size:11px;color:var(--dim)">'+text+'</span>'+inner+'</div>';
+  const sel = (k, opts, cur, first)=>{ const v = cur === undefined ? "" : cur; return '<select data-frf="'+k+'" style="'+FR_INCSS+';max-width:100%">' + frOptions(opts, v, first === undefined ? "Any" : first) + '</select>'; };
+  const what = frWhatKeys(), at = k=>has(k) && what.indexOf(k) < 0;
+  const list = (k, text, w)=>{ if (!at(k)) return ""; const L = frSuggest(k).map(x=>Array.isArray(x) ? x : [x, x]); if (f[k] !== undefined && f[k] !== "" && !L.some(x=>String(x[0]) == String(f[k]))) L.push([f[k], k == "tkind" ? frTKindName(f[k]) : f[k]]);
+    return L.length ? lab(k, text, sel(k, L, f[k]), w) : ""; };
+  const name = (k, text)=>{ if (!at(k)) return ""; const L = frSuggest(k); return L.length || (f[k] && f[k].t) ? lab(k, text, frNameBox(k, L), 240) : ""; };
+  const pages = Array.from({length:(D.pages || []).length}, (_, j)=>[j, pageName(j)]);
+  const colors = (RT.colors || []).map(c=>[String(c.id), c.name]);
+  let w = "";
+  if (at("wpage")) w += lab("wpage", "Widget page", sel("wpage", pages, f.wpage));
+  if (at("wcol")) w += lab("wcol", "Widget Color", sel("wcol", colors, f.wcol));
+  w += name("wname", "Widget name");
+  if (at("wkind")) w += lab("wkind", "Widget kind", sel("wkind", frWidgetKinds(), f.wkind));
+  w += list("tkind", "Target kind", 150) + name("tname", "Target name") + list("tcol", "Target Color");
+  if (FR.type != "target" || FR.find == "send" || FR.find == "effect" || FR.find == FR_ANY) w += list("tstrip", "Target strip");
+  w += name("par", "Parameter") + list("tpage", "Target page") + list("tclip", "Target clip kind", 150) + list("act", "Action", 210) + list("ges", "Gesture") + list("sits", "Sits on");
+  if (at("prepost")) w += lab("prepost", "Pre / post fader", sel("prepost", FR_PREPOST, f.prepost));
+  return w ? '<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:6px"><b style="flex:0 0 52px;font-size:12px;padding-bottom:3px">Where</b>' + w + '</div>' : "";
+}
+function frKindOptions(cur, first, rows){                             // the 18 target kinds in 3 groups, with the number of actions; greyed when there is none
+  const n = {};
+  rows.forEach(r=>{ const tl = r.acts ? [].concat(...r.acts.map(x=>x.tl)) : (r.tl || []); new Set(tl.map(t=>t.kind)).forEach(k=>{ n[k] = (n[k] || 0) + 1; }); });
+  return first + FR_TKINDS.map(g=>'<optgroup label="'+g[0]+'">' + g[1].map(x=>'<option value="'+x[0]+'"'+(cur == x[0] ? " selected" : "")+(n[x[0]] || cur == x[0] ? "" : " disabled")+'>'+x[1]+' ('+(n[x[0]] || 0)+')</option>').join("") + '</optgroup>').join("");
+}
+function frOptNames(){                                                // the options of the found actions: the card's fields, without the parameter and without unnamed codes
+  const out = [];
+  frRowsAt("aopt").forEach(r=>{ const F = frFieldsOf(r); Object.keys(F).forEach(l=>{ const f = F[l];
+    if (l == "Parameter" || l == "Plugin parameter" || /\((code|number|raw)\)$/.test(l) || (f.type == "raw" && f.ty != "b" && !f.words)) return;
+    if (out.indexOf(l) < 0 && frStored(f)) out.push(l); }); });
+  return out;
+}
+function frLevelBox(label, inner, w){ return '<div style="display:flex;flex-direction:column;min-width:0;flex:' + (w || "1 1 170px") + '"><span class="k" style="margin:0;font-size:11px;color:var(--dim)">' + label + '</span>' + inner + '</div>'; }
+function frNameLevel(k, label){                                       // one name of the What line: is exactly (a list, first "Any") / contains / does not contain (a text)
+  const f = FR.f[k] || {m:"is", t:""}, names = frSuggest(k);
+  const mode = '<select data-frm="' + k + '" style="' + FR_INCSS + ';flex:0 0 auto">' + frOptions(FR_NAMEMODES, f.m, null) + '</select>';
+  let inner;
+  if (f.m == "is"){ const L = names.slice(); if (f.t && !L.some(n=>String(n).toLowerCase() == String(f.t).toLowerCase())) L.push(f.t);
+    inner = '<select data-frw="' + k + '" id="frw_' + k + '" style="' + FR_INCSS + ';flex:1">' + frOptions(L.map(n=>[n, n]), f.t, "Any") + '</select>'; }
+  else inner = '<input type="text" data-frt="' + k + '" id="frt_' + k + '" list="frdl_' + k + '" value="' + esc(f.t) + '" placeholder="Any" style="' + FR_INCSS + ';flex:1;width:90px">'
+    + '<datalist id="frdl_' + k + '">' + names.map(n=>'<option value="' + esc(n) + '">').join("") + '</datalist>';
+  return frLevelBox(label, '<div style="display:flex;gap:3px;min-width:0">' + mode + inner + '</div>', "1 1 320px");
+}
+function frWhatHTML(){
+  const T = FR.type, sel = inner=>'<select id="frwhat" style="'+FR_SELCSS+'">' + inner + '</select>';
+  if (T == "bindings") return frLevelBox("What", frListHTML("frwhat", frBndDevices(), false), "1");
+  if (T == "midi"){
+    const L = frMidWhat(), grps = []; L.forEach(o=>{ if (o[2] && grps.indexOf(o[2]) < 0) grps.push(o[2]); });
+    const one = o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>';
+    return frLevelBox("What", sel(FR_ANYOPT + grps.map(g=>'<optgroup label="'+esc(g)+'">'+L.filter(o=>o[2] == g).map(one).join("")+'</optgroup>').join("")), "1");
+  }
+  if (T == "plugin") return frNameLevel("pname", "Plugin");
+  if (T == "gesture") return frNameLevel("gsel", "Gesture");
+  if (T == "widget"){
+    const n = {}; frItems().forEach(it=>{ const k = frKK(it); n[k] = (n[k] || 0) + 1; });
+    let h = frLevelBox("Kind", sel(FR_ANYOPT + frWidgetKinds().map(o=>'<option value="' + o[0] + '"' + (n[o[0]] || FR.find == o[0] ? "" : " disabled") + '>' + esc(o[1]) + ' (' + (n[o[0]] || 0) + ')</option>').join("")), "0 1 200px");
+    h += frNameLevel("wname", "Name");
+    return h;
+  }
+  if (T == "target"){
+    let h = frLevelBox("Kind", sel(frKindOptions(FR.find, FR_ANYOPT, frAllRows())), "0 1 200px");
+    if (FR.find != FR_ANY && FR.find != "none"){ h += frNameLevel("tname", "Name");
+      if (FR.find != "send" && frPicked("tname") && (frPicked("par") || frRowsAt("par").some(r=>r.tl.some(t=>t.par && t.kind == FR.find && frNameOk([t.name], "tname"))))) h += frNameLevel("par", "Parameter"); }
+    return h;
+  }
+  let h = frNameLevel("act2", "Action");
+  if (frPicked("apar") || frRowsAt("apar").some(r=>frParamWords(r).length)) h += frNameLevel("apar", "Parameter");
+  const opts = frOptNames(); if (FR.aopt && opts.indexOf(FR.aopt) < 0) opts.push(FR.aopt);
+  if (opts.length) h += frLevelBox("Option", '<select id="frfo" style="' + FR_INCSS + '">' + frOptions(opts.map(l=>[l, l]), FR.aopt, "Any") + '</select>', "0 1 190px");
+  if (FR.aopt) h += frLevelBox("Value", '<select id="frfv" style="' + FR_INCSS + '">' + frValueOptsHTML().replace(">any<", ">Any<") + '</select>', "0 1 190px");
+  return h;
+}
+const FR_DEEPER = {tname:["par"], act2:["apar"], apar:[]};
+function frLevelChanged(k){                                           // a level of the What line changed: everything below it is open again
+  if (k == "act2" || k == "tname") (FR_DEEPER[k] || []).forEach(x=>delete FR.f[x]);
+  if (["act2", "apar"].indexOf(k) >= 0){ FR.aopt = ""; FR.aval = ""; }
+  if (["act2", "apar", "tname", "par", "gsel", "pname"].indexOf(k) >= 0 || (k == "wname" && FR.type == "widget")){ FR.repl = ""; frNewValue(); }
 }
 function frListHTML(id, opts, any){                                  // a list of [value, label, group?]; entries with a group come under bold, unselectable group titles
   const one = o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>', grps = [];
   opts.forEach(o=>{ if (o[2] && grps.indexOf(o[2]) < 0) grps.push(o[2]); });
   return '<select id="'+id+'" style="'+FR_SELCSS+'"><option value="">- pick one from this project -</option>' + (any ? FR_ANYOPT : "")
     + (grps.length ? grps.map(g=>'<optgroup label="'+esc(g)+'">'+opts.filter(o=>o[2] == g).map(one).join("")+'</optgroup>').join("") : opts.map(one).join("")) + '</select>'; }
-function frWhatHTML(){                                                // the "What" row: a picker, or (Names) a mode and a text
-  if (FR.type == "names")
-    return '<div style="display:flex;gap:4px"><select id="frnmode" style="max-width:40%">' + FR_NAMEMODES.map(o=>'<option value="'+o[0]+'"'+((FR.nmode||"has")==o[0]?" selected":"")+'>'+o[1]+'</option>').join("") + '</select>'
-      + '<input type="text" id="frntext" value="'+esc(FR.find||"")+'" style="flex:1;min-width:0;background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px;padding:3px"></div>';
-  return (FR.type == "targets" || FR.type == "colors") ? frPickerHTML("frwhat", FR.type) : frListHTML("frwhat", frWhatOptions(), FR.type != "bindings");
-}
-function frRepHTML(){                                                 // the inside of the Replace panel, by type
-  const go = '<div class="row"><button class="tb primary" id="frgo" disabled>Replace ticked</button></div>';
-  const T = FR.type;
-  if (frIsBnd()) return frBndRepHTML(go);
-  if (T == "action" || T == "gesture") return "";
-  if (FR.find == FR_ANY) return '<div class="k">' + (T == "widget" ? "Swap to" : "Replace with") + '</div><select id="frpr" disabled style="'+FR_SELCSS+'"><option>' + (T == "widget" ? "no swap is possible for Any" : "no replace is possible for Any") + '</option></select>' + go;
-  if (T == "widget"){
-    const sw = FR.find ? frSwapTo(FR.find) : [];
-    return '<div class="k">Swap to</div>' + (FR.find && !sw.length ? '<select id="frpr" disabled style="'+FR_SELCSS+'"><option>no swap is possible for this kind</option></select>' : frListHTML("frpr", sw)) + go;
-  }
-  if (T == "names")
-    return '<div class="k">New text</div><input type="text" id="frnew" value="'+esc(FR.repl||"")+'" style="'+FR_SELCSS+'"'+((FR.nmode||"has")=="not"?" disabled":"")+'>' + go;
-  if (T == "plugin") return "";                                        // the Replace: block sits above the hit list (frPlDraw)
-  return '<div class="k">Replace with</div>' + frPickerHTML("frpr", T) + go;
-}
-function frRepFill(){                                                 // (re)build the Replace panel and wire it
-  const $ = id=>document.getElementById(id), P = $("frrp"); if (!P) return;
-  P.style.display = FR.repOpen ? "block" : "none";
-  P.innerHTML = frRepHTML();
-  const setSel = (id, v)=>{ const e = $(id); if (e && v) e.value = v; };
-  setSel("frpr", FR.repl);
-  const pr = $("frpr"); if (pr) pr.onchange = ()=>{ FR.repl = pr.value; frDraw(); };
-  const nw = $("frnew"); if (nw) nw.oninput = ()=>{ FR.repl = nw.value; FR.replT = true; frDraw(); };
-  const go = $("frgo"); if (go) go.onclick = frApply;
-  frBndRepWire();
+function frRenderFilters(){                                           // the What line and the Where filters, rebuilt after every change (the focused text box keeps its caret)
+  if (frIsBnd()) return;
+  const box = document.getElementById("frfilters2"), what = document.getElementById("frwhatbox"); if (!box) return;
+  const ae = document.activeElement, id = ae && ae.id && /^fr[tw]_/.test(ae.id) ? ae.id : "", at = id && /^frt_/.test(id) ? ae.selectionStart : 0;
+  what.innerHTML = frWhatHTML();
+  box.innerHTML = frFiltersHTML();
+  const redo = ()=>{ FR.tick = new Set(frShown().map(x=>x.i)); frDraw(); };
+  const all = [what, box], each = (s, fn)=>all.forEach(b=>b.querySelectorAll(s).forEach(fn));
+  each("[data-frf]", c=>c.onchange = ()=>{ const k = c.dataset.frf; if (c.value === "") delete FR.f[k]; else FR.f[k] = c.value; frPrune(); redo(); frRenderFilters(); });
+  each("[data-frm]", c=>c.onchange = ()=>{ const k = c.dataset.frm, f = frNF(k); f.m = c.value; if (f.m == "is" && !frSuggest(k).some(n=>String(n).toLowerCase() == String(f.t).toLowerCase())) f.t = ""; frLevelChanged(k); redo(); frRenderFilters(); });
+  each("[data-frw]", c=>c.onchange = ()=>{ const k = c.dataset.frw; frNF(k).t = c.value; frLevelChanged(k); redo(); frRenderFilters(); });
+  each("[data-frt]", c=>{ c.oninput = ()=>{ frNF(c.dataset.frt).t = c.value; frLevelChanged(c.dataset.frt); redo(); };
+    c.onchange = ()=>{ frNF(c.dataset.frt).t = c.value; frLevelChanged(c.dataset.frt); redo(); setTimeout(frRenderFilters, 0); }; });
+  const $ = x=>document.getElementById(x);
+  const wh = $("frwhat"); if (wh){ wh.value = FR.find; wh.onchange = ()=>{ FR.find = wh.value; FR.repl = ""; frNewValue(); FR.aopt = ""; FR.aval = "";
+    if (FR.type == "target"){ delete FR.f.tname; delete FR.f.par; delete FR.f.tstrip; } if (FR.type == "widget") delete FR.f.wname; frPrune(); frFind(); }; }
+  const fo = $("frfo"); if (fo) fo.onchange = ()=>{ FR.aopt = fo.value; FR.aval = ""; FR.repl = ""; frNewValue(); redo(); frRenderFilters(); };
+  const fv = $("frfv"); if (fv) fv.onchange = ()=>{ FR.aval = fv.value; FR.oval = null; redo(); };
+  if (id){ const e = $(id); if (e && e.focus){ e.focus(); if (e.setSelectionRange && /^frt_/.test(id)) e.setSelectionRange(at, at); } }
 }
 function frRender(){                                                  // the whole popup, from the state in FR
-  const nSel = (FR.uids && FR.uids.length) || 0, npg = (D.pages||[]).length;
-  const fsel = (id, opts, cur, off)=>'<select id="'+id+'"'+(off?" disabled":"")+' style="min-width:0;max-width:100%">'+opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(cur)==String(o[0])?" selected":"")+'>'+esc(o[1])+'</option>').join("")+'</select>';
-  const lab = (f, id, text, inner)=>'<div id="'+id+'" data-fl="'+f+'" style="display:flex;flex-direction:column;gap:2px;min-width:0'+(frFilterOn(f)?"":";opacity:.4")+'"><span class="k" style="margin:0">'+text+'</span>'+inner+'</div>';
-  const off = f=>!frFilterOn(f);
+  const nSel = (FR.uids && FR.uids.length) || 0;
+  const fsel = (id, opts, cur, off)=>'<select id="'+id+'"'+(off?" disabled":"")+' style="'+FR_INCSS+';max-width:100%">'+frOptions(opts, cur, null)+'</select>';
+  const top = (text, inner, w)=>'<div style="display:flex;flex-direction:column;min-width:0;flex:'+w+'"><span class="k" style="margin:0;font-size:11px;color:var(--dim)">'+text+'</span>'+inner+'</div>';
+  const where = '<label><input type="radio" name="frscope" value="project" '+(FR.scope=="project"?"checked":"")+'> whole project</label>'
+    + '<label style="'+(nSel?"":"opacity:.45")+'"><input type="radio" name="frscope" value="sel" '+(FR.scope=="sel"?"checked":"")+(nSel?"":" disabled")+'> only the '+nSel+' selected widget(s)</label>';
   document.getElementById("mbox").innerHTML = '<h2>Find &amp; replace</h2>'
-    + '<div class="k">Type</div>' + fsel("frtype", FR_TYPES, FR.type)
-    + '<div class="k">What</div><div id="frwhatbox">' + frWhatHTML() + '</div>'
-    + '<div class="k">Filters</div>' + (frIsBnd() ? frBndFilters(fsel) : '<div id="frfilters" style="display:grid;grid-template-columns:1fr 1fr 1fr 1.6fr;gap:8px;align-items:start">'
-    + lab("page", "frlpg", "Page", fsel("frfp", [[-1,"all pages"]].concat(Array.from({length:npg},(_,j)=>[j, pageName(j)])), FR.fpage, off("page")))
-    + lab("color", "frlcol", "Loopy Color", fsel("frfc", [["","any"]].concat((RT.colors||[]).map(c=>[String(c.id), c.name])), FR.fcol, off("color")))
-    + lab("kind", "frlkind", "Widget kind", fsel("frfw", [["","any"]].concat(frWidgetKinds()), FR.fwk, off("kind")))
-    + lab("name", "frlname", "Name", '<div style="display:flex;gap:4px;min-width:0">' + fsel("frfm", FR_NAMEMODES, FR.fnm, off("name"))
-        + '<input type="text" id="frfn" value="'+esc(FR.fnt||"")+'"'+(off("name")?" disabled":"")+' style="min-width:0;flex:1;background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px;padding:3px"></div>')
-    + '</div>')
-    + (FR.type == "bindings" ? "" : '<div class="k">Where</div>'
-    + '<label><input type="radio" name="frscope" value="project" '+(FR.scope=="project"?"checked":"")+'> whole project ('+Object.keys(BYUID).length+' widgets and clips loaded)</label><br>'
-    + '<label style="'+(nSel?"":"opacity:.45")+'"><input type="radio" name="frscope" value="sel" '+(FR.scope=="sel"?"checked":"")+(nSel?"":" disabled")+'> only the '+nSel+' selected widget(s)</label>')
-    + '<div class="row" style="justify-content:flex-start"><button class="tb primary" id="frfind">Find</button></div>'
-    + '<div id="frprev" style="margin-top:8px"></div>'
-    + '<div class="row"><button class="tb" id="frclose">Close</button><button class="tb" id="frselect" title="Select the widgets of the ticked rows, on every page">Select ticked</button><button class="tb" id="frrepl"'
-    + ((FR.type == "action" || FR.type == "gesture") ? ' disabled title="Action and Gesture only find; use Select ticked"' : FR.type == "plugin" ? ' style="display:none"' : '') + '>Replace…</button></div>'
-    + '<div id="frrp" style="display:'+(FR.repOpen?"block":"none")+';border-top:1px solid #2a2a33;margin-top:8px;padding-top:6px"></div>';
+    + '<div style="display:flex;gap:8px">' + top("Type", '<select id="frtype" style="'+FR_SELCSS+'">' + frOptions(FR_TYPES, FR.type, null) + '</select>', "0 0 150px")
+    + '<div id="frwhatbox" style="display:flex;gap:8px;flex:1;min-width:0;flex-wrap:wrap">' + frWhatHTML() + '</div></div>'
+    + (frIsBnd() ? frBndFilters(fsel) : '<div id="frfilters2"></div>')
+    + '<div style="display:flex;gap:12px;align-items:center;margin-top:6px">' + where + '<button class="tb primary" id="frfind">Find</button></div>'
+    + '<div id="frprev" style="margin-top:6px"></div>'
+    + '<div class="row" style="margin-top:6px"><button class="tb" id="frclose">Close</button>' + (FR.type == "plugin" ? "" : '<button class="tb" id="frselect" title="Select the widgets of the ticked rows, on every page">Select ticked</button>')
+    + '<button class="tb" id="frrepl">Replace…</button></div>'
+    + '<div id="frrp" style="display:none;border-top:1px solid #2a2a33;margin-top:6px;padding-top:4px;max-height:22vh;overflow:auto"></div>';
   const $ = id=>document.getElementById(id);
-  const setSel = (id, v)=>{ const e = $(id); if (e && v) e.value = v; };
-  setSel("frwhat", FR.find);
-  $("frtype").onchange = ()=>{ FR.type = $("frtype").value; FR.find = ""; FR.repl = ""; FR.replT = false; FR.rows = []; FR.tick = new Set(); FR.fkind = "all"; FR.pmode = "self"; FR.pmap = {}; FR.mowner = ""; FR.mskip = new Set(); frBndReset(true);
-    FR.repOpen = FR.repOpen && !(FR.type == "action" || FR.type == "gesture"); frRender(); frDraw(); };
-  const filt = (id, key, num)=>{ const e = $(id); if (e) e.onchange = e.oninput = ()=>{ FR[key] = num ? +e.value : e.value; if (FR.find) frFind(); }; };
-  filt("frfp", "fpage", true); filt("frfc", "fcol"); filt("frfw", "fwk"); filt("frfm", "fnm"); filt("frfn", "fnt");
+  const wh = $("frwhat"); if (wh && FR.find) wh.value = FR.find;
+  const reset = ()=>{ FR.repl = ""; frNewValue(); FR.aopt = ""; FR.aval = ""; FR.f = {}; };
+  $("frtype").onchange = ()=>{ FR.type = $("frtype").value; FR.find = FR.type == "bindings" ? "" : FR_ANY; reset(); FR.rows = []; FR.tick = new Set(); frBndReset(true); frPrune(); frRender(); frFind(); };
+  if (wh && (FR.type == "bindings" || FR.type == "midi")) wh.onchange = ()=>{ FR.find = wh.value; reset(); frPrune(); if (frIsBnd()) frBndReset(false); frRender(); frFind(); };
   frBndWire();
-  const wh = $("frwhat"); if (wh) wh.onchange = ()=>{ FR.find = wh.value; FR.repl = ""; FR.replT = false; FR.pmap = {}; FR.mowner = ""; FR.mskip = new Set();
-    if (frIsBnd()){ frBndReset(false); frRender(); frFind(); } else { frRepFill(); frFind(); } };
-  const nm = $("frnmode"); if (nm) nm.onchange = ()=>{ FR.nmode = nm.value; frRepFill(); if (FR.find) frFind(); else frDraw(); };
-  const nt = $("frntext"); if (nt) nt.oninput = ()=>{ FR.find = nt.value; frFind(); };
+  frRenderFilters();
+  if (frIsBnd()) document.getElementById("mbox").querySelectorAll("[data-frm],[data-frt]").forEach(c=>c.onchange = ()=>{ if (c.dataset.frm) frNF(c.dataset.frm).m = c.value; else frNF(c.dataset.frt).t = c.value; if (FR.find) frFind(); });
   $("frfind").onclick = frFind;
-  $("frselect").onclick = frSelectTicked;
-  $("frrepl").onclick = ()=>{ FR.repOpen = !FR.repOpen; $("frrp").style.display = FR.repOpen ? "block" : "none"; frDraw(); };
-  document.getElementById("mbox").querySelectorAll("[name=frscope]").forEach(r=>r.onchange=()=>{ FR.scope = r.value; if (FR.find) frFind(); });
+  const fs = FR.type == "plugin" ? null : $("frselect"); if (fs) fs.onclick = frSelectTicked;
+  $("frrepl").onclick = ()=>{ FR.repOpen = !FR.repOpen; frDraw(); };
+  document.getElementById("mbox").querySelectorAll("[name=frscope]").forEach(r=>r.onchange=()=>{ FR.scope = r.value; if (frIsBnd()){ FR.btg = ""; FR.bprof = ""; FR.bctl = new Set(); FR.blast = null; frRender(); } frFind(); });
   $("frclose").onclick = closeModal;
-  frRepFill();
 }
-function frOpen(uids){
+function frFindAll(){ frFind(); }
+const frSelKey = L=>L.map(String).sort().join(",");
+function frOpen(uids){                                                // every way in works on the current selection (uids: a given list, e.g. the right-clicked widget)
+  const now = uids && uids.length ? uids.map(String) : [...sel].map(String), own = now.length ? now : null;
   const keep = !(uids && uids.length) && FR_LAST && FR_LAST.sig === snap();      // opened again with nothing changed in the project: show the last search
-  FR = keep ? FR_LAST : {type:"targets", find:"", repl:"", replT:false, nmode:"has", pway:"target", scope:(uids && uids.length) ? "sel" : "project", uids:uids||null, rows:[], tick:new Set(),
-    fkind:"all", fpage:-1, fcol:"", fwk:"", fnm:"is", fnt:"", repOpen:false, sig:snap()};
+  const moved = keep && FR_LAST.selKey !== frSelKey(now);                        // ... but never with an old selection
+  FR = keep ? FR_LAST : {type:"target", find:FR_ANY, f:{}, repl:"", scope:own ? "sel" : "project", uids:own, selKey:frSelKey(now), rows:[], tick:new Set(),
+    fkind:"all", fpage:-1, fst:"", aopt:"", aval:"", oval:null, repOpen:false, sig:snap()};
+  if (moved){ FR.uids = own; FR.scope = own ? "sel" : "project"; FR.selKey = frSelKey(now); FR.btg = ""; FR.bprof = ""; FR.bctl = new Set(); FR.blast = null; }
+  FR_GLOB = null;
   if (!keep) frBndReset(true);
   FR_LAST = FR;
-  const box = document.getElementById("mbox"); if (box && box.style) box.style.width = "min(860px,94vw)";
+  const box = document.getElementById("mbox"); if (box && box.style){ box.style.width = "min(1100px,96vw)"; box.style.maxHeight = "calc(100vh - 62px)"; box.style.padding = "10px 16px"; }
   frRender();
   document.getElementById("modal").style.display = "flex";
-  frDraw();
+  if (keep && !moved){ frRenderFilters(); frDraw(); } else frFindAll();
 }
+/* speed: what is computed from the whole project is kept for the length of one pass (a draw, a search, a filter rebuild), where the project can't change */
+let FR_MEMO = null;
+const frScoped = fn=>function(){ if (FR_MEMO) return fn.apply(this, arguments); FR_MEMO = new Map(); try { return fn.apply(this, arguments); } finally { FR_MEMO = null; } };
+const frKept = (name, fn, key)=>function(){ if (!FR_MEMO) return fn.apply(this, arguments);
+  const k = name + (key ? key.apply(null, arguments) : ""); if (!FR_MEMO.has(k)) FR_MEMO.set(k, fn.apply(this, arguments)); return FR_MEMO.get(k); };
+frTargets = frKept("targets", frTargets);
+frMidDests = frKept("middests", frMidDests);
+fxTarget = frKept("target:", fxTarget, v=>v);
+fxKnownParams = frKept("params:", fxKnownParams, (v, src, line)=>JSON.stringify([v, src, line && line.name, line && line.olds]));
+rpGroups = frKept("rpgroups", rpGroups);                               // counts the actions of every plugin: far too slow to redo per parameter line
+frPlugGroups = frKept("plugs", frPlugGroups);
+frFileGroups = frKept("fileplugs", frFileGroups);
+frDraw = frScoped(frDraw);
+frFind = frScoped(frFind);
+frRender = frScoped(frRender);
+frRenderFilters = frScoped(frRenderFilters);
 const _frCloseModal = closeModal;
-closeModal = function(){ const b = document.getElementById("mbox"); if (b && b.style) b.style.width = ""; return _frCloseModal.apply(this, arguments); };
-/* ---- widget kind swap: E.edits[uid].kind / .style -> payload.retype (the writer rebuilds the row from the new kind's keys; lp_core.retype_raw) ---- */
-function frRetypeSpec(uid){                                           // {to, style?} when the widget's kind or slider style now differs from the file, else null; a clip: {to:"track", loop}
-  const b = BYUID[uid], e = E.edits[uid];
-  if (b && e && !e.deleted && b.kind == "track"){ if (e.loop === undefined || e.loop === null) return null; const lp = e.loop !== false; return lp === (b.loop !== false) ? null : {to:"track", loop:lp}; }
-  if (!b || !e || e.deleted || e.kind === undefined || e.kind === null) return null;
-  const st = e.kind == "slider" ? (e.style || b.style || "fader") : null;
-  if (e.kind === b.kind && (e.kind != "slider" || st === (b.style || "fader"))) return null;
-  return e.kind == "slider" ? {to:"slider", style:st} : {to:e.kind};
+closeModal = function(){ const b = document.getElementById("mbox"); if (b && b.style){ b.style.width = ""; b.style.maxHeight = ""; b.style.padding = ""; } return _frCloseModal.apply(this, arguments); };
+/* ---- widget / clip kind swap. Every kind can become every other one, clips too. It lives in E.edits[uid] (kind / style, for a clip
+   midiclip / loop / Color) until the save, where payload.retype = {id: spec} says what the row becomes. A widget that is still new is
+   simply created as its new kind. Actions stay on their gesture. ---- */
+const FR_NONAME = ["rotaryencoder", "clipslicer"];                   // the kinds that keep no name in the file
+const FR_SWAPKEYS = ["kind", "style", "options", "titles", "count", "text", "midiclip", "loop", "filled", "content", "dial", "feedback", "toggle", "lab0"];
+const frNewKeys = kind=>clone((ADDK.find(d=>d.kind == kind) || {}).x || {});   // what a brand-new widget of this kind gets
+function frClipGid(it){                                               // the Color a widget gets when it becomes a clip: as a new clip on its page would
+  if (E.clipColour && mo(E.clipColour) && !isDelMx(E.clipColour)) return E.clipColour;
+  const t = itemsOf(it.page).find(x=>x.kind == "track" && trackGid(x));
+  return (t && trackGid(t)) || paletteOrder()[0] || null;
+}
+function frSwapEdit(uid, kk){                                         // the whole edit of one widget / clip after "make it a kk"
+  const b = rawOf(uid), cur = itemByUid(uid), e = Object.assign({}, E.edits[uid]);
+  if (e.lab0 !== undefined) e.label = e.lab0;                         // it was a rotary encoder in the draft: the name comes back
+  FR_SWAPKEYS.forEach(k=>{ delete e[k]; });
+  const parts = kk.split(":"), toClip = parts[0] == "track";
+  if (toClip !== (b.kind == "track")){ delete e.gid; delete e.group; delete e.color; }
+  if (kk === frKK(b)) return e;                                       // back to what it was
+  if (toClip){
+    const midi = parts[1] == "midi";
+    Object.assign(e, {kind:"track", style:null, midiclip:midi, loop:parts[2] == "loop"});
+    if (b.kind != "track" || midi != !!b.midiclip) Object.assign(e, {filled:false, content:"new, empty"});
+    if (cur.kind != "track" && b.kind != "track"){ const g = frClipGid(cur); e.gid = g; e.group = mxName(g); }
+  } else {
+    Object.assign(e, {kind:parts[0], style:parts[0] == "slider" ? parts[1] : null}, frNewKeys(parts[0]));
+    if (parts[0] == "slider") e.style = parts[1];
+  }
+  if (FR_NONAME.includes(parts[0])){ e.lab0 = e.label !== undefined ? e.label : b.label; e.label = ""; }   // no name in the file
+  else if (toClip && b.kind != "track" && !frLab(Object.assign({}, b, e))) { const g = e.gid !== undefined ? e.gid : frClipGid(cur); e.label = teNoName(g) ? "Clip" : mxName(g); }   // a clip without a name takes its Color's (a color word is no name)
+  return e;
+}
+function frRetypeSpec(uid){                                           // what an object of the FILE becomes, else null: {to, style?, midi?, loop?, ...the new kind's keys}
+  const b = BYUID[uid], e = E.edits[uid]; if (!b || !e || e.deleted) return null;
+  const it = itemByUid(uid), kk = frKK(it); if (kk === frKK(b)) return null;
+  let sp;
+  if (it.kind == "track") sp = {to:"track", midi:!!it.midiclip, loop:it.loop !== false};
+  else if (it.kind == "slider") sp = {to:"slider", style:kk.split(":")[1]};
+  else sp = Object.assign({to:it.kind}, frNewKeys(it.kind));
+  if (it.kind == "track" && b.kind != "track" && it.gid) sp.gid = String(it.gid);
+  return sp;
+}
+function frCopyFrom(a, it){                                           // "from" of a new widget: null when its source in the file is of another kind
+  if (a.from === undefined || a.from === null) return null;
+  const s = BYID[a.from] || BYUID[a.from]; return s && s.kind !== it.kind ? null : String(a.from);
 }
 function frRetypePayload(){ const out = {}; for (const uid in E.edits){ const sp = frRetypeSpec(uid); if (sp) out[uid] = sp; } return out; }
-function frSwapWords(b, sp){                                         // "swapped Audio loop → Audio one-shot" for the Changes list
-  if (sp.to == "track") return "swapped " + frKW(frKK(b)) + " → " + frKW(frKK(Object.assign({}, b, {loop:sp.loop})));
-  return "swapped " + frKW(b.kind == "slider" ? frKK(b) : b.kind) + " → " + frKW(sp.to == "slider" ? "slider:" + sp.style : sp.to);
-}
+function frSpecKind(sp){ return sp.to == "track" ? "track:" + (sp.midi ? "midi" : "audio") + ":" + (sp.loop ? "loop" : "oneshot") : sp.to == "slider" ? "slider:" + sp.style : sp.to; }
+function frSwapWords(b, sp){ return "swapped " + frKW(frKK(b)) + " → " + frKW(frSpecKind(sp)); }   // for the Changes list
 
 /* ---- build F: the types "Controller bindings" (TE-85) and "MIDI" (TE-103) ----
    Controller bindings: What = one controller; filters = its controls (tick list, Shift+click ticks a range), the target (Color / instrument / effect) and the message kind.
@@ -561,8 +1323,8 @@ const FR_BKINDS = [["cc", "CC"], ["note", "Note"], ["pc", "Program Change"]];
 function frIsBnd(){ return !!FR && (FR.type == "bindings" || FR.type == "midi"); }
 function frBkW(k){ const x = FR_BKINDS.find(y=>y[0] == k); return x ? x[1] : String(k || ""); }
 function frBndReset(all){                                             // the state of the two types (all = also the Replace fields)
-  FR.bctl = new Set(); FR.btg = ""; FR.bkind = ""; FR.blast = null; FR.mch = ""; FR.mkind = ""; FR.mnum = "";
-  if (all){ FR.rch = ""; FR.rnum = ""; FR.rmode = "set"; FR.rkind = ""; FR.rdest = ""; }
+  FR.bctl = new Set(); FR.bprof = ""; FR.btg = ""; FR.bkind = ""; FR.blast = null; FR.mch = ""; FR.mkind = ""; FR.mnum = "";
+  if (all){ FR.rch = ""; FR.rnum = ""; FR.rmode = "set"; FR.rkind = ""; FR.rdest = ""; FR.rtg = ""; FR.pmap = {}; }
 }
 function frTrigParse(t){                                              // raw trigger "[h:]<status><number>[<value>][#bank]" -> {pre, kind, off, ch, num, val, q}; null for other messages
   const m = String(t == null ? "" : t).match(/^([a-z]:)?([89abc])([0-9a-f])([0-9a-f]{2})([0-9a-f]{2})?(#[0-9a-f]+)?$/); if (!m) return null;
@@ -592,7 +1354,7 @@ function frTgOf(tok){                                                 // what a 
   tok = String(tok == null ? "" : tok).trim(); let m = tok.match(/^Group #(\d+)/);
   if (m) return {k:"c:" + m[1], g:"Colors", name:mxName(m[1])};
   m = tok.match(/^#(\d+)/); if (!m) return null;
-  const id = m[1], o = MO[id];
+  const id = m[1], o = mo(id);
   if (o){
     if (o.t == "Group") return {k:"c:" + id, g:"Colors", name:mxName(id)};
     if (o.t == "Effect") return {k:"x:" + id, g:"Effects", name:fxName(id) + fxLetter(id)};
@@ -603,27 +1365,82 @@ function frTgOf(tok){                                                 // what a 
   const gid = it.kind == "track" ? trackGid(it) : frItemColours(it)[0];
   return gid && MO[gid] ? {k:"c:" + gid, g:"Colors", name:mxName(gid)} : null;
 }
-function frBndRows(dev){                                              // one row per controller binding (dev = one controller, "" = all)
-  const out = [];
+function frBndRows(dev, o){                                           // one row per controller binding (dev = one controller, "" = all); o.split = one row per action, o.glob = global profiles too
+  const out = [], split = !!(o && o.split);
+  const row = (b, p, t, subs, ids, extra)=>{
+    const tgs = []; subs.forEach(sj=>sj.split(",").forEach(x=>{ const g = frTgOf(x); if (g && !tgs.some(y=>y.k == g.k)) tgs.push(g); }));
+    return Object.assign({hw:true, bnd:true, b:b, prof:b.prof, dev:b.dev, device:b.device, i:b.i, p:p, trig:t, ctl:frCtlOf(b, p), tgs:tgs,
+      subj:subs.filter(x=>x).join(", "), subs:subs, act:ids.join(", "), old:"", tok:""}, extra); };
   HW.forEach(b=>{ if (dev && b.device !== dev) return;
     const t = frBndCur(b), p = frTrigParse(t); if (!p) return;
-    const subs = (b.acts || []).map(a=>String(hwCurSubj(b, a.j) == null ? "" : hwCurSubj(b, a.j)));
-    const tgs = []; subs.forEach(sj=>sj.split(",").forEach(x=>{ const g = frTgOf(x); if (g && !tgs.some(y=>y.k == g.k)) tgs.push(g); }));
-    const ids = []; (b.acts || []).forEach(a=>{ if (a.id && ids.indexOf(a.id) < 0) ids.push(a.id); });
-    out.push({hw:true, bnd:true, key:hwBaseKey(b), b:b, prof:b.prof, dev:b.dev, device:b.device, i:b.i, p:p, trig:t, ctl:frCtlOf(b, p), tgs:tgs,
-      subj:subs.filter(x=>x).join(", "), act:ids.join(", "), old:"", tok:""}); });
+    const subj = a=>String(hwCurSubj(b, a.j) == null ? "" : hwCurSubj(b, a.j));
+    const gone = a=>{ const k = hwBaseKey(b) + "\u0000" + a.j, e = (E.hwd || {})[k] || (E.hw || {})[k]; return !!(e && e.del); };
+    const acts = (b.acts || []).filter(a=>!gone(a));
+    if (split) acts.forEach(a=>out.push(row(b, p, t, [subj(a)], a.id ? [a.id] : [], {key:hwBaseKey(b), j:a.j, params:a.params || {}})));
+    else out.push(row(b, p, t, acts.map(subj), [...new Set(acts.map(a=>a.id).filter(Boolean))], {key:hwBaseKey(b)}));
+  });
+  if (o && o.glob) frGlobals().forEach(g=>{ if (dev && g.device !== dev) return;
+    g.trigs().forEach((trig, i)=>{ const p = frTrigParse(trig); if (!p) return;
+      const L = frGlobActs(g, trig), b = {prof:g.name + " (global)", dev:"", device:g.device, trig:trig, i:i};
+      const mk = (acts, extra)=>row(b, p, trig, acts.map(x=>frGlobSubj(x)), [...new Set(acts.map(x=>x.id))], Object.assign({glob:g.path, key:"g\u0000" + g.path + "\u0000" + trig}, extra));
+      if (split) L.forEach((x, n)=>out.push(mk([x], {j:n, gl:x, params:x.wa ? {"Widget Action":x.wa} : {}})));
+      else if (L.length) out.push(mk(L, {}));
+    });
+  });
   return out;
 }
-function frBndDevices(){                                              // the controllers that have bindings in this project: [[device, name]]
-  const seen = [], out = []; HW.forEach(b=>{ if (seen.indexOf(b.device) < 0 && frTrigParse(b.trig)){ seen.push(b.device); out.push([b.device, frCtlLabel(b.device)]); } });
+function frBndGlob(){ return !!FR && FR.type == "bindings"; }
+function frBndDevices(){                                              // the controllers that have bindings in this project (global profiles count for Controller bindings): [[device, name]]
+  const seen = [], out = [], add = (device, trig)=>{ if (seen.indexOf(device) < 0 && frTrigParse(trig)){ seen.push(device); out.push([device, frCtlLabel(device)]); } };
+  HW.forEach(b=>add(b.device, b.trig));
+  if (frBndGlob()) frGlobals().forEach(g=>g.trigs().forEach(t=>add(g.device, t)));
   return out.sort((a, b)=>String(a[1]).toLowerCase() < String(b[1]).toLowerCase() ? -1 : 1);
 }
+/* global profiles (outside the .lpproj, actions name widgets by position): read like the Controllers page does, pending edits on top */
+let FR_GLOB = null;
+function frGlobals(){
+  if (FR_GLOB) return FR_GLOB;
+  const post = (op, body)=>{ try { const x = new XMLHttpRequest(); x.open("POST", "/api/globals/" + op, false); x.setRequestHeader("X-TE", "1"); x.setRequestHeader("Content-Type", "application/json");
+    x.send(JSON.stringify(body)); return x.status === 200 ? JSON.parse(x.responseText) : null; } catch (e) { return null; } };
+  const get = k=>{ try { return JSON.parse(localStorage.getItem(k) || "[]") || []; } catch (e) { return []; } };
+  const all = post("all", {}), items = ((all && all.ok && all.items) || []).filter(g=>g.ok), unl = get("te.globals.unloaded");
+  get("te.globals.extra").forEach(path=>{ if (unl.indexOf(path) < 0 && !items.some(g=>g.path === path)){ const g = post("read", {path:path}); if (g && g.ok) items.push(g); } });
+  return FR_GLOB = items.filter(g=>unl.indexOf(g.path) < 0).map(frGlobWrap);
+}
+function frGlobWrap(g){
+  const orig = new Map(); (g.rows || []).forEach(r=>{ const L = orig.get(r.trig) || []; orig.set(r.trig, L); r.actions.forEach(a=>L.push(a)); });
+  const pend = ()=>(((E.ctrlGlobals || {})[g.path]) || {}).edits || [];
+  return {path:g.path, name:g.name, device:g.device, token:g.token, pages:g.pages || [], orig:orig,
+    trigs:()=>{ const out = new Set(orig.keys()); pend().forEach(e=>{ if (e.remove) out.delete(e.trig); else out.add(e.trig); }); return [...out]; }};
+}
+function frGlobActs(g, trig){                                         // the actions of one trigger as they would be saved: [{spec, id, subj, wa, pos, editable}]
+  const orig = g.orig.get(trig) || [], e = ((((E.ctrlGlobals || {})[g.path]) || {}).edits || []).find(x=>x.trig === trig);
+  const file = (a, spec)=>({spec:spec, id:a.id, subj:a.subj || "", wa:a.wa || "", pos:a.target ? a.target.pos : null, editable:!!a.editable});
+  if (!e) return orig.map((a, j)=>file(a, {keep:j}));
+  if (e.remove) return [];
+  return (e.actions || []).map(s=>{
+    if (s.keep != null){ const a = (s.from != null ? g.orig.get(s.from) || [] : orig)[s.keep] || {}, x = file(a, s); if (s.pos) x.pos = s.pos; if (s.wa) x.wa = s.wa; return x; }
+    if (s.make == "action") return {spec:s, id:s.id, subj:s.subj || "", wa:"", pos:null, editable:false};
+    return {spec:s, id:s.make == "clip" ? "Track Play/Stop" : "Trigger Widget", subj:"", wa:s.wa || "", pos:s.pos, editable:true}; });
+}
+function frGlobSubj(x){                                               // the target in the project's own words: "#id" of the widget at that position, a Color by name
+  if (x.pos){ const pg = frGlobals().map(g=>g.pages).find(p=>p.length) || [], P = pg[x.pos[1]], id = P && P.ids && P.ids[x.pos[0]] && P.ids[x.pos[0]][x.pos[2]];
+    return id != null ? "#" + id : "widget that is not there"; }
+  const m = String(x.subj).match(/^Group (.+)$/);
+  if (m){ const id = mxColours().find(i=>!teNoName(i) && mxName(i) === m[1]); if (id) return "Group #" + id; }
+  return String(x.subj || "");
+}
+function frGlobPos(g, id){                                            // [type, page, n] of a widget / clip of the file, else null
+  for (let i = 0; i < g.pages.length; i++){ const ids = g.pages[i].ids || {};
+    for (const t in ids){ const n = ids[t].map(String).indexOf(String(id)); if (n >= 0) return [t, i, n]; } }
+  return null;
+}
 function frBndCtls(){                                                 // the controls of the picked controller that have a binding: [{key, name}] in the controller's own order
-  const m = {}; frBndRows(FR.find).forEach(r=>{ if (!m[r.ctl.key]) m[r.ctl.key] = r.ctl; });
+  const m = {}; frBndScoped(frBndRows(FR.find, {glob:frBndGlob()})).forEach(r=>{ if (!m[r.ctl.key]) m[r.ctl.key] = r.ctl; });
   return Object.keys(m).map(k=>m[k]).sort((a, b)=>a.ord - b.ord || (String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1));
 }
 function frBndTargets(){                                              // [[key, name, group]] of what the picked controller's bindings drive
-  const m = {}; frBndRows(FR.find).forEach(r=>r.tgs.forEach(t=>{ m[t.k] = t; }));
+  const m = {}; frBndScoped(frBndRows(FR.find, {glob:frBndGlob()})).forEach(r=>r.tgs.forEach(t=>{ m[t.k] = t; }));
   const G = ["Colors", "Instruments", "Effects"];
   return Object.keys(m).map(k=>m[k]).sort((a, b)=>G.indexOf(a.g) - G.indexOf(b.g) || (String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1)).map(t=>[t.k, t.name, t.g]);
 }
@@ -636,20 +1453,68 @@ function frBndTickCtl(idx, on, shift){                                // tick / 
   if (FR.find) frFind();
 }
 /* MIDI: the send side (Send MIDI actions) and the receive side (controller bindings) */
+/* MIDI destinations and sources (TE-115). What a Send MIDI action stores, as Loopy writes it: a port "Endpoint:<id>::<name>", a MIDI Color "Group #<id>",
+   an AUv3 (instrument or MIDI plugin) "Plugin:#<audio unit id>,0,0". An input (controller, port without an output in the file, on-screen keyboard) has
+   no such value: it is listed for finding and greyed for replacing. */
+const FR_MIDGRPS = ["MIDI Colors", "MIDI plugins", "Instruments", "Ports", "Controllers", "Other"];
+function frPlugStrip(au){                                             // the strip of an AUv3 by its audio unit id: the instrument first, else the MIDI plugin
+  if (!au) return null;
+  return frStripIds("PluginAudioSource").concat(frStripIds("PluginMIDISource")).find(i=>mo(i).au === au) || null;
+}
+function frColName(id){ return String(mxName(id)); }
 function frEpName(subj){
+  const s = String(subj), g = s.match(/^Group #(\d+)$/), p = s.match(/^Plugin:#([^,]+),0,0$/);
+  if (g && mo(g[1])) return frColName(g[1]);
+  const id = p ? frPlugStrip(p[1]) : null; if (id) return mxName(id) + fxLetter(id);       // the draft's name, so a swapped plugin shows its new one
   const m = (RT.midiOut || []).find(x=>x.subj == subj); let n = m ? m.name : (ACT.names || {})[subj];
-  if (!n){ const s = String(subj).match(/^[A-Za-z]+:[^:]*::(.*)$/); n = s ? s[1] : String(subj); }
+  if (!n){ const e = s.match(/^[A-Za-z]+:[^:]*::(.*)$/); n = e ? e[1] : (g ? "deleted Color" : p ? "plugin not in the project" : s); }
   return String(n).replace(/^MIDI out:\s*/, "");
 }
+function frMidColours(rows){                                          // the MIDI Colors: a MIDI source or destination, a MIDI clip, a Send MIDI action or a controller profile
+  const ids = new Set(), add = i=>{ if (i != null && (mo(String(i)) || {}).t == "Group") ids.add(String(i)); };
+  (RT.colors || []).forEach(c=>{ if (c.midi) add(c.id); });
+  Object.keys(MO).concat(Object.keys(teMxAdd())).forEach(k=>{ const o = mo(k); if (o && !isDelMx(k) && (o.t == "GroupMIDISource" || o.t == "GroupMIDIDestination")) add(o.group); });
+  frAllUids().forEach(u=>{ const it = itemByUid(u); if (it && it.kind == "track" && it.midiclip && !(E.edits[u] && E.edits[u].deleted)) add(trackGid(it)); });
+  rows.forEach(r=>{ const m = String(r.dest || "").match(/^Group #(\d+)$/); if (m) add(m[1]); });
+  HW.forEach(b=>{ const m = String(b.dev).match(/^Group#(\d+)\./); if (m) add(m[1]); });
+  const gone = new Set((E.deletedGroups || []).map(x=>String((x && x.id) || x)));   // also a Color that has no mixer strip
+  return [...ids].filter(i=>!gone.has(i) && !isDelMx(i));
+}
+function frMidList(rows){                                             // [{key, name, grp, subj, devs, why}]: every destination and source of the project; why = not a destination
+  const out = [], used = new Set();                                   // used = controller names already in an entry
+  const devs = [...new Set(HW.map(b=>b.device))];
+  const add = (grp, name, subj, dv, why, id)=>{ const e = {grp:grp, name:name, subj:subj || null, devs:dv || [], why:why || ""};
+    e.key = e.subj ? "o:" + e.subj : id ? "n:" + id : "s:" + (e.devs[0] || name); e.devs.forEach(d=>used.add(d)); out.push(e); return e; };
+  const bySubj = s=>out.find(e=>e.subj === s);
+  frMidColours(rows).forEach(id=>{ const dv = devs.filter(d=>HW.some(b=>b.device === d && String(b.dev).indexOf("Group#" + id + ".") === 0));
+    add("MIDI Colors", frColName(id), isNewMx(id) ? null : "Group #" + id, dv, isNewMx(id) ? "new: save first" : "", isNewMx(id) ? id : ""); });
+  [["PluginAudioSource", "Instruments"], ["PluginMIDISource", "MIDI plugins"]].forEach(([t, grp])=>{ frStripIds(t).forEach(i=>{ const au = mo(i).au || "";
+    if (au && bySubj("Plugin:#" + au + ",0,0")) return;               // an instrument that is also a MIDI plugin is one destination
+    const name = mxName(i) + fxLetter(i);
+    add(grp, name, au ? "Plugin:#" + au + ",0,0" : null, devs.filter(d=>d === name), au ? "" : "new: save first", au ? "" : i); }); });
+  const port = (subj, name)=>{ if (!bySubj(subj)) add(devs.indexOf(name) >= 0 ? "Controllers" : "Ports", name, subj, devs.filter(d=>d === name)); };
+  (RT.midiPorts || []).forEach(p=>port(p.subj, p.name));
+  (RT.midiOut || []).map(m=>m.subj).concat(rows.filter(r=>r.dir == "send").map(r=>r.dest)).forEach(s=>{ if (/^Endpoint:/.test(s)) port(s, frEpName(s)); });
+  frStripIds("CoreMIDISource").forEach(i=>{ const name = mxName(i), e = out.find(x=>(x.grp == "Ports" || x.grp == "Controllers") && x.name === name);
+    if (e){ if (e.devs.indexOf(name) < 0) e.devs.push(name); return; }
+    add(devs.indexOf(name) >= 0 ? "Controllers" : "Ports", name, null, [name], "input only, no output in this file"); });
+  frStripIds("KeyboardMIDISource").forEach(i=>add("Controllers", mxName(i), null, [mxName(i)], "input only"));
+  devs.forEach(d=>{ if (!used.has(d)) add("Controllers", frCtlLabel(d), null, [d], "input only, no output in this file"); });
+  rows.forEach(r=>{ if (r.dir != "send" || !r.dest || bySubj(r.dest)) return;               // whatever else an action sends to
+    const p = String(r.dest).match(/^Plugin:#([^,]+),/), gone = p && Object.keys(MO).some(k=>isDelMx(k) && MO[k].au === p[1]);
+    add("Other", frEpName(r.dest), r.dest, [], gone ? "removed" : /^Group #/.test(r.dest) && !/:/.test(r.dest) ? "deleted Color" : ""); });
+  return out.sort((a, b)=>FR_MIDGRPS.indexOf(a.grp) - FR_MIDGRPS.indexOf(b.grp) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+}
+function frMidHit(r, e){ return r.dir == "send" ? !!e.subj && r.dest === e.subj : e.devs.indexOf(r.device) >= 0; }
 function frMidMsg(params){                                            // {kind, ch, num, m} of a Send MIDI message, or null when it is a custom message
   const p = params || {}; if (p["Message Is Custom"] === true || !p.Message) return null;
   const m = midiDecode(String(p.Message));
   return {kind:m.t == 9 || m.t == 8 ? "note" : m.t == 11 ? "cc" : m.t == 12 ? "pc" : "", ch:m.ch, num:m.d1, m:m};
 }
-function frMidRows(){
+function frMidRows(all){                                              // all = the whole project whatever the popup's scope (the lists of destinations)
   const out = [];
   frEach((uid, it, bi, ai, b, a)=>{ if (a.act !== "Send MIDI") return;
-    const r = frARow(uid, bi, ai, b, a); r.mid = true; r.dir = "send"; r.dest = r.old; r.msg = frMidMsg(a.p); r.tok = r.old; out.push(r); });
+    const r = frARow(uid, bi, ai, b, a); r.mid = true; r.dir = "send"; r.dest = r.old; r.msg = frMidMsg(a.p); r.tok = r.old; out.push(r); }, all);
   HW.forEach(b=>(b.acts || []).forEach(a=>{ if (a.id !== "Send MIDI") return;
     const cur = String(hwCurSubj(b, a.j) == null ? "" : hwCurSubj(b, a.j));
     out.push({hw:true, mid:true, dir:"send", fixed:true, key:hwBaseKey(b) + "\u0000" + a.j, prof:b.prof, dev:b.dev, device:b.device, i:b.i, j:a.j, trig:hwTrig(b.trig), act:"Send MIDI",
@@ -657,16 +1522,9 @@ function frMidRows(){
   frBndRows("").forEach(r=>{ r.mid = true; r.dir = "recv"; out.push(r); });
   return out;
 }
-function frMidWhat(){                                                 // [[value, name, group]]: the destinations the actions send to, the controllers that send in
-  const out = [], seen = {};
-  frMidRows().forEach(r=>{ if (r.dir == "send" && r.dest && !seen["o:" + r.dest]){ seen["o:" + r.dest] = 1; out.push(["o:" + r.dest, frEpName(r.dest), "Destinations (send)"]); } });
-  const dv = frBndDevices().map(d=>["s:" + d[0], d[1], "Sources (receive)"]);
-  return out.sort((a, b)=>String(a[1]).toLowerCase() < String(b[1]).toLowerCase() ? -1 : 1).concat(dv);
-}
-function frMidSide(r){
-  if (FR.find.indexOf("o:") == 0) return r.dir == "send" && r.dest == FR.find.slice(2);
-  if (FR.find.indexOf("s:") == 0) return r.dir == "recv" && r.device == FR.find.slice(2);
-  return false;
+function frMidWhat(){                                                 // [[value, name (hits), group]]
+  const every = frMidRows(true), rows = frSelOn() ? frMidRows().filter(r=>!r.hw && r.dir == "send") : every;
+  return frMidList(every).map(e=>[e.key, e.name + " (" + rows.filter(r=>frMidHit(r, e)).length + ")", e.grp]);
 }
 function frMidInfo(r){ return r.dir == "recv" ? r.p : r.msg; }        // {kind, ch, num} of a row, or null (a custom message)
 function frBndOk(r){                                                  // the filters of the two types
@@ -678,29 +1536,111 @@ function frBndOk(r){                                                  // the fil
   }
   if (FR.bctl && FR.bctl.size && !FR.bctl.has(r.ctl.key)) return false;
   if (FR.btg && !r.tgs.some(t=>t.k === FR.btg)) return false;
+  if (FR.type == "bindings" && !frNameOk(r.tgs.map(t=>t.name), "tname")) return false;
   if (FR.bkind && r.p.kind !== FR.bkind) return false;
+  if (FR.fst && !frStripOk(r, FR.fst)) return false;
+  if (FR.bprof && r.prof !== FR.bprof) return false;
   return true;
 }
 /* the plan of a Replace: what every ticked row becomes, and whether it may run */
+function frBndId(r){ return r.glob ? r.key : hwBaseKey(r.b); }         // one binding (several rows when it has several actions)
+function frBndLocked(r){                                              // a binding another staged change already rewrites
+  if (r.glob) return "";
+  const all = Object.assign({}, E.hw || {}, E.hwd || {}), e = all["prof\u0000" + r.prof];
+  if (e && (e.pop == "delete" || e.pop == "rename")) return "profile renamed or deleted: save first";
+  return all["set\u0000" + r.prof + "\u0000" + r.dev + "\u0000" + r.b.trig] ? "changed on the Controllers page: save first" : "";
+}
+const FR_CLIPACTS = ["Track Play/Stop", "Track Record/Stop", "Clear Track", "Track Parameter", "Show Track Editor"];   // controller actions that need a clip
+function frWaOk(kind, wa){                                            // does a controller send this widget action to this kind of widget
+  if (kind == "button") return ["Press", "Release", "Long Press", "Hold", "Double-Tap", "Toggle"].indexOf(wa) >= 0;
+  if (kind == "slider") return wa == "Value";
+  if (kind == "xypad") return wa == "Y-Value";
+  return (kind == "buttongrid" || kind == "clipslicer") && /^Press#\d+$/.test(wa);
+}
+const FR_GKINDS = {ButtonWidget:"button", SliderWidget:"slider", XYPadWidget:"xypad", ButtonGridWidget:"buttongrid", ClipSlicerWidget:"clipslicer"};
+function frBndNoTarget(r){                                            // why this hit's target cannot change at all
+  const l = frBndLocked(r); if (l) return l;
+  if (r.glob) return r.gl && r.gl.editable ? "" : "global profile: this target stays";
+  return r.subj ? "" : "has no target";
+}
+function frBndFits(r){                                                // value -> can this hit's action drive it
+  if (r.glob){ const g = frGlobals().find(x=>x.path === r.glob);
+    return v=>{ const m = String(v).match(/^#(\d+)$/), pos = m && g ? frGlobPos(g, m[1]) : null; if (!pos) return false;
+      return r.act == "Track Play/Stop" ? pos[0] == "Track" : pos[0] != "Track" && frWaOk(FR_GKINDS[pos[0]], r.gl.wa); }; }
+  const a = {act:r.act, p:r.params || {}, subj:r.subj};
+  if (r.act == "Trigger Widget") return v=>{ const m = String(v).match(/^#(\d+)$/), it = m ? BYID[m[1]] : null;
+    return !!it && frWaOk(it.kind, String((r.params || {})["Widget Action"] || "")); };
+  if (FR_CLIPACTS.indexOf(r.act) >= 0) return v=>/^#\d+$/.test(v) && (RT.clips || []).some(c=>"#" + c.id === v);
+  const toks = String(r.subj).split(",").filter(Boolean);
+  return fxFitFn([{a:a, total:toks.length, old:fxBase(toks[0])}]);
+}
+function frBndTgFit(rows){                                            // the picker offers a target when at least one ticked hit can take it
+  const fits = rows.map(r=>frBndFits(r));
+  return v=>v === "@midi" ? rows.some(r=>r.act == "Send MIDI") : fits.some(f=>f(v));
+}
+function frBndTickedOpen(){ return frShown().filter(x=>FR.tick.has(x.i) && x.r.bnd && !frBndNoTarget(x.r)).map(x=>x.r); }
+function frBndPars(r){                                                // the parameters one hit names: [{tok, name, src}]
+  const toks = String(r.subj).split(",").map(x=>x.trim()).filter(Boolean), out = [];
+  toks.forEach(t=>{ const m = t.match(/^#\d+:(.+)$/); if (m && m[1] !== "AUDIO") out.push({tok:t, name:m[1], src:"subj"}); });
+  const p = (r.params || {}).Parameter;
+  if (!out.length && toks.length == 1 && p !== undefined && p !== null && p !== "") out.push({tok:toks[0], name:String(p), src:"p"});
+  return out;
+}
+function frBndLines(){                                                // the parameter table: one line per old parameter of the hits that can take the new target
+  if (!FR.rtg) return [];
+  const rows = [];
+  frBndTickedOpen().filter(r=>frBndFits(r)(FR.rtg) && r.subj !== FR.rtg).forEach(r=>frBndPars(r).forEach(x=>rows.push({par:{name:x.name, src:x.src}, old:fxBase(x.tok)})));
+  return fxLines(rows);
+}
+const frBndParVal = L=>frMatchParam(L.name, fxKnownParams(FR.rtg, L.src, L), (FR.pmap || {})[L.k], L.olds, FR.rtg);
+function frBndNewTarget(r, lines){                                    // what New target does to one hit: {subj} / {del} / {skip: why} / {block: why}
+  const v = FR.rtg, no = frBndNoTarget(r); if (no) return {skip:no};
+  if (!frBndFits(r)(v)){ const T = fxTarget(v); return {skip:"can't point at " + (T ? T.label.replace(/^Colour /, "Color ") : "this target")}; }
+  if (r.glob){ const g = frGlobals().find(x=>x.path === r.glob), pos = frGlobPos(g, v.slice(1)); return "#" + v.slice(1) === r.subj ? {skip:"stays as it is"} : {subj:v, pos:pos}; }
+  const toks = String(r.subj).split(",").map(x=>x.trim()).filter(Boolean), pars = frBndPars(r), out = [];
+  if (toks.length == 1 && fxBase(toks[0]) === v) return {skip:"stays as it is"};
+  for (const t of toks){
+    const x = pars.find(y=>y.tok === t);
+    let n = v + (!x && /:AUDIO$/.test(t) && /^Group #/.test(v) ? ":AUDIO" : "");
+    if (x){ const L = lines.find(l=>l.k === x.src + "|" + x.name.toLowerCase()), p = L ? frBndParVal(L) : "";
+      if (!p) return {block:"pick a parameter"};
+      if (p === FR_DEL){ if (toks.length == 1) return {del:true}; continue; }
+      if (x.src == "subj") n = v + ":" + p;
+      else if (p.toLowerCase() != x.name.toLowerCase()) return {skip:"its parameter can't change in a binding"}; }
+    if (out.indexOf(n) < 0) out.push(n);
+  }
+  if (!out.length) return {del:true};
+  return out.join(",") === toks.join(",") ? {skip:"stays as it is"} : {subj:out.join(",")};
+}
 function frBndPlan(){
-  const out = {by:{}, n:0, bad:0, clash:"", skipped:0, ok:false};
+  const out = {by:{}, n:0, bad:0, clash:"", why:"", skipped:0, ok:false};
   if (!frIsBnd() || !FR.rows.length) return out;
-  const isB = FR.type == "bindings", ch = FR.rch ? +FR.rch : 0, kind = isB ? (FR.rkind || "") : "", dest = !isB ? (FR.rdest || "") : "";
+  const isB = FR.type == "bindings", ch = FR.rch ? +FR.rch : 0, kind = isB ? (FR.rkind || "") : "", dest = !isB ? (FR.rdest || "") : "", tg = isB ? (FR.rtg || "") : "";
   const raw = String(FR.rnum == null ? "" : FR.rnum).trim(), nv = raw === "" || isNaN(parseInt(raw, 10)) ? null : parseInt(raw, 10), add = FR.rmode == "add";
-  const anyField = !!(ch || kind || dest || nv !== null);
+  const msgAsked = !!(ch || kind || nv !== null), anyField = !!(msgAsked || dest || tg);
   const final = {};                                                   // file -> [trigger of every binding after the replace]
-  const recv = [], shown = new Set(frShown().map(x=>x.i));            // only rows the filters let through are replaced
+  const recv = [], seen = new Set(), shown = new Set(frShown().map(x=>x.i));   // only rows the filters let through are replaced
+  const lines = tg ? frBndLines() : [];
   FR.rows.forEach((r, i)=>{ if (!FR.tick.has(i) || !shown.has(i)) return;
     if (r.bnd){                                                       // a controller binding (Controller bindings type, or the receive side of MIDI)
-      const np = Object.assign({}, r.p); let touched = false;
-      if (ch && ch !== np.ch){ np.ch = ch; touched = true; }
-      if (nv !== null){ const n = add ? np.num + nv : nv; if (n !== np.num){ np.num = n; touched = true; } }
-      if (kind && kind !== np.kind){ np.kind = kind; np.off = false; touched = true; }
-      if (!touched) return;
-      if (np.num < 0 || np.num > 127){ out.bad++; out.by[i] = {bad:"out of range", msg:frMsgWords(r.p)}; return; }
-      const nt = frTrigBuild(np);
-      if (nt === r.trig) return;
-      out.by[i] = {trig:nt, msg:frMsgWords(np), kind:"bnd"}; recv.push(r); out.n++;
+      const o = {kind:"bnd"};
+      if (msgAsked){
+        const np = Object.assign({}, r.p); let touched = false;
+        if (ch && ch !== np.ch){ np.ch = ch; touched = true; }
+        if (nv !== null){ const n = add ? np.num + nv : nv; if (n !== np.num){ np.num = n; touched = true; } }
+        if (kind && kind !== np.kind){ np.kind = kind; np.off = false; touched = true; }
+        const no = !touched ? "" : r.glob ? "global profile: its message stays" : frBndLocked(r)
+          || (FR.rows.some((x, j)=>x.bnd && !(FR.tick.has(j) && shown.has(j)) && frBndId(x) === frBndId(r)) ? "tick all its actions to change the message" : "");
+        if (no) o.msgWhy = no;
+        else if (touched){
+          if (np.num < 0 || np.num > 127){ out.bad++; out.by[i] = {bad:"out of range", msg:frMsgWords(r.p)}; return; }
+          const nt = frTrigBuild(np);
+          if (nt !== r.trig){ o.trig = nt; o.msg = frMsgWords(np); if (!seen.has(frBndId(r))){ seen.add(frBndId(r)); recv.push(r); } } }
+      }
+      if (tg){ const t = frBndNewTarget(r, lines);
+        if (t.block) out.why = 'No parameter of the new target matches: pick one in the table.';
+        if (t.skip || t.block) o.tgWhy = t.skip || t.block; else o.tg = t; }
+      if (o.trig || o.tg){ out.by[i] = o; out.n++; } else if (o.msgWhy || o.tgWhy) out.by[i] = o;
     } else {                                                          // a Send MIDI action
       const e = {}; let touched = false;
       if (dest && dest !== r.dest){ e.dest = dest; touched = true; }
@@ -720,24 +1660,52 @@ function frBndPlan(){
     const files = {}; recv.forEach(r=>{ files[frBndFileKey(r)] = 1; });
     HW.forEach(b=>{ const f = b.prof + "\u0000" + b.dev; if (!files[f]) return;
       const t = frBndCur(b); (final[f] = final[f] || []).push(t); });
-    FR.rows.forEach((r, i)=>{ const o = out.by[i]; if (!o || o.kind != "bnd") return; const f = frBndFileKey(r), L = final[f];
-      L.splice(L.indexOf(r.trig), 1, o.trig); });                     // the row's trigger now reads as its new one
+    recv.forEach(r=>{ const o = out.by[FR.rows.indexOf(r)], L = final[frBndFileKey(r)];
+      L.splice(L.indexOf(r.trig), 1, o.trig); });                     // the binding's trigger now reads as its new one
     recv.forEach(r=>{ if (out.clash) return; const f = frBndFileKey(r), o = out.by[FR.rows.indexOf(r)];
       if (final[f].filter(t=>t === o.trig).length > 1) out.clash = frCtlLabel(r.device) + " · " + r.prof + ": " + o.msg; });
   }
-  out.ok = anyField && out.n > 0 && !out.bad && !out.clash;
+  out.ok = anyField && out.n > 0 && !out.bad && !out.clash && !out.why;
   return out;
 }
 function frBndFileKey(r){ return r.prof + "\u0000" + r.dev; }
+function frBndTgHTML(){                                               // New target + the parameter table
+  const rows = frBndTickedOpen(), fit = frBndTgFit(rows);
+  let h = '<div class="k">New target</div>' + frPickerHTML("frrtg", "targets", {any:false, extra:fxExtraTargets(), fit:v=>v === "@midi" ? fit(v) : v === FR.rtg || fit(v)})
+    .replace("- pick one from this project -", "- unchanged -");
+  const lines = frBndLines();
+  if (lines.length) h += frParamTableHTML(lines, {known:L=>fxKnownParams(FR.rtg, L.src, L), val:frBndParVal, label:(n, L, isNew)=>fxParamWord(n, isNew ? [FR.rtg] : L.olds), skip:false});
+  return h;
+}
+function frBndTgFill(){
+  const box = document.getElementById("frrtgbox"); if (!box) return;
+  box.innerHTML = frBndTgHTML();
+  const e = document.getElementById("frrtg");
+  if (e){ e.value = FR.rtg || ""; e.onchange = ()=>{ FR.rtg = e.value; FR.pmap = {}; frDraw(); }; }
+  box.querySelectorAll("[data-frl]").forEach(c=>c.onchange = ()=>{ FR.pmap = FR.pmap || {}; FR.pmap[c.dataset.frl] = c.value; frDraw(); });
+}
 function frBndRepHTML(go){                                            // the Replace panel of the two types
   const sel = (id, opts, cur)=>'<select id="'+id+'" style="'+FR_SELCSS+'">'+opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(cur) == String(o[0]) ? " selected" : "")+'>'+esc(o[1])+'</option>').join("")+'</select>';
   const chs = [["", "- unchanged -"]].concat(Array.from({length:16}, (_, j)=>[String(j + 1), String(j + 1)]));
   let h = '<div class="k">MIDI channel</div>' + sel("frrch", chs, FR.rch)
     + '<div class="k">Number</div><div style="display:flex;gap:4px">' + sel("frrmode", [["set", "set to"], ["add", "move by"]], FR.rmode)
     + '<input type="number" id="frrnum" value="'+esc(FR.rnum || "")+'" style="'+FR_SELCSS+'"></div>';
-  if (FR.type == "bindings") h += '<div class="k">Message kind</div>' + sel("frrkind", [["", "- unchanged -"]].concat(FR_BKINDS), FR.rkind);
-  else h += '<div class="k">Destination</div>' + sel("frrdest", [["", "- unchanged -"]].concat((RT.midiOut || []).map(m=>[m.subj, frEpName(m.subj)])), FR.rdest);
+  if (FR.type == "bindings") h += '<div class="k">Message kind</div>' + sel("frrkind", [["", "- unchanged -"]].concat(FR_BKINDS), FR.rkind) + '<div id="frrtgbox"></div>';
+  else h += '<div class="k">Destination</div>' + frMidDestHTML();
   return h + go;
+}
+function frMidDests(){ return frMidList(frMidRows(true)); }               // every MIDI destination of the project: type MIDI, the Actions tab and the target pickers
+function frMidOptionsHTML(L, cur){                                    // the grouped entries; one that cannot be sent to is greyed with the reason
+  return FR_MIDGRPS.filter(g=>L.some(e=>e.grp == g)).map(g=>'<optgroup label="'+esc(g)+'">' + L.filter(e=>e.grp == g).map(e=>{
+    const off = e.why || !e.subj, v = e.subj || e.key, on = e.subj && cur === e.subj ? " selected" : "";
+    return '<option value="'+esc(v)+'"'+(off ? " disabled" : "")+on+'>'+esc(off ? e.name + " (" + (e.why || "no output") + ")" : e.name)+'</option>'; }).join("") + '</optgroup>').join("");
+}
+function frMidSelectHTML(cur){                                        // the Actions tab: a stored target that is not in the list stays visible, and selected
+  const L = frMidDests(), s = String(cur == null ? "" : cur);
+  return (L.some(e=>e.subj === s) ? "" : '<option value="'+esc(s)+'" selected>'+esc(s ? frEpName(s) : "- pick one -")+'</option>') + frMidOptionsHTML(L, s);
+}
+function frMidDestHTML(){                                            // type MIDI: the new destination
+  return '<select id="frrdest" style="'+FR_SELCSS+'"><option value="">- unchanged -</option>' + frMidOptionsHTML(frMidDests(), FR.rdest) + '</select>';
 }
 function frBndRepWire(){
   if (!frIsBnd()) return;
@@ -745,21 +1713,24 @@ function frBndRepWire(){
   [["frrch", "rch"], ["frrmode", "rmode"], ["frrnum", "rnum"], ["frrkind", "rkind"], ["frrdest", "rdest"]].forEach(x=>{ const e = $(x[0]); if (e) e.onchange = e.oninput = ()=>{ FR[x[1]] = e.value; frDraw(); }; });
 }
 function frBndFilters(fsel){                                          // the filter block of the two types
-  const lab = (t, inner)=>'<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span class="k" style="margin:0">'+t+'</span>'+inner+'</div>';
+  const lab = (t, inner)=>'<div style="display:flex;flex-direction:column;min-width:0"><span class="k" style="margin:0;font-size:11px;color:var(--dim)">'+t+'</span>'+inner+'</div>';
   const kinds = [["", "any"]].concat(FR_BKINDS);
   if (FR.type == "midi"){
-    return '<div id="frfilters" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:start">'
+    return '<div id="frfilters" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;align-items:start">'
       + lab("Channel", fsel("frfmc", [["", "any"]].concat(Array.from({length:16}, (_, j)=>[String(j + 1), String(j + 1)])), FR.mch))
       + lab("Message kind", fsel("frfmk", kinds, FR.mkind))
-      + lab("Number", '<input type="number" id="frfmn" value="'+esc(FR.mnum || "")+'" style="min-width:0;background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px;padding:3px">') + '</div>';
+      + lab("Number", '<input type="number" id="frfmn" value="'+esc(FR.mnum || "")+'" style="'+FR_INCSS+'">')
+      + '<div style="opacity:.4">' + lab("Target strip", fsel("frfst", [["", "Any"]], "", true)) + '</div></div>';
   }
   const tg = frBndTargets(), grps = []; tg.forEach(t=>{ if (grps.indexOf(t[2]) < 0) grps.push(t[2]); });
-  const tsel = '<select id="frfbt" style="min-width:0;max-width:100%"><option value="">any</option>'
+  const tsel = '<select id="frfbt" style="'+FR_INCSS+';max-width:100%"><option value="">any</option>'
     + grps.map(g=>'<optgroup label="'+esc(g)+'">'+tg.filter(t=>t[2] == g).map(t=>'<option value="'+esc(t[0])+'"'+(FR.btg == t[0] ? " selected" : "")+'>'+esc(t[1])+'</option>').join("")+'</optgroup>').join("") + '</select>';
   const L = FR.find ? frBndCtls() : [];
-  return '<div id="frfilters" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start">'
-    + lab("Target (Color, instrument, effect)", tsel) + lab("Message kind", fsel("frfbk", kinds, FR.bkind)) + '</div>'
-    + '<div class="row" style="justify-content:flex-start;gap:6px;margin-top:6px"><span class="k" style="margin:0">Controls</span>'
+  const profs = [...new Set((FR.find ? frBndScoped(frBndRows(FR.find, {glob:true})) : []).map(r=>r.prof))];
+  return '<div id="frfilters" style="display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1.6fr;gap:8px;align-items:start">'
+    + lab("Target (Color, instrument, effect)", tsel) + lab("Message kind", fsel("frfbk", kinds, FR.bkind))
+    + lab("Target strip", fsel("frfst", [["", "Any"]].concat(frStripList()), FR.fst)) + lab("Profile", fsel("frfpr", [["", "Any"]].concat(profs.map(p=>[p, p])), FR.bprof)) + lab("Target name", frNameBox("tname", [...new Set(frBndTargets().map(t=>t[1]))])) + '</div>'
+    + '<div class="row" style="justify-content:flex-start;gap:6px;margin-top:6px"><span class="k" style="margin:0;font-size:11px;color:var(--dim)">Controls</span>'
     + '<button type="button" class="tb tbs" id="frcall">Tick all</button><button type="button" class="tb tbs" id="frcnone">Clear</button></div>'
     + '<div id="frbctl" style="max-height:110px;overflow:auto;border:1px solid #2a2a33;border-radius:6px;padding:3px;columns:2">'
     + L.map((c, i)=>'<label style="display:block;break-inside:avoid"><input type="checkbox" data-frc="'+i+'"'+(FR.bctl.has(c.key) ? " checked" : "")+'> '+esc(c.name)+'</label>').join("") + '</div>';
@@ -767,39 +1738,65 @@ function frBndFilters(fsel){                                          // the fil
 function frBndWire(){
   if (!frIsBnd()) return;
   const $ = id=>document.getElementById(id);
-  [["frfbt", "btg"], ["frfbk", "bkind"], ["frfmc", "mch"], ["frfmk", "mkind"], ["frfmn", "mnum"]].forEach(x=>{ const e = $(x[0]); if (e) e.onchange = e.oninput = ()=>{ FR[x[1]] = e.value; if (FR.find) frFind(); }; });
+  [["frfbt", "btg"], ["frfst", "fst"], ["frfpr", "bprof"], ["frfbk", "bkind"], ["frfmc", "mch"], ["frfmk", "mkind"], ["frfmn", "mnum"]].forEach(x=>{ const e = $(x[0]); if (e) e.onchange = e.oninput = ()=>{ FR[x[1]] = e.value; if (FR.find) frFind(); }; });
   document.getElementById("mbox").querySelectorAll("[data-frc]").forEach(c=>{ c.onclick = ev=>frBndTickCtl(+c.dataset.frc, c.checked, !!(ev && ev.shiftKey)); });
   const all = $("frcall"), none = $("frcnone");
   if (all) all.onclick = ()=>{ frBndCtls().forEach(c=>FR.bctl.add(c.key)); frRender(); if (FR.find) frFind(); };
   if (none) none.onclick = ()=>{ FR.bctl = new Set(); FR.blast = null; frRender(); if (FR.find) frFind(); };
 }
-function frBndDraw(pl){                                               // the hit list of the two types
+function frBndSay(plan){                                              // the second sentence: what becomes what, for how many ticked rows
+  if (!FR.repOpen || !plan.n) return "";
+  const isB = FR.type == "bindings", out = [];
+  if (FR.rch) out.push("MIDI channel becomes " + FR.rch);
+  if (String(FR.rnum || "").trim() !== "") out.push(FR.rmode == "add" ? "Number moves by " + FR.rnum : "Number becomes " + FR.rnum);
+  if (isB && FR.rkind) out.push("Message kind becomes " + frBkW(FR.rkind));
+  if (isB && FR.rtg){ const T = fxTarget(FR.rtg); out.push("Target becomes " + (T ? T.label : frEpName(FR.rtg))); }
+  if (!isB && FR.rdest) out.push("Destination becomes " + frEpName(FR.rdest));
+  return out.length ? out.join(", ") + ", on " + plan.n + (plan.n == 1 ? " row" : " rows") : "";
+}
+function frBndDraw(pl){                                               // the hit list of the two types, in the look of the other types
   const box = document.getElementById("frprev"), SH = frShown(), plan = frBndPlan(), isM = FR.type == "midi";
-  const nB = FR.rows.filter(r=>r.bnd).length, nS = FR.rows.length - nB;
-  const td = (x, st)=>'<td style="padding:3px'+(st || "")+'">'+x+'</td>';
-  let h = pl + '<div class="hint">' + (isM ? '<b>' + nS + ' action(s)</b> that send MIDI and <b>' + nB + ' binding(s)</b> that receive it' : '<b>' + nB + ' binding(s)</b>') + '</div>'
+  const old = document.getElementById("frlist"), top = old && old.scrollTop || 0;
+  const aB = FR.rows.filter(r=>r.bnd).length, sB = SH.filter(x=>x.r.bnd).length, nS = SH.length - sB;
+  const uB = new Set(FR.rows.filter(r=>r.bnd).map(frBndId)).size, vB = new Set(SH.filter(x=>x.r.bnd).map(x=>frBndId(x.r))).size;
+  const count = (n, all, w)=>frOf(n, all) + " " + w + (all == 1 ? "" : "s");
+  const sent = isM ? count(nS, FR.rows.length - aB, "action") + " that " + (nS == 1 ? "sends" : "send") + " MIDI and " + count(vB, uB, "binding") + " that " + (vB == 1 ? "receives" : "receive") + " it"
+    : count(vB, uB, "controller binding") + (aB > uB ? " with " + count(sB, aB, "action") : "");
+  const say = frBndSay(plan);
+  let h = pl + '<div id="frsent" style="font-size:13px;font-weight:600">' + esc(sent) + '</div>' + (say ? '<div id="frsent2" style="font-size:13px;color:#9cf">' + esc(say) + '</div>' : "")
     + '<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:4px 0"><button type="button" class="tb tbs" id="frsa">Select all shown</button><button type="button" class="tb tbs" id="frsn">Select none shown</button>'
     + '<span id="frnt" style="color:var(--dim)"></span></div>';
   if (!SH.length) h += '<div class="warn">The filters hide all '+FR.rows.length+' hit(s). <button type="button" class="tb tbs" id="frclr">Clear filters</button></div>';
   if (plan.clash) h += '<div class="warn">Two bindings would end up on the same message: ' + esc(plan.clash) + '</div>';
+  else if (plan.why) h += '<div class="warn">' + esc(plan.why) + '</div>';
   else if (plan.bad) h += '<div class="warn">' + plan.bad + ' ticked row(s) would get a number outside 0 to 127</div>';
-  h += '<div style="max-height:32vh;overflow:auto;border:1px solid #2a2a33;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:11px">';
-  SH.forEach(({r, i})=>{ const o = plan.by[i], show = FR.repOpen && o;
-    let name, where, msg, tgt, act, nw = "";
-    if (r.bnd){ name = (isM ? frCtlLabel(r.device) + " · " : "") + r.ctl.name; where = r.prof; msg = frMsgWords(r.p); tgt = hwName(r.subj); act = r.act;
-      if (show) nw = o.bad ? o.bad : o.msg; }
-    else { const it = r.hw ? null : itemByUid(r.uid); name = r.hw ? frCtlLabel(r.device) + " · " + r.prof : frWName(r, it); where = r.hw ? "binding" : (it ? pageName(it.page) : ""); msg = r.msg && r.msg.kind ? frMsgWords({kind:r.msg.kind, ch:r.msg.ch, num:r.msg.num, q:"", off:false}) : "custom message";
-      tgt = "to " + frEpName(r.dest); act = r.act; if (show) nw = (o.msg || msg) + (o.dest ? " · to " + frEpName(o.dest) : ""); }
-    h += '<tr style="border-bottom:1px solid #1c1c22"><td style="padding:3px"><input type="checkbox" data-fr="'+i+'" '+(FR.tick.has(i) ? "checked" : "")+'></td>'
-      + td(esc(name)) + td(esc(where)) + td(esc(msg)) + (show ? td('→ ' + esc(nw), o.bad ? ";color:#f88" : ";color:#9cf") : td("")) + td(esc(tgt)) + td(esc(act), ";color:var(--dim)") + '</tr>'; });
-  h += '</table></div>';
-  box.innerHTML = h;
+  h += '<div id="frlist" style="max-height:' + (FR.repOpen ? "22vh" : "36vh") + ';overflow:auto;border:1px solid #2a2a33;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:11px">';
+  const td = (x, st)=>'<td style="padding:3px'+(st || "")+'">'+x+'</td>';
+  h += frHeadHTML(["", "Found", "Where", "Now"].concat(FR.repOpen ? ["New"] : []));
+  const tgHTML = subj=>frNames(subj).replace(/colour (?="|&quot;)/g, "Color ");
+  const row = ({r, i})=>{ const o = plan.by[i];
+    let found, where, now, neu = [], red = false;
+    if (r.bnd){ const msg = frMsgWords(r.p), tgt = tgHTML(r.subj) + (r.act ? ' <span style="color:var(--dim)">· ' + esc(r.act) + '</span>' : "");
+      found = isM ? msg : r.ctl.name; where = isM ? frCtlLabel(r.device) + " · " + r.ctl.name + " · " + r.prof : r.prof;
+      now = isM ? tgt : esc(msg) + " · " + tgt;
+      if (o){ if (o.bad){ neu.push(esc(o.bad)); red = true; }
+        if (o.msg) neu.push(esc(o.msg)); else if (o.msgWhy) neu.push(esc(o.msgWhy));
+        if (o.tg) neu.push(o.tg.del ? "action removed" : tgHTML(o.tg.subj)); else if (o.tgWhy) neu.push(esc(o.tgWhy)); } }
+    else { const it = r.hw ? null : itemByUid(r.uid), msg = r.msg && r.msg.kind ? frMsgWords({kind:r.msg.kind, ch:r.msg.ch, num:r.msg.num, q:"", off:false}) : "custom message";
+      found = msg; where = r.hw ? frCtlLabel(r.device) + " · " + r.prof + " · binding" : frWName(r, it) + (it ? " · " + pageName(it.page) : "");
+      now = esc("to " + frEpName(r.dest)) + ' <span style="color:var(--dim)">· ' + esc(r.act) + '</span>';
+      if (o){ if (o.bad){ neu.push(esc(o.bad)); red = true; } else neu.push(esc((o.msg || msg) + (o.dest ? " · to " + frEpName(o.dest) : ""))); } }
+    const grey = FR.repOpen && o && !o.bad && !o.trig && !o.tg && (o.msgWhy || o.tgWhy);
+    return '<tr' + (grey ? ' data-frno style="border-bottom:1px solid #1c1c22;opacity:.45"' : ' style="border-bottom:1px solid #1c1c22"') + '><td style="padding:3px"><input type="checkbox" data-fr="'+i+'" '+(FR.tick.has(i) ? "checked" : "")+'></td>'
+      + td('<b>' + esc(found) + '</b>') + td(esc(where)) + td(now)
+      + (FR.repOpen ? '<td data-frnew style="padding:3px;color:' + (red ? "#f88" : "#9cf") + '">' + (FR.tick.has(i) ? neu.join(" · ") : "") + '</td>' : "") + '</tr>'; };
+  frList(box, h, SH, row, top);
   const fc = document.getElementById("frclr");
   if (fc) fc.onclick = ()=>{ frBndReset(false); frRender(); frFind(); };
   const sa = document.getElementById("frsa"), sn = document.getElementById("frsn");
   if (sa) sa.onclick = ()=>{ frShown().forEach(x=>FR.tick.add(x.i)); frDraw(); };
   if (sn) sn.onclick = ()=>{ frShown().forEach(x=>FR.tick.delete(x.i)); frDraw(); };
-  box.querySelectorAll("[data-fr]").forEach(c=>c.onchange = ()=>{ const i = +c.dataset.fr; if (c.checked) FR.tick.add(i); else FR.tick.delete(i); frDraw(); });
+  if (!isM) frBndTgFill();
   frCount();
 }
 function frBndStage(r, nt){                                           // stage (or take back) one binding's new trigger; the caller is inside commit()
@@ -808,24 +1805,398 @@ function frBndStage(r, nt){                                           // stage (
   const op = frTrigParse(b.trig), np = frTrigParse(nt), name = frCtlLabel(b.device) + " · " + r.prof + " · " + r.ctl.name;
   E.hwd[k] = {retrig:true, key:k, prof:b.prof, dev:b.dev, i:b.i, ntrig:nt, otrig:b.trig, dname:frCtlLabel(b.device), label:name + ": " + frMsgWords(op) + " → " + frMsgWords(np)};
 }
+function frGlobStage(rows){                                           // global profiles: the new positions go into the pending global edits (inside commit)
+  const by = {}; rows.forEach(([r, o])=>{ const k = r.glob + "\u0000" + r.trig; (by[k] = by[k] || []).push([r, o]); });
+  Object.keys(by).forEach(k=>{
+    const path = by[k][0][0].glob, trig = by[k][0][0].trig, g = frGlobals().find(x=>x.path === path), orig = g.orig.get(trig) || [];
+    const specs = frGlobActs(g, trig).map(x=>clone(x.spec));
+    by[k].forEach(([r, o])=>{ const s = specs[r.j]; s.pos = o.tg.pos;
+      if (s.keep != null && s.from == null && orig[s.keep] && orig[s.keep].target && JSON.stringify(orig[s.keep].target.pos) === JSON.stringify(o.tg.pos)) delete s.pos; });
+    const cur = (E.ctrlGlobals || {})[path] || {}, edits = (cur.edits || []).filter(e=>e.trig !== trig);
+    if (!(specs.length == orig.length && specs.every((s, n)=>s.keep === n && s.pos == null && s.wa == null && s.from == null))) edits.push({trig:trig, actions:specs});
+    E.ctrlGlobals = E.ctrlGlobals || {};
+    if (!edits.length) delete E.ctrlGlobals[path];
+    else E.ctrlGlobals[path] = Object.assign({}, cur, {token:cur.token || g.token, edits:edits, label:g.name, sum:edits.length + " binding change(s) in " + g.name});
+    if (!Object.keys(E.ctrlGlobals).length) delete E.ctrlGlobals;
+  });
+}
+function frBndTgStage(r, t){                                          // the new target of one binding action: a Subject edit (the writer changes nothing else)
+  const k = r.key + "\u0000" + r.j, a = (r.b.acts || []).find(x=>x.j === r.j) || {};
+  E.hwd = E.hwd || {}; E.hw = E.hw || {};
+  if (!t.del && t.subj === String(a.subj)){ delete E.hwd[k]; delete E.hw[k]; return; }
+  E.hwd[k] = {key:r.key, prof:r.prof, dev:r.dev, i:r.i, j:r.j, subj:t.del ? r.subj : t.subj, trig:hwTrig(r.b.trig), device:r.device, act:r.act, old:String(a.subj)};
+  if (t.del) E.hwd[k].del = true;
+}
 function frBndApply(){
   const plan = frBndPlan(); if (!plan.ok) return;
   const rows = FR.rows.map((r, i)=>[r, i]).filter(x=>plan.by[x[1]] && !plan.by[x[1]].bad);
-  const per = {}; let nB = 0, nS = 0;
+  const per = {}, msgs = new Set(), tgs = new Set(), glob = []; let nS = 0, nT = 0;
   commit(()=>{ E.drafts = E.drafts || {}; E.hwd = E.hwd || {};
     rows.forEach(([r, i])=>{ const o = plan.by[i];
-      if (o.kind == "bnd"){ frBndStage(r, o.trig); nB++; return; }
+      if (o.kind == "bnd"){
+        if (o.tg){ nT++; tgs.add(frBndId(r)); if (r.glob) glob.push([r, o]); else frBndTgStage(r, o.tg); }
+        if (o.trig && !msgs.has(frBndId(r))){ msgs.add(frBndId(r)); frBndStage(r, o.trig); }
+        return; }
       nS++;
       if (r.hw){ if (o.dest){ const k = r.key; E.hwd[k] = {key:k, prof:r.prof, dev:r.dev, i:r.i, j:r.j, subj:o.dest, trig:r.trig, device:r.device, act:r.act, old:r.old}; } return; }
       (per[r.uid] = per[r.uid] || []).push([r, o]); });
+    if (glob.length) frGlobStage(glob);
     Object.keys(per).forEach(uid=>{ const L = clone(draftOf(uid));
       per[uid].forEach(([r, o])=>{ const B = L[r.bi], a = B && B.a && B.a[r.ai]; if (!a) return;
         if (o.dest) a.subj = o.dest;
         if (o.m){ a.p = Object.assign({}, a.p || {}); a.p.Message = midiEncode(o.m); a.p["Message Is Custom"] = false;
           a.midi = [MIDI_T[o.m.t] || "?", String(o.m.ch), String(o.m.d1), o.m.d2 === null || o.m.t == 12 ? "" : String(o.m.d2)]; } });
       E.drafts[uid] = L; }); });
-  const parts = []; if (nB) parts.push(nB + " controller binding(s)"); if (nS) parts.push(nS + " Send MIDI action(s)");
-  toast("Replaced " + parts.join(" and "), (nB ? "The bindings keep their actions; only their message changes. " : "") + (plan.skipped ? plan.skipped + " custom message(s) kept their channel and number. " : "")
-    + "Saved as drafts. Apply them (\"Apply all drafts\"), then save. One Ctrl+Z undoes it.");
+  if (window.teSyncCtrl && glob.length) window.teSyncCtrl();
+  const parts = [], nB = new Set([...msgs, ...tgs]).size; if (nB) parts.push(nB + " controller binding(s)"); if (nS) parts.push(nS + " Send MIDI action(s)");
+  toast("Replaced " + parts.join(" and "), (msgs.size ? "Bindings on a new message keep their actions. " : "") + (nT ? "New target on " + nT + " action(s). " : "")
+    + (plan.skipped ? plan.skipped + " custom message(s) kept their channel and number. " : "")
+    + (glob.length ? "Global profile changes are in the Changes list; they are written when you save. " : "")
+    + (nS || msgs.size || nT > glob.length ? "Saved as drafts. Apply them (\"Apply all drafts\"), then save. " : "") + "One Ctrl+Z undoes it.");
+  closeModal();
+}
+
+/* ---- type Action: the filters "Option" and "Value", and a new value for the chosen option ----
+   An option is one field of the action card (teOptFields, the same controls), a box of "Raw values in the file", a box of a Send MIDI message, the
+   timing, the "Switch off" list of a profile switch, or the parameter of a plugin-parameter target. Values are compared by the words shown; each row
+   writes its own stored form, so one choice serves several kinds of action. */
+/* ---- type Action, Replace "the action": another action of the catalog that takes the same kind of target. Target and timing stay, so do the settings
+   both actions have (same field of the action card; a direction by its place: toggle / first / second / on-off with the button). ---- */
+const FR_NEW_P = {"Group Mixer Solo":{"All Channels":false}};          // what Loopy stores for an action that no field of the card shows
+function frTokKind(a, r, tok){                                        // the catalog's target kind of one target
+  const k = kindOf({act:a.act, rname:a.rname, p:a.p, subj:tok}, r), m = String(tok).match(/^#(\w+)(?::(.*))?$/);
+  if (!m || (r && r.target_kinds.join() == "midi_send_target") || k == "midi_destination") return k;
+  const o = mo(m[1]), own = m[2] !== undefined && m[2] !== "AUDIO" && !/^Send \d+$/.test(m[2]);   // "#id:name" = a parameter of the plugin
+  if (o) return o.t == "Group" ? "color_specific" : o.t == "AudioBus" || o.t == "MasterOutputChannel" ? "bus" : o.t == "HardwareAudioSource" ? "audio_source"
+    : o.t == "PluginAudioSource" ? (own ? "audio_source_parameter" : "audio_source") : o.t == "Effect" ? (own ? "effect_parameter" : "effect")
+    : o.t == "KeyboardMIDISource" ? "midi_keyboard" : "midi_source";
+  const it = itemByUid(m[1]) || BYID[m[1]];
+  return it ? (it.kind == "track" ? "clip_specific" : "widget") : k;
+}
+function frRowKinds(a){
+  const r = resolveR(a), s = String(a.subj == null ? "" : a.subj).trim();
+  const toks = /^(Endpoint|Plugin):/.test(s) ? [s] : s.split(",").map(x=>x.trim()).filter(Boolean);
+  return toks.length ? [...new Set(toks.map(t=>frTokKind(a, r, t)))] : [kindOf(a, r)];
+}
+function frFitsKinds(a){ const k = frRowKinds(a); return r2=>k.every(x=>r2.target_kinds.indexOf(x) >= 0); }
+function frActAlts(rows){                                             // the actions at least one row can take, in the catalog's order; a row that can't says so in New
+  const L = rows.map(frAct).filter(Boolean); if (!L.length) return [];
+  const fits = L.map(frFitsKinds), names = new Set(L.map(aName));
+  return RA.filter(r2=>fits.some(f=>f(r2)) && !(names.size == 1 && names.has(r2.name)));
+}
+function frNewFields(a, r2, g){ const out = {}; teOptFields(a, r2, g).specs.forEach(s=>{ out[s.label] = frSpecField(a, s); }); return out; }
+function frNewAction(a, r2, g){                                       // {na, lost: [fields of the old action that the new one can't hold]}
+  const r1 = resolveR(a), id = fileId(r2), lost = [];
+  const na = Object.assign(clone(a), {rname:r2.name});
+  if (r1 && fileId(r1) == id) return {na:na, lost:lost};
+  const p1 = a.p || {}, p = {}, d1 = r1 ? teDirOf(a, r1) : null, d2 = teDirOf({act:id, p:{}}, r2), used = new Set(["Message Is Custom"]);
+  const old = r1 ? teOptFields(a, r1, g).specs : [];
+  const next = teOptFields({act:id, rname:r2.name, subj:a.subj, t:a.t, p:clone(p1), x:clone(a.x || {}), o:{}}, r2, g).specs;
+  let keepX = false;
+  if (d1 && d1.key){                                                  // the direction
+    used.add(d1.key);
+    const code = d1.code == null ? 0 : d1.code, key = d2 && (d2.key || "Type"), fo = d2 && d2.d && d2.d.follow;
+    if (d2 && (code !== 3 || !fo || fo.indexOf(String(g).split("#")[0]) >= 0)){ if (d1.code != null) p[key] = d1.code; }
+    else if (code) lost.push(teTypeWords(d1)[code] || "Action");
+  }
+  if (teSIsAdjust(r1) && p1.Action !== undefined){ used.add("Action"); if (teSIsAdjust(r2)) p.Action = p1.Action; else if (p1.Action) lost.push("Action"); }
+  old.forEach(s=>{
+    const keys = s.ctl.map(c=>c.k == "vr" ? "Value Range" : c.key).filter(k=>!used.has(k) && (k == "Value Range" ? !!a.x : p1[k] !== undefined));
+    if (!keys.length) return;
+    const t = next.find(y=>y.label === s.label);
+    keys.forEach(k=>{
+      used.add(k);
+      if (k == "Value Range"){ if (t) keepX = true; else lost.push(s.label); return; }
+      let ok = !!t && t.ctl.some(c=>c.key === k);
+      if (ok && k == "Parameter"){ const q = teOptPs(r2).find(x=>/^Parameter/.test(x.file_key || "")), v = q && q.values || []; ok = v.indexOf(p1[k]) >= 0 || (v.indexOf("Send N") >= 0 && /^Send \d+$/.test(p1[k])); }
+      if (ok) p[k] = clone(p1[k]); else if (p1[k] !== false) lost.push(s.label);
+    });
+  });
+  const hidden = (r1 && FR_NEW_P[fileId(r1)]) || {};
+  Object.keys(p1).forEach(k=>{ if (!used.has(k) && !(k in hidden) && p1[k] !== false) lost.push(k); });
+  Object.assign(p, Object.assign({}, FR_NEW_P[id] || {}, p));
+  (r2.parameters || []).forEach(q=>{ if (q.file_key == "Parameter" && q.values && q.values.length && !p.Parameter && q.values[0] != "Send N") p.Parameter = q.values[0]; });
+  na.act = id; na.p = p;
+  if (!keepX) delete na.x;
+  delete na.midi;
+  if (na.o){ const names = new Set((r2.parameters || []).map(q=>q.name)); Object.keys(na.o).forEach(k=>{ if (!names.has(k)) delete na.o[k]; }); }
+  teProfCtx(na);
+  return {na:na, lost:[...new Set(lost)]};
+}
+const frActSame = (a, b)=>JSON.stringify([a.act, a.p || {}, a.x || null, a.o || {}]) === JSON.stringify([b.act, b.p || {}, b.x || null, b.o || {}]);
+function frActPlan(){                                                 // {by: {row: {neu, why, a}}, n: ticked rows that change, name, olds}
+  const L = frTicked(), alts = frActAlts(L.map(x=>x.r)), r2 = alts.find(x=>x.name === FR.repl) || null;
+  const out = {by:{}, n:0, name:r2 ? frColorWord(r2.name) : "", olds:new Set()}, set = FR.nset || {};
+  L.forEach(({r, i})=>{
+    const a = frAct(r); if (!a) return;
+    if (!r2){ const f = frFitsKinds(a); if (!RA.some(x=>x.name !== aName(a) && f(x))) out.by[i] = {why:"no other action"}; return; }
+    if (!frFitsKinds(a)(r2)){ out.by[i] = {why:"wrong target"}; return; }
+    const s = frNewAction(a, r2, r.g), na = s.na, extra = [];
+    let why = "";
+    Object.keys(frNewFields(na, r2, r.g)).concat(Object.keys(set)).filter((l, n, all)=>all.indexOf(l) == n && set[l] !== undefined).forEach(l=>{
+      if (why) return;
+      const f = frNewFields(na, r2, r.g)[l]; if (!f){ why = "no such option"; return; }
+      why = f.why ? f.why(set[l]) : "";
+      if (why || f.same(set[l])) return;
+      f.apply(na, set[l]);
+      const g = frNewFields(na, r2, r.g)[l];
+      if (g && !(l == "Action" && frDirWord(na))) extra.push(l + ": " + g.text);
+    });
+    if (!why && frActSame(na, a)) why = "stays as it is";
+    if (why){ out.by[i] = {why:why}; return; }
+    out.by[i] = {a:na, neu:[frActWords(na) + " → " + frTgList(frTargetsOf(na))].concat(extra, s.lost.length ? ["loses " + frColorWord([...new Set(s.lost.map(x=>String(x).replace(/ \((code|number)\)$/, "")))].join(", "))] : []).join(" · ")};
+    out.n++; out.olds.add(frColorWord(aName(a)));
+  });
+  return out;
+}
+function frActPanelRows(r2){ return frTicked().map(x=>({r:x.r, a:frAct(x.r)})).filter(x=>x.a && frFitsKinds(x.a)(r2)).map(x=>({g:x.r.g, na:frNewAction(x.a, r2, x.r.g).na})); }
+function frActFields(r2){                                             // {label: [the field of every ticked row, as the new action would have it]}
+  const out = {}, set = FR.nset || {};
+  frActPanelRows(r2).forEach(x=>{
+    const first = frNewFields(x.na, r2, x.g);                          // a value picked above can add or remove fields below it
+    Object.keys(first).forEach(l=>{ if (set[l] !== undefined){ const f = frNewFields(x.na, r2, x.g)[l]; if (f && !(f.why && f.why(set[l])) && !f.same(set[l])) f.apply(x.na, set[l]); } });
+    const F = frNewFields(x.na, r2, x.g);
+    Object.keys(F).forEach(l=>{ (out[l] = out[l] || []).push(F[l]); });
+  });
+  return out;
+}
+function frActChoices(fs){                                            // the choices of one field over all rows
+  const m = new Map();
+  fs.forEach(f=>(f.choices || []).forEach(c=>{ let x = m.get(c.id); if (!x) m.set(c.id, x = {id:c.id, text:c.text, send:c.send, names:[]}); (c.names || []).forEach(n=>{ if (x.names.indexOf(n) < 0) x.names.push(n); }); }));
+  return [...m.values()];
+}
+function frActFill(){                                                 // (re)build "New action" with the fields of the picked action, and wire them
+  const box = document.getElementById("frnabox"); if (!box) return;
+  const alts = frActAlts(frTicked().map(x=>x.r)), r2 = alts.find(x=>x.name === FR.repl) || null, set = FR.nset = FR.nset || {};
+  let h = '<div class="k">Replace with</div><select id="frpr" style="' + FR_SELCSS + '"><option value="">- pick one -</option>'
+    + RGROUPS.map(g=>{ const L = alts.filter(x=>x.group == g); return L.length ? '<optgroup label="' + esc(frColorWord(g)) + '">' + L.map(x=>'<option value="' + esc(x.name) + '"' + (FR.repl === x.name ? " selected" : "") + '>' + esc(frColorWord(x.name)) + '</option>').join("") + '</optgroup>' : ""; }).join("") + '</select>';
+  const fields = r2 ? frActFields(r2) : {}, labels = Object.keys(fields).filter(l=>!/\((code|number)\)$/.test(l));
+  labels.forEach((l, n)=>{ const fs = fields[l], ids = [...new Set(fs.map(f=>f.id))], cur = set[l] !== undefined ? set[l] : ids.length == 1 ? ids[0] : null;
+    h += '<div class="k">' + esc(frColorWord(l)) + '</div>' + frFieldCtl("frna" + n, fs[0], cur, frActChoices(fs), "- unchanged -"); });
+  box.innerHTML = h;
+  const $ = id=>document.getElementById(id), pr = $("frpr");
+  if (pr){ pr.value = r2 ? r2.name : ""; pr.onchange = ()=>{ FR.repl = pr.value; frNewValue(); frDraw(); }; }
+  labels.forEach((l, n)=>{ const e = $("frna" + n), u = $("frna" + n + "u"), f = fields[l][0]; if (!e) return;
+    if (e.dataset && e.dataset.mixed) e.indeterminate = true;
+    const read = ()=>{ const v = frFieldRead(e, f, u, set[l]); if (v === null) delete set[l]; else set[l] = v; frDraw(); };
+    e.onchange = read;
+    if (u) u.onchange = ()=>{ if (e.value !== "") read(); }; });
+}
+function frAct(r){ const L = draftOf(r.uid), B = L && L[r.bi]; return B && B.a && B.a[r.ai] || null; }
+const frClean = l=>String(l).replace(/^⚠ /, "").replace(/ \((nothing stored|likely)\)$/, "");
+const frNumText = v=>v === null || v === -Infinity ? "−∞" : String(Math.round(v * 10000) / 10000);
+function frSendMissing(a, n){                                         // the target strips of an action that have no send slot n
+  return teSendStrips(a).filter(id=>{ const o = mo(id); return o && STRIP_T.indexOf(o.t) >= 0 && !(o.sends || [])[n - 1]; }).map(id=>mxName(id));
+}
+const frRampText = (d, u)=>frNumText(+d) + (+u === 1 && u !== "" && u !== undefined ? (+d === 1 ? " beat" : " beats") : u !== "" && u !== undefined && +u === 0 ? (+d === 1 ? " second" : " seconds") : "");
+const frListText = l=>!l.length ? "(empty)" : l.slice(0, 2).join(", ") + (l.length > 2 ? " +" + (l.length - 2) : "");
+function frSpecField(a, s){                                           // one field of the action card
+  const c = s.ctl[0], F = {label:s.label, ctl:c, same:v=>v === F.id};
+  if (s.ctl.length == 2){                                             // Ramp: a time and its unit
+    const d = c.cur, u = s.ctl[1].cur;
+    Object.assign(F, {type:"ramp", unit:s.ctl[1], id:typeof d == "number" ? d + "|" + (u === undefined ? "" : u) : "",
+      text:typeof d == "number" ? frRampText(d, u) : "none",
+      apply:(x, v)=>{ const p = String(v).split("|"); teOptWrite(x, "Ramp Duration", "n", {value:p[0]});
+        if (p[0] !== "" && p[1] !== undefined && p[1] !== "") teOptWrite(x, "Ramp Unit", "j", {value:p[1]}); }});
+    return F; }
+  if (c.k == "sel"){
+    const cv = c.cur === undefined ? "" : JSON.stringify(c.cur);
+    const opts = c.opts.some(o=>o[0] === cv) ? c.opts : [[cv, cv === "" ? "(nothing stored)" : "code " + cv]].concat(c.opts);
+    F.type = "sel"; F.choices = opts.map(o=>{ const real = o[0] === "" && c.def !== undefined ? c.def : o[0];
+      let m = null; if (c.key == "Parameter" && real){ try { m = String(JSON.parse(real)).match(/^Send (\d+)$/); } catch (e) {} }
+      return m ? {id:m[0], text:m[0], send:+m[1], names:teSendNames(a, +m[1]), v:o[0], at:o[0]} : {id:frClean(o[1]), text:frClean(o[1]), v:o[0], at:o[0]}; });
+    const cur = F.choices.find(x=>x.at === cv);
+    F.id = cur.id; F.text = frChoiceText(cur);
+    F.why = v=>{ const m = String(v).match(/^Send (\d+)$/); if (c.key == "Parameter" && m){ const no = frSendMissing(a, +m[1]); if (no.length) return "no send " + m[1] + " on " + no.join(", "); }
+      return F.choices.some(x=>x.id === v) ? "" : "not a choice here"; };
+    F.apply = (x, v)=>{ const n = F.choices.find(y=>y.id === v); teOptWrite(x, c.key, "j", {value:n.v}); };
+    return F; }
+  if (c.k == "bool"){ F.type = "bool"; F.id = c.cur === true ? "true" : "false"; F.text = c.cur === true ? "on" : "off";
+    F.apply = (x, v)=>teOptWrite(x, c.key, "b", {checked:v === "true"}); return F; }
+  if (c.k == "list"){ const l = c.cur || []; F.type = "list"; F.id = l.join("\n"); F.text = frListText(l);
+    F.apply = (x, v)=>teOptWrite(x, c.key, "list", {value:v}); return F; }
+  const cur = c.cur === undefined && c.def !== undefined ? c.def : c.cur;
+  F.type = "num"; F.id = cur === undefined ? "" : String(cur); F.text = cur === undefined ? "nothing stored" : frNumText(cur);
+  F.same = v=>F.id !== "" && +v === +F.id;
+  F.apply = (x, v)=>teOptWrite(x, c.key, c.k == "vr" ? "vr" : c.ty, {value:v});
+  return F;
+}
+function frRawField(a, k){                                            // a box of "Raw values in the file"
+  const v = (a.p || {})[k], named = typeof v == "number" && teTypeRaw(a, k, v);
+  const ty = typeof v == "boolean" ? "b" : typeof v == "number" ? "n" : typeof v == "string" ? "s" : "j";
+  const F = {label:k, type:"raw", key:k, ty:ty, donor:true, id:ty == "j" ? JSON.stringify(v) : v === undefined ? "" : String(v), words:null};
+  if (named){ const w = teTypeWords(teDirOf(a, resolveR(a))); F.words = w; }
+  F.text = v === undefined ? "(default)" : F.words ? F.words[v] : ty == "b" ? (v ? "on" : "off") : frRawText(v, F.id);
+  if (ty == "s" && frIsTargetText(v)){ F.type = "sel"; F.choices = frTargetChoices(v); F.text = frRawText(v, v);
+    F.same = x=>x === v; F.why = x=>F.choices.some(c=>c.id === x) ? "" : "not a choice here"; F.apply = (y, x)=>teRawWrite(y, k, "s", {value:x}); F.donor = false; return F; }
+  F.same = x=>ty == "n" ? F.id !== "" && +x === +F.id : x === F.id;
+  F.why = x=>{ if (ty != "j") return ty == "n" && isNaN(parseFloat(x)) ? "not a number" : ""; try { JSON.parse(x); return ""; } catch (e) { return "not valid JSON"; } };
+  F.apply = (y, x)=>teRawWrite(y, k, ty, {value:x, checked:x === "true"});
+  return F;
+}
+const frIsTargetText = v=>/^#\d+$/.test(v) || v === "Gesture Target" || v === "Next Tapped";
+function frTargetChoices(cur){                                        // a raw value that names a clip: picked by name
+  const L = [["Gesture Target", "Gesture Target"], ["Next Tapped", "Next Tapped"]].concat((RT.clips || []).map(c=>["#" + c.id, nameOfV3("#" + c.id)]));
+  if (!L.some(x=>x[0] === cur)) L.unshift([cur, nameOfV3(cur)]);
+  return L.map(x=>({id:x[0], text:x[1]}));
+}
+function frRawText(v, id){                                            // a raw value as words: no object numbers, a settings object as "name value" pairs
+  if (typeof v == "string") return /^#\d+$|^Group #/.test(v) ? nameOfV3(v) : v;
+  if (v && typeof v == "object" && !Array.isArray(v)) return Object.keys(v).filter(k=>k != "type").map(k=>k + " " + v[k]).join(", ");
+  return id;
+}
+function frMidFields(a){
+  const p = a.p || {};
+  if (p["Message Is Custom"] === true || !p.Message) return [];
+  const m = midiDecode(p.Message), out = [];
+  const num = (label, k, lo, hi)=>({label:label, type:"num", ctl:{k:"num", key:k, ty:"int", lo:lo, hi:hi}, id:String(m[k]), text:String(m[k]), same:v=>+v === m[k],
+    why:v=>!/^\d+$/.test(String(v).trim()) || +v < lo || +v > hi ? "out of range" : "", apply:(x, v)=>teMidiSet(x, k, v)});
+  out.push({label:"Message type", type:"sel", choices:Object.keys(MIDI_T).map(k=>({id:MIDI_T[k], text:MIDI_T[k], v:k})), id:MIDI_T[m.t] || "?", text:MIDI_T[m.t] || "?",
+    same:v=>v === MIDI_T[m.t], why:v=>Object.values(MIDI_T).indexOf(v) < 0 ? "not a message type" : "", apply:(x, v)=>teMidiSet(x, "t", Object.keys(MIDI_T).find(k=>MIDI_T[k] === v))});
+  out.push(num("Channel", "ch", 1, 16), num("Number", "d1", 0, 127));
+  if (m.d2 !== null && m.t != 12) out.push(num("Value byte", "d2", 0, 127));
+  return out;
+}
+function frParamField(a){                                             // the parameter part of a plugin-parameter target
+  const toks = String(a.subj || "").split(",").map(t=>t.trim()).filter(Boolean).map(frTokOf);
+  if (!toks.length || toks.some(t=>!t || t.p == null || t.p === "AUDIO")) return null;
+  const names = [...new Set(toks.map(t=>t.p))], known = id=>fxKnownParams("#" + id, "subj", {name:"", olds:[]});
+  const F = {label:"Plugin parameter", type:"par", id:names.join(", "), text:names.map(fxParLabel).join(", "), known:[...new Set([].concat(...toks.map(t=>known(t.id))))]};
+  F.same = v=>v.toLowerCase() === F.id.toLowerCase();
+  F.why = v=>{ for (const t of toks){ const k = known(t.id); if (k.length && !k.some(n=>n.toLowerCase() == v.toLowerCase())) return fxName(t.id) + fxLetter(t.id) + " has no parameter " + fxParLabel(v); } return ""; };
+  F.apply = (x, v)=>{ x.subj = [...new Set(toks.map(t=>"#" + t.id + ":" + (known(t.id).find(n=>n.toLowerCase() == v.toLowerCase()) || v)))].join(","); };
+  return F;
+}
+function frFieldsOf(r){                                               // {label: field} of one hit
+  if (r.of) return r.of;
+  const a = frAct(r), out = {}; if (!a) return r.of = out;
+  const rr = resolveR(a), put = f=>{ let l = f.label; while (out[l]) l += " (raw)"; f.label = l; out[l] = f; };
+  if (rr) teOptFields(a, rr, r.g).specs.forEach(s=>{ const f = frSpecField(a, s); f.donor = / Quantization \(number\)$|\(code\)$/.test(s.label); put(f); });
+  if (a.act == "Send MIDI") frMidFields(a).forEach(put);
+  if (a.act == "Switch Control Profile"){
+    const off = teProfState(a).off.slice().sort(teProfCmp);
+    put({label:"Switch off", type:"off", id:off.join("\n"), text:off.length ? off.join(", ") : "none",
+      same:v=>v === off.join("\n"), apply:(x, v)=>teProfSet(x, {off:v ? v.split("\n").filter(n=>n !== String(x.subj || "")) : []})});
+  }
+  const k = kindOf(a, rr);
+  if (k == "effect_parameter" || k == "audio_source_parameter"){ const f = frParamField(a); if (f) put(f); }
+  const spec = new Set(); if (rr) teOptFields(a, rr, r.g).specs.forEach(s=>s.ctl.forEach(c=>spec.add(c.key)));
+  teRawKeys(a, rr, r.g).filter(key=>!spec.has(key)).forEach(key=>put(frRawField(a, key)));
+  const tm = (ACT.timings || []).concat(a.t && (ACT.timings || []).indexOf(a.t) < 0 ? [a.t] : []);
+  put({label:"Timing", type:"sel", choices:tm.map(t=>({id:teTimWord(t), text:teTimWord(t), v:t})), id:teTimWord(a.t), text:teTimWord(a.t), same:v=>v === teTimWord(a.t),
+    why:v=>tm.some(t=>teTimWord(t) === v) ? "" : "not a timing", apply:(x, v)=>{ x.t = tm.find(t=>teTimWord(t) === v); }});
+  return r.of = out;
+}
+function frChoiceText(c){ return c.send ? c.text + (c.names.length ? " · " + c.names.join(" / ") : "") : c.text; }
+function frOptLabels(){                                               // the options of the found hits, in the order of the action card
+  const out = []; (FR.rows || []).forEach(r=>Object.keys(frFieldsOf(r)).forEach(l=>{ if (out.indexOf(l) < 0) out.push(l); })); return out;
+}
+function frOptRows(){                                                 // the hits the filters other than "Value" let through (none: all of them)
+  const keep = FR.aval; FR.aval = "";
+  const rows = frShown().map(x=>x.r); FR.aval = keep;
+  return rows.length ? rows : FR.rows;
+}
+function frChoices(label){                                            // every choice of one option over all hits: [{id, text}] (a send: with every name the slot has)
+  const m = new Map();
+  frOptRows().forEach(r=>{ const f = frFieldsOf(r)[label]; if (!f) return;
+    const add = c=>{ let x = m.get(c.id); if (!x) m.set(c.id, x = {id:c.id, text:c.text, send:c.send, names:[]}); (c.names || []).forEach(n=>{ if (x.names.indexOf(n) < 0) x.names.push(n); }); };
+    if (f.type == "sel") f.choices.forEach(add);
+    else if (f.words) f.words.forEach((w, i)=>add({id:String(i), text:w})); });
+  return [...m.values()].sort((a, b)=>(a.send || 0) - (b.send || 0));
+}
+function frValues(label){                                             // [{id, text, n}]: the values found in the hits of the fields to the left
+  const rows = frRowsAt("aval"), m = new Map(), ch = frChoices(label);
+  rows.forEach(r=>{ const f = frFieldsOf(r)[label]; if (!f) return;
+    let x = m.get(f.id); if (!x){ const c = ch.find(y=>y.id === f.id); m.set(f.id, x = {id:f.id, text:c ? frChoiceText(c) : f.text, n:0}); } x.n++; });
+  return [...m.values()].sort((a, b)=>b.n - a.n || (a.text < b.text ? -1 : 1));
+}
+function frStored(f){ return !!f && (f.type == "ramp" ? String(f.id).split("|")[0] !== "" : f.id !== "" && f.text !== "none"); }   // the action holds a value here
+function frValOk(r){ if (FR.type != "action" || !FR.aopt) return true; const f = frFieldsOf(r)[FR.aopt]; return frStored(f) && (!FR.aval || "v:" + f.id === FR.aval); }
+function frOptFix(){                                                  // after a new search: drop an option / value the hits no longer have
+  if (FR.type != "action") return;
+  if (FR.aopt && frOptLabels().indexOf(FR.aopt) < 0){ FR.aopt = ""; FR.aval = ""; FR.oval = null; }
+}
+function frNoField(r, label){
+  const a = frAct(r), rr = a && resolveR(a);
+  if (a && teSIsAdjust(rr) && !(a.p || {}).Action && /^(Value|Change by|Ramp)$/.test(label)) return "uses the control's value";
+  if (label == "Other value") return "has no second value";
+  if (/^(Minimum|Maximum) Value$/.test(label)) return "full range (none stored)";
+  if (a && a.act == "Send MIDI" && /^(Message type|Channel|Number|Value byte)$/.test(label)) return (a.p || {})["Message Is Custom"] === true ? "custom message" : "no value byte";
+  return "no such option";
+}
+function frOptPlan(){                                                 // {by: {row: {now, neu, why, a}}, n: ticked rows that change}
+  const out = {by:{}, n:0, skip:0};
+  if (FR.type != "action" || !FR.aopt) return out;
+  const L = FR.aopt, nv = FR.oval, ch = nv === null || nv === undefined ? [] : frChoices(L), main = frOptMain(L);
+  frShown().forEach(({r, i})=>{ const f = frFieldsOf(r)[L], x = out.by[i] = {now:f ? f.text : "", neu:"", why:""};
+    if (!f){ x.why = frNoField(r, L); }
+    else if (nv === null || nv === undefined) return;
+    else {
+      x.why = main && frOptSig(f) !== frOptSig(main) ? "other value type" : f.why ? f.why(nv) : f.type == "sel" && !f.choices.some(c=>c.id === nv) ? "not offered" : "";
+      if (!x.why && f.same(nv)) x.why = "stays as it is";
+      if (!x.why){ const a = clone(frAct(r)); f.apply(a, nv);
+        if (JSON.stringify(a) === JSON.stringify(frAct(r))) x.why = "stays as it is";
+        else { x.a = a; const c = ch.find(y=>y.id === nv);
+          x.neu = f.type == "bool" ? (nv === "true" ? "on" : "off") : f.type == "ramp" ? (nv.split("|")[0] === "" ? "none" : frRampText(nv.split("|")[0], nv.split("|")[1]))
+            : c ? frChoiceText(f.type == "sel" ? Object.assign({}, c, {names:(f.choices.find(y=>y.id === nv) || c).names || c.names}) : c) : f.type == "off" ? (nv ? nv.split("\n").join(", ") : "none")
+            : f.type == "list" ? frListText(nv ? nv.split("\n") : []) : f.type == "par" ? fxParLabel(nv) : String(nv);
+          if (FR.tick.has(i)) out.n++; } } }
+    if (x.why && FR.tick.has(i) && nv !== null && nv !== undefined) out.skip++; });
+  return out;
+}
+function frFieldCtl(id, f, cur, choices, first){                      // the control the action card uses for this field; cur = null: the rows differ
+  const has = cur !== null && cur !== undefined;
+  const sel = (opts)=>'<select id="' + id + '" style="' + FR_SELCSS + '"><option value="">' + first + '</option>'
+    + opts.map(o=>'<option value="v:' + esc(o[0]) + '"' + (has && String(cur) === String(o[0]) ? " selected" : "") + '>' + esc(o[1]) + '</option>').join("") + '</select>';
+  if (f.type == "sel" || (f.type == "raw" && f.words)) return sel(choices.map(c=>[c.id, frChoiceText(c)]));
+  if (f.type == "bool" || (f.type == "raw" && f.ty == "b")) return teCtl({k:"bool", key:"v", cur:cur === "true"}).replace("<input", '<input id="' + id + '"' + (has ? "" : ' data-mixed="1"'));
+  if (f.type == "ramp"){ const p = has && cur !== "" ? String(cur).split("|") : ["", "1"];
+    return '<span class="orow">' + teCtl(teNumC("v", p[0] === "" ? undefined : +p[0], "none")).replace("<input", '<input id="' + id + '"')
+      + teCtl(teSel("u", [["1", "beats"], ["0", "seconds"]], p[1] === "0" ? 0 : 1)).replace("<select", '<select id="' + id + 'u"') + '</span>'; }
+  if (f.type == "list") return teCtl({k:"list", key:"List", cur:has && cur !== "" ? String(cur).split("\n") : []}).replace("<textarea", '<textarea id="' + id + '" style="width:100%"');
+  const num = f.type == "num" || f.ty == "n";
+  return '<input type="' + (num ? "number" : "text") + '" step="any" id="' + id + '" value="' + esc(has ? cur : "") + '" style="' + FR_SELCSS + '">';
+}
+function frFieldRead(e, f, unit, prev){                               // the value a control holds now (null: nothing picked)
+  if (f.type == "bool" || (f.type == "raw" && f.ty == "b" && !f.words)) return e.checked ? "true" : "false";
+  if (f.type == "ramp") return e.value === "" && !prev ? null : e.value + "|" + String((unit || {}).value || "1").replace(/^"|"$/g, "");
+  if (f.type == "sel" || f.words) return e.value === "" ? null : e.value.slice(2);
+  if (f.type == "list") return String(e.value).split(/\r?\n/).map(s=>s.trim()).filter(Boolean).join("\n");
+  return String(e.value).trim() === "" ? null : String(e.value).trim();
+}
+function frOptSig(f){ return f.type + "|" + (f.ty || "") + "|" + (f.words ? f.words.join(",") : ""); }
+function frOptMain(label){                                            // the field whose control is shown: the most frequent kind of value among the ticked rows
+  const m = new Map(); frTicked().forEach(x=>{ const f = frFieldsOf(x.r)[label]; if (!f) return; const k = frOptSig(f), e = m.get(k) || {f:f, n:0}; e.n++; m.set(k, e); });
+  const l = [...m.values()].sort((a, b)=>b.n - a.n); return l.length ? l[0].f : null;
+}
+function frOptControl(label){                                         // the control for the new value of one option (the same control as the action card)
+  const f = frOptMain(label); if (!f) return "";
+  const rows = frTicked().map(x=>x.r).filter(r=>{ const g = frFieldsOf(r)[label]; return g && frOptSig(g) === frOptSig(f); });
+  const v = FR.oval, has = v !== null && v !== undefined;
+  const ids = [...new Set(rows.map(r=>frFieldsOf(r)[label].id))], cur = has ? v : ids.length == 1 ? ids[0] : null;
+  if (f.type == "off"){ const on = has && v ? String(v).split("\n") : [], names = (RT.profiles || []).slice();
+    return '<div class="plist short">' + names.map(n=>'<label class="pitem"><input type="checkbox" data-frof="' + esc(n) + '"' + (on.indexOf(n) >= 0 ? " checked" : "") + '>' + esc(n) + '</label>').join("") + '</div>'; }
+  const picks = f.type == "sel" || f.words, bool = f.type == "bool" || (f.type == "raw" && f.ty == "b" && !f.words);
+  return frFieldCtl("frov", f, bool ? cur : has ? v : null, picks ? frChoices(label) : [], "- pick one -");
+}
+function frOptFill(){                                                 // (re)build the new value of the option and wire it
+  const box = document.getElementById("frovbox"); if (!box) return;
+  box.innerHTML = frOptControl(FR.aopt);
+  const $ = id=>document.getElementById(id);
+  const first = frOptMain(FR.aopt); if (!first) return;
+  if (first.type == "off"){ box.querySelectorAll("[data-frof]").forEach(c=>c.onchange = ()=>{ FR.oval = [...box.querySelectorAll("[data-frof]")].filter(x=>x.checked).map(x=>x.dataset.frof).sort(teProfCmp).join("\n"); frDraw(); }); return; }
+  const e = $("frov"); if (!e) return;
+  if (e.dataset && e.dataset.mixed) e.indeterminate = true;
+  const read = ()=>frFieldRead(e, first, $("frovu"), FR.oval);
+  e.onchange = ()=>{ FR.oval = read(); frDraw(); };
+  const u = $("frovu"); if (u) u.onchange = ()=>{ if (e.value !== "") FR.oval = read(); frDraw(); };
+}
+function frOptApply(){
+  const P = frOptPlan(); if (!P.n) return;
+  const per = {}; frShown().forEach(({r, i})=>{ if (FR.tick.has(i) && P.by[i] && P.by[i].a) (per[r.uid] = per[r.uid] || []).push({r:r, a:P.by[i].a}); });
+  const label = FR.aopt;
+  commit(()=>{ E.drafts = E.drafts || {};
+    Object.keys(per).forEach(uid=>{ const L = clone(draftOf(uid)); per[uid].forEach(x=>{ L[x.r.bi].a[x.r.ai] = x.a; }); E.drafts[uid] = L; }); });
+  toast("Set " + label + " on " + P.n + " action(s)", Object.keys(per).length + " widget(s)" + (P.skip ? ", " + P.skip + " left as they are" : "") + ". Saved as drafts. One Ctrl+Z undoes it.");
   closeModal();
 }

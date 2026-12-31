@@ -44,6 +44,8 @@ A link mark with a number (🔗N) means one effect is shared by N strips: on/off
 
 **Plugin letters.** Like Loopy, the editor gives each separate copy of the same plugin a letter: **A, B, C…**. This works for effects, AUv3 instruments and MIDI plugins. A plugin that exists only once has no letter. A shared use (one instance on several strips) is one copy, so it shows the same letter everywhere. The letters are the same in the mixer, the Chains view, the action target lists, the plugin parameter lists, Find & replace, the plugin swap windows, the controller mapping targets and the Changes list. In the pickers an effect also shows where it sits: the colour, bus, input or main output, pre- or post-fader, and **shared by N** when several strips use it. The letters are only for display: the file and the action targets keep the stored ids. The file itself stores no letter. The editor numbers the copies in the order of their ids in the file; Loopy may number them differently (not confirmed on the iPad).
 
+**A swapped plugin** (the **Plugin** list of an effect, or [Find & replace](10-find-replace-and-bulk-tools.md)) is shown under its new name everywhere as soon as it is swapped, before you save. **Ctrl+Z**, or removing its line in the Changes list, brings the old one back.
+
 ### Add an effect
 Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
 
@@ -71,6 +73,12 @@ Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
 - **Right-click a strip name** for: select, move, add a clip (colours), show/hide its button (inputs, instruments), delete, copy/paste send order.
 - **Main output** can't be deleted.
 
+### Delete a strip or a send
+Right-click → **Delete**. Save removes it from the project, together with its sends, the effects no other strip uses and every link to it.
+
+- When a send is deleted (or the bus it goes to), the later sends of that strip move up one place. Actions on **Send N** are renumbered so they still reach the same bus. One **Ctrl+Z** undoes it all.
+- Save refuses: the main output; the last bus, input, MIDI colour, MIDI device or on-screen keyboard; and only one of an instrument and a MIDI strip that are the same plugin (delete both).
+
 ### Add a strip
 **＋ Add ▾** at the top of the mixer:
 
@@ -79,7 +87,16 @@ Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
 - **🎤 Hardware input** (named "Input N"): see "New hardware input" below.
 - **🎹 AUv3 instrument** — to get a working copy of an instrument, use the [Plugins](09-plugins.md) view instead.
 - **🎛️ MIDI** devices and the on-screen keyboard.
-- **● New colour…** and **🚌 Bus** (named "Bus N"). A new bus is written when you save: its name, fader, mute and solo are the ones you set, and it appears at the end of the Buses section. Sends you add to it (from a colour, an input or another bus) are written in the same save. Effects on a brand-new bus are not written yet: save first, then add them.
+- **● New colour…** and **🚌 Bus** (named "Bus N"). A new bus is written when you save: its name, fader, mute and solo are the ones you set, and it appears at the end of the Buses section. Sends you add to it (from a colour, an input or another bus) are written in the same save. Effects on a brand-new bus or input are written in the same save.
+
+### Copy strips
+Right-click the name of a hardware input, AUv3 instrument, MIDI plugin or bus. With several strips selected, the entries work on all of them.
+
+- **Duplicate…** asks for the number of copies and places them right after the original ("SlimBass 2", "SlimBass 3").
+- **Copy strip** and **Paste strip** do the same in two steps. **Paste strip** is also in **＋ Add ▾**.
+- **Paste effects and sends** replaces the effects and sends of the strips you paste on. A send to a bus the strip already sends to stays the same send, so actions on it keep working. If something else uses an effect or send that goes, the editor asks first.
+
+A copy has the same input, colours, level, effects and sends as the original. Its effects are its own; tick **Share effects with the original** if one effect should serve both. Widget actions and controller mappings stay on the original.
 
 ### New hardware input
 **＋ Add ▾ → 🎤 Hardware input** makes a new audio input. It is written like the inputs that are already in the project (it copies the shape and the input-channel setting of one of them), with the name, level, mute and colours you chose. You can use it as the target of widgets, actions and sends like any other input.
@@ -115,7 +132,7 @@ Right-click the colour strip → **🗑 Delete colour…**:
 
 **Cancel** writes nothing. **Delete colour** stages the delete in your changes; it is written when you save.
 
-> The menu also has a plain **🗑 Delete colour** without this window. It leaves the clips as they are, and Loopy's behaviour then is not known. Use **Delete colour…**.
+> If actions or controller mappings still use the colour or its clips, the same window also asks **Replace with…** or **Remove the actions** ([Actions](04-actions.md#deleting-something-that-is-in-use)).
 
 ## Select several
 

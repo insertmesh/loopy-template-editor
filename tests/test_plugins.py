@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "editor" / "lib"))
 import lp_core  # noqa: E402
+import lp_names  # noqa: E402
 import lp_push05  # noqa: E402
 import lpproj_zip  # noqa: E402
 import plugin_lib  # noqa: E402
@@ -207,27 +208,32 @@ cases = [
     ("instrument copy of a non-instrument", {"mixer": {"add": {"s": {"t": "PluginAudioSource", "copyOf": 1}}}}, "not a PluginAudioSource"),
     ("instrument target not a colour", {"mixer": {"add": {"s": {"t": "PluginAudioSource", "copyOf": 118, "targets": [58]}}}}, "not a colour"),
     ("MIDI plugin without destination", {"mixer": {"add": {"m": {"t": "PluginMIDISource", "lib": "scaler3"}}}}, "needs a destination"),
-    ("new strip + strip order in one push", {"mixer": {"add": {"s": {"t": "PluginAudioSource", "copyOf": 118}}, "order": [int(x) for x in ids(proj(base), "mixerChannelsOrder")]}}, "cannot share one Push"),
     ("one effect twice in a list", {"mixer": {"add": {"n": {"t": "Effect", "lib": "reverb"}}, "p": {"2": {"post": ["n", "n"]}}}}, "twice"),
     ("a new object type not supported", {"mixer": {"add": {"n": {"t": "AudioBus"}}}}, "not written yet"),
 ]
 # since the 2026-12-14 save rework a bad item is SKIPPED and named (the rest of the save is written); only a HardStop still stops the save.
 HARD_STOP = {"MIDI plugin without destination"}          # lp_push05 raises HardStop for it: the whole save still stops, nothing written
-PARTIAL = {"new strip + strip order in one push"}        # the new strip is written, only the strip order is skipped
 for label, pl, msg in cases:
     r = push(pl)
     if label in HARD_STOP:
         ck(label + " -> refused (hard stop)", not r.get("ok") and msg in r.get("error", ""), r.get("error", "")[:70])
         ck(label + " -> file untouched", sha(r["file"]) == src_sha)
-    elif label in PARTIAL:
-        new_ids = (set(r["p"].objs) - set(base.objs)) if r.get("ok") and r.get("p") else set()
-        ck(label + " -> the order is skipped and named, the new strip is written", r.get("ok") and any(msg in x.get("why", "") for x in r.get("skipped", [])) and len(new_ids) >= 1,
-           json.dumps(r.get("skipped") or r.get("error", ""))[:70])
-        ck(label + " -> the strip order is unchanged and the file is valid", r.get("ok") and ids(proj(r["p"]), "mixerChannelsOrder")[:len(ids(proj(base), "mixerChannelsOrder"))] != [] and
-           [x for x in ids(proj(r["p"]), "mixerChannelsOrder") if x not in new_ids] == ids(proj(base), "mixerChannelsOrder") and not lp_push05._no_dangling(r["p"].objs))
     else:
         ck(label + " -> skipped and named, nothing written", r.get("ok") and any(msg in x.get("why", "") for x in r.get("skipped", [])), json.dumps(r.get("skipped") or r.get("error", ""))[:70])
         ck(label + " -> file untouched", sha(r["file"]) == src_sha)
+
+print("9b. a new strip and a new strip order in one save: both are written (v0.20.007; before, the order was skipped)")
+full = lp_names.strip_order(proj(base), lambda i: base.objs[i][0] if i in base.objs else None)
+cols = [i for i in full if base.objs[i][0] == "Group"]
+want = [i for i in full if i not in cols]
+want[full.index(cols[0]):full.index(cols[0])] = cols[::-1]
+r = push({"mixer": {"add": {"s": {"t": "PluginAudioSource", "copyOf": 118}}, "order": want}})
+got = ids(proj(r["p"]), "mixerChannelsOrder") if r.get("ok") else []
+ck("both written, nothing skipped", r.get("ok") and not r.get("skipped") and [i for i in got if i in base.objs] == want and len(got) == len(want) + 1, r.get("error") or json.dumps(r.get("skipped")))
+new_at = next((n for n, i in enumerate(got) if i not in base.objs), 0)
+ck("the new instrument stands after the last one", base.objs[got[new_at - 1]][0] == "PluginAudioSource" and base.objs[got[new_at + 1]][0] == "HardwareAudioSource")
+r = push({"mixer": {"order": want[1:]}})
+ck("an order that lacks a strip -> skipped and named, nothing written", r.get("ok") and any("must name all" in x.get("why", "") for x in r.get("skipped", [])) and sha(r["file"]) == src_sha, json.dumps(r.get("skipped"))[:90])
 
 print("10. crash invariants on a made-up library row")
 lib = plugin_lib.load()
@@ -243,11 +249,17 @@ p = lp_core.read_project(w)
 raw = p.raw[118]
 p.raw[118] = lp_push05._set_field(raw, "outputConfigurations", "{}")
 p.objs[118] = ("PluginAudioSource", dict(p.objs[118][1], outputConfigurations={}))
-try:
-    lp_push05.make_plan(p, {"mixer": {"add": {"s": {"t": "PluginAudioSource", "copyOf": 118}}}})
-    ck("copy of an instrument with empty outputConfigurations refused", False)
-except lp_core.PushError as ex:
-    ck("copy of an instrument with empty outputConfigurations refused", "outputConfigurations" in str(ex))
+for label, stored in (("stored as {}", raw), ("not stored", raw)):
+    p.raw[118] = lp_push05._set_field(raw, "outputConfigurations", "{}")
+    if label == "not stored":
+        p.raw[118] = lp_push05._del_field(p.raw[118], "outputConfigurations")
+        p.objs[118] = ("PluginAudioSource", {k: v for k, v in p.objs[118][1].items() if k != "outputConfigurations"})
+    try:
+        pl = lp_push05.make_plan(p, {"mixer": {"add": {"s": {"t": "PluginAudioSource", "copyOf": 118}}}})
+        new = [json.loads(r) for t, r in pl.sql_new.values() if t == "PluginAudioSource"]
+        ck("copy of an instrument with output settings %s: written without the key" % label, len(new) == 1 and "outputConfigurations" not in new[0], new)
+    except lp_core.PushError as ex:
+        ck("copy of an instrument with output settings %s: written without the key" % label, False, str(ex))
 
 print("11. lpproj_zip.repack: a new Resources/ entry borrows a deflated Resources/ header")
 out = tmp / "rp.lpproj"

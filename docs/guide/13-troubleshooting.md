@@ -8,7 +8,7 @@ How the editor protects your files, what it can't do, and what to do when someth
 
 ## Safety rules
 
-- **Only Loopy Pro 2.0.5 (build 725).** The editor refuses every other build. A newer Loopy may store things differently, so the editor does not guess.
+- **Made for Loopy Pro 2.0.5 (build 725).** A project of another Loopy version is checked when you open it. If it is built as expected, it is only ever saved into a new file; if not, it is view only. The file you opened is never changed ([Load and save](02-load-and-save.md#projects-of-another-loopy-version)).
 - **Nothing is written until you save.** Every change stays in the browser until **Apply to draft** and a save; an automatic backup keeps it through a reload or crash.
 - **Every save is checked.** The editor writes a temporary file, checks it (zip intact, database intact, only the intended things changed, nothing points at a deleted object) and only then replaces your project. If any check fails, your file stays as it was.
 - **No silent overwrite.** If the file changed since you loaded it, the save is refused. **Save project** asks "Do you want to overwrite the file…?" first. **Save as new project** never overwrites an existing file.
@@ -20,7 +20,9 @@ How the editor protects your files, what it can't do, and what to do when someth
 
 | What you see | Why | What to do |
 |---|---|---|
-| **Load…** refuses the file because of its build | The file comes from another Loopy version | Open and save it in Loopy Pro 2.0.5, or use a build-725 file |
+| **Save project** is off, the top bar says **saves as a new file** | The project comes from another Loopy version | Use **Save new version** or **Save as new project** |
+| The top bar says **view only** | The project comes from another Loopy version and is built differently | Click the file name in the top bar to see what is different. You can look at the project, but not save it |
+| A zip **holds 2 Loopy projects** (or more) | The editor can't know which one you mean | Unzip it and open one of them |
 | Save stopped, **Reload** offered | The file changed after you loaded it (another program, a sync app, or the iPad) | Click **Reload**. Your pending changes were backed up automatically: click **Restore** when the editor offers them |
 | Some items are listed under **NOT written** | The editor left out what it could not write safely (the reason is next to each item); everything else was written | Read the reason, fix the cause if it is yours, and redo that item. If the finished file failed its own check because of one item, only that item is left out |
 | "Not a valid project" on the iPad | Opened from a cloud folder before it was downloaded | In the Files app, tap the file once to download it, then open it ([iPad page](12-ipad.md)) |
@@ -28,7 +30,6 @@ How the editor protects your files, what it can't do, and what to do when someth
 | No save points in Loopy after the editor | Loopy quirk | Make one save point by hand in Loopy; then all kept ones show |
 | **Controllers…** shows no controller to pick | Loopy has never seen the controller with this project | Connect the controller, open the project in Loopy, save, bring the file back ([Controllers](07-controllers.md#first-time-no-controller-profile-yet)) |
 | A global profile now drives the wrong widget | Global profiles find widgets by position; a page or widget was added or deleted earlier in the order | Check the profile again on the [Global profiles](08-global-profiles.md) page |
-| Effects can't be added to a new instrument | The new instrument gets its real ID only at save | Save once, then add the effects and save again |
 | Two controls act at once | Two global profiles (or a global and a project profile) map the same control | Turn one profile off in Loopy while you test |
 | Widgets can't be played on the iPad | They overlap | Move them apart; use **Snap to grid (G)** ([Pages and layout](03-pages-and-layout.md)) |
 

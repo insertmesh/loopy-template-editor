@@ -288,19 +288,21 @@ def page_data(path):
         x = {k: e.get(k) for k in ("key", "name", "orig", "type", "identifier", "code", "maker", "form", "preset", "captured")}
         x["source"] = (e.get("source") or {}).get("file") or "?"   # v0.19 TE-94: the file name, never the object number inside it
         x["stateOk"] = e["form"] != "external" or state_bytes(e) is not None
+        if e["type"] == "fx":   # the name Loopy stores in the state: what the effect is called once it is in a file
+            x["title"] = state_info(e["row"], state_bytes(e))[1] or None
         ents.append(x)
     return {"entries": ents, "used": used, "makers": lib["meta"]["makers"], "names": lib["meta"]["names"], "dir": lib["dir"]}
 
 
 # ------------------------------------------------------------------ capture (Q3: the open file may be a source)
 def capture(path, label=None):
-    """Capture every plugin of a real build-725 file that the library does not hold yet (new plugin or new
+    """Capture every plugin of a real project (build 725, or another build that passed the structure check) that the library does not hold yet (new plugin or new
     state of a known plugin). Rows are copied verbatim; external states are copied to plugin_states\\.
     Returns {added: [...], skipped: [...], same: n}."""
     import lp_core
     p = lp_core.read_project(Path(path))
-    if p.build != lp_core.SUPPORTED_BUILD:
-        raise lp_core.PushError(f"Capture refused: the file says Loopy Pro build {p.build}; only {lp_core.SUPPORTED_BUILD} is supported.")
+    if p.saves == "none":
+        raise lp_core.PushError(f"Capture refused: the file comes from Loopy Pro build {p.build} and is built differently ({'; '.join(p.check['failures'][:3])}).")
     lib = load()
     objs, res = read_file(path)
     info = identify(objs, res)

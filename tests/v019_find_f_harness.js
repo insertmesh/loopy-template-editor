@@ -15,7 +15,7 @@ const NUM = /#\d{3,}(?![0-9a-fA-F])/;
 const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|aria-label|alt)="([^"]*)"/g, (m, a) => { t.push(a); return m; }); t.push(String(h).replace(/<[^>]*>/g, " ")); return t.join(" \n "); };
 const q = s => JSON.stringify(s);
 const mbox = () => els.mbox.innerHTML, prev = () => els.frprev.innerHTML;
-const setup = (type, find, extra) => { R("frOpen(null)"); R(`FR.type=${q(type)}; FR.find=${q(find || "")}; FR.fpage=-1; FR.fcol=""; FR.fwk=""; FR.fnm="is"; FR.fnt=""; FR.fkind="all"; FR.scope="project"; FR.repl=""; FR.repOpen=false; frBndReset(true); ${extra || ""}; frRender(); ${find ? "frFind()" : "frDraw()"}`); };
+const setup = (type, find, extra) => { R("frOpen(null)"); R(`FR.rows=[]; FR.type=${q(type)}; FR.find=${q(find || "")}; FR.fpage=-1; FR.fcol=""; FR.fwk=""; FR.fnm="is"; FR.fnt=""; FR.fkind="all"; FR.scope="project"; FR.repl=""; FR.repOpen=false; frBndReset(true); ${extra || ""}; frRender(); ${find ? "frFind()" : "frDraw()"}`); };
 const snapAll = () => R("JSON.stringify([E.drafts, E.edits, E.hwd, E.hw, E.mx, E.actions])");
 const rows = () => J("frShown().map(x=>x.r).map(r=>({n:r.ctl&&r.ctl.name, k:r.p&&r.p.kind, ch:r.p&&r.p.ch, num:r.p&&r.p.num, tg:(r.tgs||[]).map(t=>t.name), trig:r.trig}))");
 const tickAll = () => R("frShown().forEach(x=>FR.tick.add(x.i)); frDraw()");
@@ -43,7 +43,7 @@ try {
     ck("2.1 Find lists the controller's bindings (102 for the APC in the demo)", all.length === 102, all.length);
     ck("2.2 every row has a control name, not a number alone", all.every(r => r.n && /[A-Za-z]/.test(r.n)), all.filter(r => !r.n).slice(0, 2));
     ck("2.3 no object numbers anywhere in the dialog", !NUM.test(visible(mbox())) && !NUM.test(visible(prev())), (visible(prev()).match(/.{0,30}#\d{3,}.{0,20}/) || [])[0]);
-    ck("2.4 the widget filters and the Where choice are not shown for this type", !/id="frfp"/.test(mbox()) && !/name="frscope"/.test(mbox()) && /id="frbctl"/.test(mbox()));
+    ck("2.4 the widget filters are not shown for this type; the Where choice is (TE-160), with 'only selected' off when nothing is selected", !/id="frfp"/.test(mbox()) && /value="sel"[^>]* disabled>/.test(mbox()) && /id="frbctl"/.test(mbox()));
     ck("2.5 the list shows the control, the message, the target and the action", /Pad row/.test(prev()) && /Note 3\d · channel 1/.test(prev()) && /Track Play\/Stop/.test(prev()));
     /* Shift+click range */
     const nCtl = J("frBndCtls().length");
@@ -68,14 +68,14 @@ try {
     ck("5.1 message kind CC on the APC keeps only its CC bindings (the knobs), no note", rows().length > 0 && rows().length < 102 && rows().every(r => r.k === "cc"), rows().length);
     setup("bindings", nano, 'FR.bkind="cc"');
     const nn = rows();
-    ck("5.2 the nano's bindings are CC, and the filter for Note finds none", nn.length === 27 && nn.every(r => r.k === "cc"), nn.length);
+    ck("5.2 the nano's bindings are CC, and the filter for Note finds none", new Set(J("frShown().map(x=>x.r.key)")).size === 27 && nn.length === 28 && nn.every(r => r.k === "cc"), nn.length);   // one binding has two actions = two rows
     R(`FR.bkind="note"; frFind()`); ck("5.3 Note on the nano finds none and the list says the filters hide them", rows().length === 0 && /filters hide all/.test(prev()), prev().slice(0, 200));
 
     /* ===== 6. Replace ===== */
     setup("bindings", apc); tickAll();
     const sA = snapAll(), u0 = R("undoS.length");
     R(`FR.repOpen=true; FR.rch="3"; frRepFill(); frDraw()`);
-    ck("6.1 with a channel set Replace can run, and the list shows the new message", J("frBndPlan().ok") === true && /→ Note \d+ · channel 3/.test(prev()), J("frBndPlan().n"));
+    ck("6.1 with a channel set Replace can run, and the list shows the new message", J("frBndPlan().ok") === true && /data-frnew[^>]*>Note \d+ · channel 3/.test(prev()), J("frBndPlan().n"));
     R("frBndApply()");
     ck("6.2 102 bindings staged as drafts, the actions of those bindings are untouched", Object.keys(J("E.hwd")).length === 102 && J("Object.values(E.hwd).every(e=>e.retrig&&frTrigParse(e.ntrig).ch===3&&frTrigParse(e.ntrig).num===frTrigParse(e.otrig).num)"), Object.keys(J("E.hwd")).length);
     ck("6.3 one Ctrl+Z undoes the whole replace", R("undoS.length") === u0 + 1 && (R("undo()"), snapAll() === sA));
@@ -94,7 +94,7 @@ try {
     R("FR.tick.delete(1); frDraw()");
     ck("7.4 one binding on the number 5 is fine", J("frBndPlan().ok") === true);
     R("FR.rnum='5'; FR.rkind='cc'; frDraw()");
-    ck("7.5 a message kind change builds a CC trigger", /→ CC 5 · channel 1/.test(prev()) && J("frBndPlan().by[0].trig").startsWith("b0"), J("frBndPlan().by[0]"));
+    ck("7.5 a message kind change builds a CC trigger", /data-frnew[^>]*>CC 5 · channel 1/.test(prev()) && J("frBndPlan().by[0].trig").startsWith("b0"), J("frBndPlan().by[0]"));
     R("frBndApply()");
     const sT = J("E.hwd[Object.keys(E.hwd)[0]]");
     ck("7.6 the staged entry names the change in plain words", /→ CC 5 · channel 1/.test(sT.label) && !NUM.test(sT.label), sT.label);
@@ -119,11 +119,11 @@ try {
     /* ===== 9. MIDI ===== */
     setup("midi", "@any");
     const mw = J("frMidWhat()");
-    ck("9.1 What offers each destination and each source by name", mw.some(m => m[2].indexOf("Destinations") === 0 && /MIDI Keyboard/.test(m[1])) && mw.some(m => m[2].indexOf("Sources") === 0 && /APC/.test(m[1])), mw);
+    ck("9.1 What offers each destination and each source by name", mw.some(m => m[2] === "Ports" && /MIDI Keyboard/.test(m[1])) && mw.some(m => m[2] === "Controllers" && /APC/.test(m[1])), mw);
     const nSend = J("FR.rows.filter(r=>r.dir=='send').length"), nRecv = J("FR.rows.filter(r=>r.dir=='recv').length");
     ck("9.2 Any lists the sending actions (246) and the receiving bindings (129)", nSend === 246 && nRecv === 129, [nSend, nRecv]);
     ck("9.3 no object numbers in the list", !NUM.test(visible(prev())) && !NUM.test(visible(mbox())));
-    const dest = mw.find(m => m[0].indexOf("o:") === 0);
+    const dest = mw.find(m => /MIDI Keyboard/.test(m[1]));
     setup("midi", dest[0]);
     ck("9.4 picking the destination lists only the actions that send to it", J("FR.rows.length") === 246 && J("FR.rows.every(r=>r.dir=='send')"), J("FR.rows.length"));
     setup("midi", mw.find(m => m[0].indexOf("s:") === 0 && /nano/i.test(m[1]))[0]);
@@ -138,7 +138,7 @@ try {
     setup("midi", dest[0], 'FR.mkind="cc"'); tickAll();
     const before = J("FR.rows.map(r=>r.msg.ch)");
     R("FR.repOpen=true; FR.rch='16'; frRepFill(); frDraw()");
-    ck("10.1 the list shows the new channel for the ticked actions", J("frBndPlan().ok") === true && /→ CC \d+ · channel 16/.test(prev()));
+    ck("10.1 the list shows the new channel for the ticked actions", J("frBndPlan().ok") === true && /data-frnew[^>]*>CC \d+ · channel 16/.test(prev()));
     R("frBndApply()");
     ck("10.2 the actions are drafts with the new message (channel 16) and the same destination", J("frShown().every(x=>{ const r=x.r, a=draftOf(r.uid)[r.bi].a[r.ai]; return midiDecode(a.p.Message).ch===16 && a.subj==r.dest; })"));
     ck("10.3 one Ctrl+Z undoes it", R("undoS.length") === uM + 1 && (R("undo()"), snapAll() === sM));
@@ -165,7 +165,7 @@ try {
     ck("B.1 no bindings in this project: the Controller bindings type opens with an empty controller list and no error", J("frBndDevices()").length === 0 && pg.errs.length === 0);
     setup("midi", "@any");
     ck("B.2 MIDI with Any in a project with no Send MIDI actions and no bindings lists nothing and says so in words", J("FR.rows.length") === 0 && /No action in this project sends or receives MIDI/.test(prev()), prev().slice(0, 200));
-    ck("B.3 What offers no destinations or sources", J("frMidWhat()").length === 0);
+    ck("B.3 What lists the project's destinations and sources, each with 0 hits", J("frMidWhat()").length > 0 && J("frMidWhat()").every(m => / \(0\)$/.test(m[1])));
     R("closeModal()");
     setup("plugin", J("frPlugGroups().all")[0] ? J("frPlugGroups().all")[0].key : "@any");
     ck("B.4 the Plugin type still works here", pg.errs.length === 0);

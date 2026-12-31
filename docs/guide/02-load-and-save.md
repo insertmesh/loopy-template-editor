@@ -12,11 +12,25 @@ Open a project, save your changes back into it, or save them as a new project. A
 - **Recent…** (top bar) and the start page list the last 8 projects. Click one to open it without the picker.
 - **Cancel** in the picker leaves everything as it was.
 
-Only **Loopy Pro build 725** is accepted. A file from another build is refused, and the editor stays on the project you had open.
+The editor was made for projects of **Loopy Pro 2.0.5 (build 725)**. Projects of other Loopy versions open too, see [below](#projects-of-another-loopy-version).
 
 The top bar names the open file and its build:
 
 ![File name and build](../images/save/file-chip.png)
+
+### Projects of another Loopy version
+
+When you open a project that is not from build 725, the editor compares how it is built with what it knows. The top bar shows the result next to the build. Click it to see what the editor found.
+
+| Top bar | What it means | What you can do |
+|---|---|---|
+| **build 725 ✓** | Loopy Pro 2.0.5 | Everything |
+| **build … · saves as a new file** | Built as expected. New things the editor does not know (object types, settings, actions) are listed; they stay in the file exactly as they are | Edit everything, then **Save new version** or **Save as new project**. **Save project** is off |
+| **build … · view only** | Something the editor needs is missing or built differently | Look at it. Nothing can be saved |
+
+- The file you opened is never changed, moved or put into the archive folder.
+- The new file is still a project of that Loopy version, so the next save makes a new file again (`Rig_v0.51`, `Rig_v0.52` …). Delete the ones you don't need yourself.
+- If a change would damage something the editor does not know, that change is left out and listed, or the save stops.
 
 ## Edit, apply, save: one sequence on every page
 
@@ -45,7 +59,7 @@ The editor keeps your working edits, the applied changes and their times in this
 A session saved with the old **Save session** button is offered once for the project you open (**Load it** / **Not now** / **Delete it**). If you say "Not now" it stays in this browser and the Changes tab shows **Old saved session…**.
 
 ### Things that have no real id until the save
-New pages, colours, clips, widgets and plugins get their real id when you save. Edits on them (rename, move, actions, colour) work like any other edit. Two things need a save first: mapping a controller to a new widget or page, and adding an effect to a new instrument. The editor says so at that place.
+New pages, colours, clips, widgets and plugins get their real id when you save. Edits on them (rename, move, actions, colour) work like any other edit. One thing needs a save first: mapping a controller to a new widget or page. The editor says so at that place.
 
 ## Save project
 
@@ -63,20 +77,20 @@ New pages, colours, clips, widgets and plugins get their real id when you save. 
 If nothing at all has changed, **Save project** only says "Nothing to write".
 
 ### What the editor checks on every save
-1. **Build check:** the file is still build 725.
+1. **Build check:** the file is build 725, or a project of another Loopy version that is built as expected and is saved into a new file.
 2. **Stale check:** the file is exactly the one the editor loaded. If someone (or a sync app) changed it meanwhile, the whole save is stopped and the editor offers **Reload**. Your changes stay in the page and in the automatic browser backup.
 3. **Archive copy** of the current file.
 4. **Write** into a temporary file.
 5. **Validate** the temporary file. Only if every check passes does it replace your project. If anything fails, your project stays untouched.
 
-**What stops a whole save** (nothing is written, your changes stay): the file changed on disk since you loaded it, an unsupported Loopy build, and the checks that protect the file itself (a new row that would miss keys Loopy needs, a plugin state that cannot be copied, a page's widget list in an unknown layout, deleting the last page, a colour that is still used, an empty new controller profile, and the final validation of the finished file). Everything else only costs the one item.
+**What stops a whole save** (nothing is written, your changes stay): the file changed on disk since you loaded it, a project of another Loopy version that is view only (or that would be overwritten), and the checks that protect the file itself (a new row that would miss keys Loopy needs, a plugin state that cannot be copied, a page's widget list in an unknown layout, deleting the last page, a colour that is still used, an empty new controller profile, and the final validation of the finished file). Everything else only costs the one item.
 
 ### The archive folder
 Every save of a project makes one copy of the unedited file in `archive\` next to it, named `<name>_<date>_<time>`. The editor keeps the 5 newest per project (versions of one project share the 5). Older `<name>_vX.Y` files in that folder are never deleted automatically.
 
 ## Save new version
 
-**Save new version** saves your changes into a **new file** with the next version number and moves the current file into the archive folder. The window shows the new file name **before** you save (for example `Rig_v0.52.lpproj` becomes `Rig_v0.53.lpproj`; a name without a version gets `_v0.1`) and says that the new file opens in the editor and the current file moves to `archive\`. If the template has exactly one short version text (`v0.3`, `Version 1.0`), the save changes it to the new version too. It works without changes as well (the new file is then a copy).
+**Save new version** saves your changes into a **new file** with the next version number and moves the current file into the archive folder. The window shows the new file name **before** you save (for example `Rig_v0.52.lpproj` becomes `Rig_v0.53.lpproj`; a name without a version gets `_v0.1`) and says that the new file opens in the editor and the current file moves to `archive\`. If the template has exactly one short version text (`v0.3`, `Version 1.0`), the save changes it to the new version too. It works without changes as well (the new file is then a copy). A project of [another Loopy version](#projects-of-another-loopy-version) stays where it is instead of moving to `archive\`.
 
 ## Save as new project
 
@@ -110,7 +124,7 @@ Loopy keeps older states of a project inside the file ("save points"). Each one 
 
 When Loopy saves on the iPad, a project is a **package folder**, not a single file. On Windows it can look like a folder or an empty file. You can open:
 - the package folder itself, or
-- the **zip** the iPad Files app makes of it (long-press → **Compress**).
+- the **zip** the iPad Files app makes of it (long-press → **Compress**), or any other zip with the project in one folder. The folder can have any name. A zip with two or more projects in it is refused: unzip it first.
 
 They save like any other file. **Save project** replaces a Files zip named `.lpproj` with a normal `.lpproj` (Loopy opens those), keeps the packaging of a `.zip`, and replaces a package folder as a whole. The archive copy keeps the source's own form. **Save new version** and **Save as new project** always write a normal `.lpproj`.
 

@@ -39,7 +39,7 @@ page = (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text
 ck("12 the top bar has 'Export actions (CSV)…' where the Actions Sheet button was", 'id="csvact"' in page and "Export actions (CSV)…" in page and 'id="sheet"' not in page)
 ck("12 no text about the Google Sheet / Actions Sheet is left on the page", not any(w in page.lower() for w in ("google sheet", "actions sheet", "edited in the sheet")))
 ck("14 no knob-layer row, no Controller map strip, no Bind mode", not any(w in page for w in ("Show APC knob layer", 'id="layers"', 'id="showhw"', 'id="hw"', "hwBindMode", "markLayer", "renderHW", "Bind mode")))
-ck("14 the rest of the bottom row stays (Tooltips, Flags, legend, hint)", all(w in page for w in ('id="tips"', 'id="flags"', 'id="shint"')))
+ck("14 the rest of the bottom row stays (Tooltips, hint); the Flags box and the dot legend are gone (TE-118)", all(w in page for w in ('id="tips"', 'id="shint"')) and 'id="flags"' not in page and 'class="legend"' not in page)
 
 if not SOURCE.exists():
     print("skipped: sample project not in repo")

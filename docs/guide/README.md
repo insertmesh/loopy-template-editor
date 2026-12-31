@@ -2,7 +2,7 @@
 
 How to use the Template Editor, one page per area. Short steps, with screenshots.
 
-The editor runs on your PC and changes a Loopy Pro project file (`.lpproj`). You then open that file on the iPad. Only files from **Loopy Pro 2.0.5 (build 725)** work.
+The editor runs on your PC and changes a Loopy Pro project file (`.lpproj`). You then open that file on the iPad. It was made for **Loopy Pro 2.0.5 (build 725)**; projects of [other versions](02-load-and-save.md#projects-of-another-loopy-version) open too, with limits.
 
 | # | Page | What you learn |
 |---|---|---|
@@ -18,6 +18,6 @@ The editor runs on your PC and changes a Loopy Pro project file (`.lpproj`). You
 | 10 | [Find & replace and bulk tools](10-find-replace-and-bulk-tools.md) | Find and change many things at once, swap a plugin |
 | 11 | [Base templates](11-base-templates.md) | Export from Loopy, use a file as a base, make a new template from it |
 | 12 | [Getting the file onto the iPad](12-ipad.md) | Download first, then open in Loopy |
-| 13 | [Troubleshooting and safety](13-troubleshooting.md) | Archive copies, build 725 only, common errors |
+| 13 | [Troubleshooting and safety](13-troubleshooting.md) | Archive copies, other Loopy versions, common errors |
 
 Technical notes on the file format: [`../file-format/`](../file-format/). How the editor is built: [`../architecture.md`](../architecture.md).

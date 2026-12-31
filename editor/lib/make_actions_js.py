@@ -26,6 +26,8 @@ KIND = {"ButtonWidget": "button", "SliderWidget": "slider", "SteppedDialWidget":
 RESEARCH = os.path.join(TE, "03_mockup", "research", "actions_catalog.json")
 RAW = {}        # id -> (type, contents dict); filled by objects()
 PROFILES = []   # control profiles stored in the project file
+LABELS = {}     # id -> text for a color, bus, input ... without a name
+KNOWN = os.path.join(HERE, "loopy_known.json")   # what Loopy files are known to hold (make_known.py)
 
 
 def eff_title(d):
@@ -64,6 +66,9 @@ def objects():
                 title = eff_title(d)
             out[str(oid)] = (typ, title if isinstance(title, str) else "")
         con.close()
+        LABELS.update(lp_names.no_name_labels(RAW))
+        for oid, text in LABELS.items():
+            out[oid] = (out[oid][0], text)
         return out
     finally:
         os.remove(tmp)
@@ -95,14 +100,14 @@ def hexcol(c):
 def targets(objs):
     """Lists the target pickers offer: what exists in this project, with readable names."""
     T = {"pages": [], "clips": [], "colors": [], "effects": [], "sources": [], "midiSources": [],
-         "buses": [], "widgets": [], "profiles": PROFILES, "playGroups": [], "midiOut": []}
+         "buses": [], "widgets": [], "profiles": PROFILES, "playGroups": [], "midiOut": [], "midiPorts": []}
     group_of = {}
     for oid, (typ, d) in RAW.items():
         if typ == "Group":
             for t in refids(d.get("tracks")):
                 group_of[t] = oid
             has_midi = any(t2 == "GroupMIDISource" and refids(d2.get("group")) == [oid] for t2, d2 in RAW.values())
-            T["colors"].append({"id": oid, "name": d.get("name") or "Colour without name", "color": hexcol(d.get("color")), "midi": has_midi})
+            T["colors"].append({"id": oid, "name": d.get("name") or LABELS.get(oid, "Color"), "color": hexcol(d.get("color")), "midi": has_midi})
     scenes = [(oid, d) for oid, (typ, d) in RAW.items() if typ == "Scene"]
     order = refids(RAW.get(next((k for k, (t, _) in RAW.items() if t == "Project"), ""), ("", {}))[1].get("scenes"))
     scenes.sort(key=lambda s: order.index(s[0]) if s[0] in order else 999)
@@ -124,20 +129,22 @@ def targets(objs):
                 if typ == "Project":
                     owner.setdefault(e, "Project")
                 else:
-                    nm = d.get("name") or d.get("title") or d.get("moduleName") or ""
-                    owner[e] = {"Group": "Colour", "AudioBus": "Bus", "MasterOutputChannel": "Main output",
+                    nm = d.get("name") or d.get("title") or d.get("moduleName") or LABELS.get(oid, "")
+                    owner[e] = {"Group": "Color", "AudioBus": "Bus", "MasterOutputChannel": "Main output",
                                 "HardwareAudioSource": "Input", "PluginAudioSource": "AUv3"}.get(typ, typ) + (f": {nm}" if nm else "")
     for oid, (typ, d) in RAW.items():
         if typ == "Effect":
             T["effects"].append({"id": oid, "name": objs[oid][1], "on": bool(d.get("enabled")), "owner": owner.get(oid, "?")})
         elif typ == "AudioBus":
-            T["buses"].append({"id": oid, "name": d.get("title") or "Bus without name"})
+            T["buses"].append({"id": oid, "name": objs[oid][1] or "Bus without name"})
         elif typ in ("PluginAudioSource", "HardwareAudioSource"):
-            T["sources"].append({"id": oid, "name": d.get("moduleName") or d.get("title") or ("AUv3 instrument without name" if typ == "PluginAudioSource" else "Input without name"),
+            T["sources"].append({"id": oid, "name": d.get("moduleName") or d.get("title") or ("AUv3 instrument without name" if typ == "PluginAudioSource" else LABELS.get(oid, "Input")),
                                  "kind": "AUv3 instrument" if typ == "PluginAudioSource" else "Hardware input",
                                  "au": d.get("audioUnitIdentifier", "")})
+        elif typ == "CoreMIDIDestination" and d.get("identifier"):     # an output port; a Send MIDI action stores it like this
+            T["midiPorts"].append({"subj": f"Endpoint:{d['identifier']}::{d.get('title', '')}", "name": d.get("title") or "MIDI port"})
         elif typ in ("CoreMIDISource", "PluginMIDISource", "KeyboardMIDISource", "GroupMIDISource"):
-            nm = d.get("name") or d.get("moduleName") or ("On-screen keyboard" if typ == "KeyboardMIDISource" else "")
+            nm = d.get("name") or d.get("moduleName") or LABELS.get(oid, "")
             if typ == "GroupMIDISource":
                 nm = "MIDI colour: " + objs.get((refids(d.get("group")) or [""])[0], ("", "?"))[1]
             T["midiSources"].append({"id": oid, "name": nm or lp_names.kind_word(typ), "kind": typ.replace("MIDISource", "")})
@@ -157,6 +164,16 @@ def main():
     names = {}
     NAMER = lp_names.Namer(RAW)
 
+    pgs = []        # play groups: Loopy's number is internal, so each gets a text of its own
+
+    def play_group(tok):
+        if tok not in pgs:
+            pgs.append(tok)
+        i = tok[len("Play Group #"):].split(":")[0]
+        nm = objs[i][1] if i in objs else ""
+        n = pgs.index(tok) + 1
+        return f"Play group {nm}" if nm else "Play group without name" + (f" ({lp_names._ords(n)})" if n > 1 else "")
+
     def subject_name(s):
         """Readable name for a subject; '⚠ deleted #id' for IDs not in the project."""
         parts = []
@@ -170,9 +187,15 @@ def main():
                 else:
                     parts.append("⚠ deleted object")
             elif g and g.group(1) in RAW:
-                parts.append("Colour " + (RAW[g.group(1)][1].get("name") or "without name") + (" (audio part)" if g.group(2) else ""))
+                nm = RAW[g.group(1)][1].get("name")
+                parts.append(("Colour " + nm if nm else "Color " + LABELS.get(g.group(1), "")) + (" (audio part)" if g.group(2) else ""))
             elif g:
                 parts.append("⚠ deleted colour")
+            elif tok.startswith("Play Group #"):
+                parts.append(play_group(tok))
+            elif re.fullmatch(r"#\d+:.*", tok.strip()):          # one parameter of an effect / instrument
+                i, par = tok.strip()[1:].split(":", 1)
+                parts.append((NAMER.name(i) if i in objs else "⚠ deleted object") + " · " + par)
             elif tok.startswith("Endpoint:"):
                 parts.append("MIDI out: " + tok.split("::")[-1])
             elif tok.startswith("Plugin:"):
@@ -255,7 +278,7 @@ def main():
             "byObj": by_obj, "page": page_actions, "catalog": catalog,
             "gesturesByKind": {k: dict(v.most_common()) for k, v in gest_by_kind.items()},
             "timings": ["Sequential", "Simultaneous", "Next Trigger"],
-            "names": names,
+            "names": names, "known": json.load(open(KNOWN, encoding="utf-8")),
             "notInProject": sorted({k for k in by_obj if k not in objs and k.isdigit()}, key=int)}
     line = "<script>window.LP_ACTIONS = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";</script>"
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:

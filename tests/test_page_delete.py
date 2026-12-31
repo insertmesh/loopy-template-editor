@@ -22,7 +22,7 @@ import lp_push05  # noqa: E402
 
 SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "samples" / "TE_Demo.lpproj"   # 25_fixes: neutral demo file in the repo
 fails, total = [], 0
-# a clean git copy has no TEMPLATES folder: skip, like test_save_points.py
+# a clean git copy has no TEMPLATES folder: skip
 _missing = [f.name for f in (SOURCE,) if not f.exists()]
 if _missing:
     print("skipped: samples not in repo (" + ", ".join(_missing) + ")")
@@ -156,7 +156,8 @@ try:
     h0 = sha(base)
     for label, pl in [("page with clips without withClips (= Cancel path) is refused", {"deletedScenes": [s2]}),
                       ("deleting every page is refused (last page)", {"deletedScenes": sc, "withClips": True}),
-                      ("a widget id as page id is refused", {"deletedScenes": [lp_core.refs(O[s3][1]["widgets"])[0]]})]:
+                      ("a widget id as page id is refused", {"deletedScenes": [lp_core.refs(O[s3][1]["widgets"])[0]]}),
+                      ("a page id that is no number is refused", {"deletedScenes": ["abc"]})]:
         r = push(base, pl)
         ck(label, not r.get("ok") and sha(base) == h0, (r.get("error") or "")[:70])
 
@@ -210,7 +211,7 @@ try:
     grid = next((i for i, (t, _) in sorted(pc.objs.items()) if t == "ButtonGridWidget"), None)
     slicer = next((i for i, (t, _) in sorted(pc.objs.items()) if t == "ClipSlicerWidget"), None)
     if grid is None or slicer is None:
-        print("  (no button grid / clip slicer in this file: copy-page checks skipped)")
+        print("skipped: no button grid / clip slicer in this file: the copy-page checks did not run")
     else:
         db = tmp / "copy.sqlite"
         with zipfile.ZipFile(cp) as z:
@@ -251,7 +252,7 @@ try:
     # ---- the page code's payload (node; skipped if node is missing)
     node = shutil.which("node")
     if not node:
-        print("  (node not found: page_delete.js payload checks skipped)")
+        print("skipped: node not found: the page_delete.js payload checks did not run")
     else:
         js = (LIB / "page_delete.js").read_text(encoding="utf-8")
         harness = r"""
@@ -296,7 +297,7 @@ console.log(JSON.stringify(out));
             ck("tick box offered with the count of clips on no page", 'id="dporph"' in o["dlg"] and "<b>3</b> clip(s) that sit on no page" in o["dlg"])
             ck("page without clips: simple confirm, no keep-clips hint", "Delete the page</button>" in o["dlg3"] and "To keep the clips" not in o["dlg3"])
             ck("staged as one Changes row (tick box kept)", o["staged"] == [{"sid": "152", "name": "P2", "clips": 2, "widgets": 2, "orphans": 3}] and
-               o["rows"] == ['Delete page "P2" (#152)'])
+               o["rows"] == ['Delete page "P2"'])
             ck("payload: deletedScenes [152] + withClips + orphanClips, edits/actions/deletes of that page dropped",
                o["p"]["deletedScenes"] == [152] and o["p"].get("withClips") is True and o["p"].get("orphanClips") is True
                and list(o["p"]["edits"]) == ["a"] and o["p"]["actions"] == {} and o["p"]["deleted"] == ["d"])

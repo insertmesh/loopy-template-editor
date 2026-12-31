@@ -61,10 +61,11 @@ function finish(name, g, extra){
     ck("1g a new send to an existing bus is carried", (P.create || []).some(c=>c.type == "AudioBusSend") && out.send_existing.cov.length === 0, q(out.send_existing));
   }
 
-  { const g = loadPage(), R = g.R;      // an effect that sits only on a brand-new bus is named as not written (the bus itself is written)
+  { const g = loadPage(), R = g.R;      // an effect on a brand-new bus is written in the same save (TE-163)
     R(`window.__b = mxAddBus("R1 EffBus", true)`); R(`mxAddEffect(window.__b, "post", {builtin:"Reverb", comp:"Reverb"}, true)`);
     const P = finish("bus_effect", g);
-    ck("1h an effect on a brand-new bus is not carried and the safety net names it; the bus itself is carried", !(P.mixer && P.mixer.add) && out.bus_effect.cov.length === 1 && (P.create || []).some(c=>c.type == "AudioBus"), q(out.bus_effect));
+    const fx = Object.keys((P.mixer && P.mixer.add) || {});
+    ck("1h an effect on a brand-new bus is carried with the bus, in one save", fx.length === 1 && out.bus_effect.cov.length === 0 && (P.create || []).some(c=>c.type == "AudioBus" && ((c.lists || {}).post || [])[0] === fx[0]), q(out.bus_effect));
   }
 
   // ---- item 2: hardware input placeholder
@@ -99,9 +100,9 @@ function finish(name, g, extra){
   // ---- item 3: leftover trigger IDs
   { const g = loadPage(), R = g.R;
     ck("3a the page counts leftover trigger IDs in the sample", R(`ACT.notInProject.length`) > 0, String(R(`ACT.notInProject.length`)));
-    R(`commit(()=>{ E.orphans = true; })`);
+    const n0 = R(`changes().length`);
     const P = finish("orphans", g);
-    ck("3b ticking the box puts orphanTriggers into the payload and the safety net lists nothing", P.orphanTriggers === true && out.orphans.cov.length === 0, q(out.orphans));
+    ck("3b every save payload carries orphanTriggers, with no Changes entry of its own", P.orphanTriggers === true && n0 === 0 && R(`changes().length`) === 0 && out.orphans.cov.length === 0, q(out.orphans));
     out._orph = {ids: R(`ACT.notInProject.map(String)`)};
   }
   // ---- item 6: plugin letters
@@ -115,7 +116,7 @@ function finish(name, g, extra){
     ck("6c a shared instance is ONE id and shows the same letter wherever it is used", J(`(()=>{ const f = allFx().find(x=>fxOwners(x).length>1); return fxOwners(f).every(([s,w])=>(mo(s)[w]||[]).includes(f)) && !!f; })()`));
     // the pickers' lists carry the letter and where it sits
     const pk = J(`RT.effects.map(e=>({id:e.id, name:e.name, owner:e.owner, n:fxOwners(e.id).length, l:fxLetter(e.id)}))`);
-    ck("6d the action target lists (RT.effects) show letter + where it sits; 'shared by N' when several", pk.every(e=>e.name.endsWith(e.l) && /^(Colour|Bus|Input|Main output|AUv3)/.test(e.owner) && /-fader\)/.test(e.owner) && (e.n > 1) === /shared by \d+/.test(e.owner)), q(pk.filter(e=>!/-fader\)/.test(e.owner)).slice(0, 2)));
+    ck("6d the action target lists (RT.effects) show letter + where it sits; 'shared by N' when several", pk.every(e=>e.name.endsWith(e.l) && /^(Color|Bus|Input|Main output|AUv3)/.test(e.owner) && /-fader\)/.test(e.owner) && (e.n > 1) === /shared by \d+/.test(e.owner)), q(pk.filter(e=>!/-fader\)/.test(e.owner)).slice(0, 2)));
     // instruments and MIDI plugins (the sample has none: made-up strips inside the page, never saved)
     R(`(()=>{ const mk=(id,t,name,extra)=>{ MO[id]=Object.assign({t,name,gain:1,balance:0,muted:false,solo:false,pre:[],post:[],sends:[],targets:[],dest:[],au:"au"+id,module:name,comp:""},extra||{}); MX.order.push(id); };
       mk("9001","PluginAudioSource","Synth X"); mk("9002","PluginAudioSource","Synth X"); mk("9003","PluginAudioSource","Synth Y");

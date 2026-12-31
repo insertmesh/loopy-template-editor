@@ -33,6 +33,7 @@ function teDeletePage(i){
     ${(ORPH && !teOrphansStaged())?`<label class="pitem" style="color:#ddd"><input type="checkbox" id="dporph"> Also remove the <b>${ORPH}</b> clip(s) that sit on no page
       <span class="hint">— left-overs no page shows. If one of them is still used elsewhere, the save is refused and nothing is written.</span></label>`:""}
     <div class="warn" id="dpglobal" style="display:none"></div>
+    <div id="iubox"></div>
     <div class="hint">Nothing is written now: the delete waits in Changes (↶ or Ctrl+Z = undo) until you save.</div>
     <div class="row">${close}<button class="tb primary" id="dpgo" style="background:#ff4a5a;border-color:#ff4a5a">${c.clips?`Delete the page and its ${c.clips} clip(s)`:"Delete the page"}</button></div>`;
   B.innerHTML = `<h2>🗑 Delete page "${esc(p.name)}"</h2>` + body;
@@ -49,6 +50,7 @@ function teDeletePage(i){
     const nxt = D.pages.findIndex((q,j)=>!tePageDeleted(j)); if (cur===i && nxt>=0) show(nxt);
     toast("Page staged for delete", "\""+p.name+"\" — "+c.widgets+" widget(s), "+c.clips+" clip(s); written when you save. Ctrl+Z = undo.");
   };
+  if (typeof iuEmbed == "function") iuEmbed(go, ()=>{ E.deletedScenes = (E.deletedScenes||[]).concat([{sid:String(p.sid), name:p.name, clips:c.clips, widgets:c.widgets}]); }, []);   // TE-123: still in use? asked here, in the same dialog
 }
 // page menu entry
 const _teDpMenu0 = tePageMenu;
@@ -73,7 +75,7 @@ const _teDpChanges0 = changes;
 changes = function(){
   const out = _teDpChanges0();
   (E.deletedScenes||[]).forEach(d=>out.unshift({uid:"__ds"+d.sid, page:D.pages.findIndex(q=>String(q.sid)===String(d.sid)), cls:"del",
-    t:"Delete page \""+d.name+"\" (#"+d.sid+")",
+    t:"Delete page \""+d.name+"\"",
     s:d.widgets+" widget(s)"+(d.clips?" + "+d.clips+" clip(s)":"")+" removed when you save, with the page's Project.scenes entry and page-switch bindings"+
       (d.orphans?"; also the "+d.orphans+" clip(s) on no page":"")}));
   return out;

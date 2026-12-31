@@ -252,7 +252,7 @@ def _layout_pages(p):
     """The listed pages with every item's grid frame (what the Controllers view draws on the left)."""
     out = []
     for pg in lp_core.build_layout(p)["pages"]:
-        items = [{k: it.get(k) for k in ("kind", "id", "label", "color", "frame", "options", "gestures", "group")}
+        items = [{k: it.get(k) for k in ("kind", "id", "label", "color", "frame", "options", "gestures", "group", "midiclip", "loop")}
                  for it in pg["items"] if it.get("frame")]
         for it in items:
             typ, d = p.objs.get(it["id"], ("", {}))

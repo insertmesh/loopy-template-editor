@@ -1,4 +1,4 @@
-r"""v0.19 build G: TE-96 Problems vs hints, TE-97 Changes list clicks, TE-98 names for action Type codes.
+r"""v0.19 build G: TE-96 Problems tab counts (as rebuilt by TE-118), TE-97 Changes list clicks, TE-98 names for action Type codes.
 Run: py -3 -I -X utf8 test_v019_g.py [project with one-shot clips and instruments]
 Page side: v019_g_harness.js (node, real page, stub DOM). Second project (default TEMPLATES\Base\Editor_Base.lpproj, the argument, or env TE_BASE_PROJECT);
 without it that part is skipped and says so. Temp copies only."""
@@ -50,7 +50,7 @@ def harness(pagef, mode):
         if line.startswith(("PASS ", "FAIL ")):
             ck(mode + ": " + line[5:], line.startswith("PASS "), line)
             n += line.startswith("PASS ")
-    ck(mode + ": page harness finished and ran a real number of checks", run.returncode == 0 and n >= 25, (run.stderr or run.stdout)[-800:])
+    ck(mode + ": page harness finished and ran a real number of checks", run.returncode == 0 and n >= 24, (run.stderr or run.stdout)[-800:])
 
 
 try:

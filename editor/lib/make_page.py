@@ -2,7 +2,10 @@
 Every patch asserts that its target exists exactly once, so a changed template fails loudly.
 Run: py -3.15 -I lib/make_page.py
 """
+import os
 import pathlib
+import tempfile
+import time
 
 here = pathlib.Path(__file__).parent.parent / "page"
 src = (here / "editor_v06_1.template.html").read_text(encoding="utf-8")
@@ -97,7 +100,7 @@ async function doPush(LE){
     const mr = document.getElementById("mreload"); if (mr) mr.onclick = ()=>location.reload();
   }
 }
-(function(){ const c = document.getElementById("tefile"); if (c) c.innerHTML = esc(TE.file)+" · build "+esc(TE.build)+" <b>"+(TE.buildOk?"✓":"✗ unsupported")+"</b>"; })();''')
+(function(){ const c = document.getElementById("tefile"); if (c) c.innerHTML = esc(TE.file)+" · build "+esc(TE.build)+" <b>"+(TE.buildOk?"✓":TE.saves=="new"?"· saves as a new file":"<span style='color:var(--warn)'>· view only</span>")+"</b>"; })();''')
 
 # ---- 05_actions patches
 # a) the push body is the whole payload (edits/actions/added/deleted) + loadId
@@ -335,7 +338,7 @@ function frTargets(){
   const out = [], seen = new Set();
   const add = (g, v, label)=>{ v = String(v==null?"":v); if (!v || seen.has(v)) return; seen.add(v); out.push({g:g, v:v, label:label}); };
   FR_CONST.forEach(v=>add("Constants", v, v));
-  (RT.colors||[]).forEach(c=>add("Colours", "Group #"+c.id, "Colour "+c.name));
+  (RT.colors||[]).forEach(c=>add("Colours", "Group #"+c.id, "Color "+c.name));
   (RT.clips||[]).forEach(c=>add("Clips", "#"+c.id, teObjName(c.id)));
   (RT.effects||[]).forEach(e=>add("Effects", "#"+e.id, e.owner+" -> "+e.name));
   (RT.buses||[]).forEach(b=>add("Buses", "#"+b.id, b.name));
@@ -450,6 +453,7 @@ function frMenuScope(it){ return (mode=="setup" && sel.size>1 && sel.has(it.uid)
   b.onclick = ()=>frOpen(null);
   window.teToolsAdd(b, 10);
 })();
+{ const t = document.getElementById("frtop"); if (t) t.onclick = ()=>frOpen(null); }   // TE-122: the same popup from the top bar, before Tools
 /* Ctrl+H from anywhere (capture: never reaches the canvas shortcuts) */
 addEventListener("keydown", e=>{
   if ((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase()=="h"){
@@ -474,8 +478,8 @@ renderMulti = function(P, items){
 # object's contents) + slice 4 (rewrite the strip order). The page hands E.mx to the same Push (lp_push05):
 # {del, add, refs, p, order}. A patch is only sent when every key of it is in the writer's whitelist;
 # otherwise the whole object is left as "not written". A plugin swap is its own operation (blobFrom), never
-# a raw dictionaryRepresentation patch. The order is sent only when it is a permutation of the file's own
-# mixerChannelsOrder, so the page never asks the writer to add or remove a strip through it.
+# a raw dictionaryRepresentation patch. The order is sent only when it is a permutation of the strips
+# the project has in the file, so the page never asks the writer to add or remove a strip through it.
 # Spec: 06_bulk\BULK.md -> 06.2.
 rep('function buildPushPayload(){ // exactly what POST /api/push gets (plus loadId, added in doPush)',
     r'''/* ---- 06.2: mixer part of the payload ----
@@ -536,8 +540,10 @@ function mxPatchPayload(id, A){ // the keys of this object's patch that go into 
   return out;
 }
 function mxOrderPayload(){ // slice 4: the strip order is sent only when it is a permutation of the file's own list
-  const o = (E.mx&&E.mx.order)||null; if (!o) return null;
-  const base = MX.order;                                                              // a new / deleted strip changes the id set: not written
+  if (!(E.mx&&E.mx.order)) return null;
+  const stays = id=>!(typeof teDelWritten=="function" && teDelWritten(id));
+  const o = E.mx.order.filter(id=>MO[id] && stays(id));               // a new strip is placed by the server, at the end of its section
+  const base = MX.order.filter(stays);
   if (o.length !== base.length || !base.every(id=>o.indexOf(id)>=0)) return null;
   return o.some((id,i)=>base[i]!==id) ? o.slice() : null;
 }
@@ -587,7 +593,7 @@ rep('''      <div class="prow"><span>On</span><input type="checkbox" id="sfxon" 
       ${mxSwapNote(s.id)}''')
 rep('  on("#sfxun","onclick", ()=>mxUnshare(s.strip, s.where, s.id));',
     '''  on("#sfxswp","onchange", e=>{ const v = e.target.value; if (!v) return;
-    mxSet(s.id, {blobFrom:v}, ["Plugin swap staged on #"+s.id, "At Push this effect takes "+fxName(v)+"'s plugin state. Its ID stays, so actions keep working. [U: iPad test]"]);
+    mxSet(s.id, {blobFrom:v}, ["Plugin swap staged on "+teObjName(s.id), "At Push this effect takes "+fxName(v)+"'s plugin state. Its ID stays, so actions keep working. [U: iPad test]"]);
     renderPanel(); });
   on("#sfxun","onclick", ()=>mxUnshare(s.strip, s.where, s.id));''')
 rep('function bindSubPanel(P){', r'''function mxSwapOptions(id){ // one entry per plugin that already has an instance in this file
@@ -920,29 +926,31 @@ function hwPayload(){                 // applied hardware edits: 06.4 subject pa
     if (e.new){ out.push({new:true, prof:e.prof, dev:e.dev, trig:e.trig, j:e.j||0, subj:e.subj, gest:e.gest, uid:e.uid}); continue; }
     if (e.del){ out.push({prof:e.prof, dev:e.dev, i:e.i, j:e.j, del:true}); continue; }
     if (e.gest){ out.push({prof:e.prof, dev:e.dev, i:e.i, j:e.j, subj:((b&&b.acts[e.j])||{}).subj, gest:e.gest}); continue; }
-    if (!b) continue; if (String((b.acts[e.j]||{}).subj)===String(e.subj)) continue;
-    out.push({prof:e.prof, dev:e.dev, i:e.i, j:e.j, subj:e.subj}); }
+    if (!b) continue; if (!e.par && String((b.acts[e.j]||{}).subj)===String(e.subj)) continue;
+    out.push(Object.assign({prof:e.prof, dev:e.dev, i:e.i, j:e.j, subj:e.subj}, e.par ? {par:e.par} : {})); }
   return out;
 }
 function hwDraftName(k){ const e = (E.hw||{})[k] || (E.hwd||{})[k]; return e ? (e.device+" · "+(e.trig||"")+" · "+e.act) : k; }
+function hwCtlWords(e){               // a binding's control by its name on the controller picture, else its message in words
+  const p = frTrigParse(e.trig || ""); return p ? frCtlOf({device:e.device}, p).name : String(e.trig || ""); }
 function hwChanges(){                 // Changes tab: one line per hardware edit (06.4 or MIDI tab)
   const out = [];
   for (const k in (E.hw||{})){ const e = E.hw[k], b = HWB[k.split("\u0000").slice(0,3).join("\u0000")];
     if (e.pop){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Controller profile", s:esc(e.label)}); continue; }
     if (e.link){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Page ⇄ profile link", s:esc(e.label)}); continue; }
-    if (e.set){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Controller · "+esc(e.device)+" · "+esc(e.prof)+" · "+esc(e.trig),
+    if (e.set){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Controller · "+esc(e.device)+" · "+esc(e.prof)+" · "+esc(hwCtlWords(e)),
       s:esc(e.label)}); continue; }
-    if (e.new){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · new · "+esc(e.trig||""),
-      s:esc(e.subj)+" → "+esc(e.gest||"Press")}); continue; }
+    if (e.new){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · new · "+esc(hwCtlWords(e)),
+      s:esc(hwName(e.subj))+" → "+esc(e.gest||"Press")}); continue; }
     if (!b) continue;
-    if (e.del){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+e.device+" · "+e.prof+" · "+e.trig,
-      s:"binding removed — "+esc(String(e.subj||""))}); continue; }
+    if (e.del){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+esc(e.device)+" · "+esc(e.prof)+" · "+esc(hwCtlWords(e)),
+      s:"binding removed — "+esc(hwName(String(e.subj||"")))}); continue; }
     const old = (b.acts[e.j]||{}).subj;
-    if (e.gest){ if (String(old)!==String(e.subj||"")) out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+e.device+" · "+e.prof+" · "+e.trig,
-      s:esc(String(e.gest))+" (was "+esc(String(old==null?"(none)":old))+")"}); continue; }
+    if (e.gest){ if (String(old)!==String(e.subj||"")) out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+esc(e.device)+" · "+esc(e.prof)+" · "+esc(hwCtlWords(e)),
+      s:esc(String(e.gest))+" (was "+esc(old==null?"(none)":hwName(old))+")"}); continue; }
     if (String(old)===String(e.subj)) continue;
-    out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+e.device+" · "+e.prof+" · "+e.trig,
-      s:esc(e.act||"")+"  "+esc(String(old==null?"(none)":old))+" → "+esc(e.subj)}); }
+    out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+esc(e.device)+" · "+esc(e.prof)+" · "+esc(hwCtlWords(e)),
+      s:esc(e.act||"")+"  "+esc(old==null?"(none)":hwName(old))+" → "+esc(hwName(e.subj))}); }
   return out;
 }
 function hwRevert(uid){ const k = String(uid).slice(4); commit(()=>{ const e = (E.hw||{})[k];
@@ -1019,7 +1027,7 @@ function teError(text){
 }
 document.getElementById("btnload").onclick = async ()=>{
   const B = document.getElementById("mbox");
-  B.innerHTML = `<h2>Load…</h2><div class="hint">A Windows file picker is opening. Choose a Loopy project (.lpproj). Only build 725 is supported; an unsupported file is refused and the current project stays open.</div>`;
+  B.innerHTML = `<h2>Load…</h2><div class="hint">A Windows file picker is opening. Choose a Loopy project (.lpproj).</div>`;
   document.getElementById("modal").style.display = "flex";
   let r; try { r = await tePost("/api/load", {}); } catch(e){ teError("Editor server not reachable: "+e); return; }
   if (r.ok) location.reload();
@@ -1129,7 +1137,7 @@ rep('''function buildPushPayload(){ // exactly what POST /api/push gets (plus lo
   (E.newColours||[]).forEach(c=>create.push({type:"Group", uid:c.uid, json:{
     name:c.name, color:{_type:"Color",_value:rgba(c.color)},
     speed:1, volume:1, rate:1, gain:1, inputGain:1, muted:false, solo:false, balance:0, mutedBySolo:false,
-    outputConfigurations:{}, tracks:{_type:"Set",_value:[]}, sends:[], preFaderEffects:[], postFaderEffects:[]}}));
+    tracks:{_type:"Set",_value:[]}, sends:[], preFaderEffects:[], postFaderEffects:[]}}));
   // 2. new pages = Scene rows (CREATE.md §3 Scene keys)
   (E.newPages||[]).forEach(pg=>create.push({type:"Scene", uid:pg.uid, json:{
     tracks:[], widgets:[], playGroups:[], title:pg.name, rows:pg.rows||7, columns:pg.cols||13, orientation:1}}));
@@ -1149,11 +1157,9 @@ rep('''function buildPushPayload(){ // exactly what POST /api/push gets (plus lo
     refs.push({id:seq, key:"sequenceTracks", op:"append", ref:["TrackPlaybackSequenceTrack",qu]});
   });
   // 4. the lists that hold the new colours / pages
-  const orderBase = MX.order||[], lastG = orderBase.reduce((a,id,i)=>((MO[id]||{}).t=="Group"?i:a),-1);
-  let insertAt = lastG+1;
   (E.newColours||[]).forEach(c=>{
     refs.push({id:proj, key:"groups", op:"append", ref:["Group",c.uid]});
-    refs.push({id:proj, key:"mixerChannelsOrder", op:"insert", ref:["Group",c.uid], index:insertAt++});
+    refs.push({id:proj, key:"mixerChannelsOrder", op:"place", ref:["Group",c.uid]});
   });
   (E.newPages||[]).forEach((pg,i)=>{
     refs.push({id:proj, key:"scenes", op:"append", ref:["Scene",pg.uid]});
@@ -1473,7 +1479,7 @@ TUTORIAL_CSS = r'''.tutorial{border:2px solid var(--c);border-radius:10px;backgr
 '''
 rep('.slicer i{border:2px solid #555;border-radius:999px;background:#0a0a0a}\n',
     '.slicer i{border:2px solid #555;border-radius:999px;background:#0a0a0a}\n' + TUTORIAL_CSS)
-rep('text:"Text",track:"Track / clip"};', 'text:"Text",tutorial:"Tutorial (i)",track:"Track / clip"};')
+rep('text:"Text",track:"Track / clip"};', 'text:"Text",tutorial:"Info",track:"Track / clip"};')
 rep('  el.classList.add("text"); el.textContent = it.label;\n}', r'''  if (k=="tutorial"){
     el.classList.add("tutorial");
     el.innerHTML = '<div class="ti">i</div><div class="tt"><b>'+esc(it.label||"Note")+'</b><span>'+esc(it.text||"").replace(/\n/g,"<br>")+'</span></div>';
@@ -1482,10 +1488,10 @@ rep('  el.classList.add("text"); el.textContent = it.label;\n}', r'''  if (k=="t
   el.classList.add("text"); el.textContent = it.label;
 }''')
 rep('{n:"Text",kind:"text",size:[2,0.5],x:{}}];',
-    '{n:"Text",kind:"text",size:[2,0.5],x:{}}, {n:"Tutorial (i)",kind:"tutorial",size:[2,2],x:{text:"Notes"}}];')
+    '{n:"Text",kind:"text",size:[2,0.5],x:{}}, {n:"Info",kind:"tutorial",size:[2,2],x:{text:"Notes"}}];')
 rep('    {id:"w-label", ic:"T", t:"Label", n:"Label", kind:"text", w:2, h:0.5}',
     '    {id:"w-label", ic:"T", t:"Label", n:"Label", kind:"text", w:2, h:0.5},\n'
-    '    {id:"w-tutorial", ic:"ⓘ", t:"Info", n:"Tutorial / info (i) — shows its text when tapped", kind:"tutorial", w:2, h:2, text:"Notes"}')
+    '    {id:"w-tutorial", ic:"ⓘ", t:"Info", n:"Info — shows its text when tapped", kind:"tutorial", w:2, h:2, text:"Notes"}')
 rep('style:s.style, rotary:s.rotary, count:s.count, gestures:[], midi:[], flags:[], on:false,',
     'style:s.style, rotary:s.rotary, count:s.count, text:s.text, gestures:[], midi:[], flags:[], on:false,')
 rep('["options","titles","count","style"].forEach(k=>{ if (it[k]!==undefined && it[k]!==null) o[k]=it[k]; });',
@@ -1499,13 +1505,13 @@ rep('const ratio = pw/ph, isKnob = k=="steppeddial" || (it.style ? it.style=="di
     'const ratio = pw/ph, isKnob = k=="rotaryencoder" || k=="steppeddial" || (it.style ? it.style=="dial" : (ratio>0.7 && ratio<1.45));')
 rep('if (state[key]===undefined) state[key] = k=="steppeddial" ? (it.index||0)/(steps0-1) : (it.value ?? 0.5);',
     'if (state[key]===undefined) state[key] = k=="steppeddial" ? (it.index||0)/(steps0-1) : (k=="rotaryencoder" ? 0.5 : (it.value ?? 0.5));')
-rep('text:"Text",tutorial:"Tutorial (i)",track:"Track / clip"};',
-    'text:"Text",tutorial:"Tutorial (i)",rotaryencoder:"Rotary encoder",track:"Track / clip"};')
-rep('{n:"Text",kind:"text",size:[2,0.5],x:{}}, {n:"Tutorial (i)",kind:"tutorial",size:[2,2],x:{text:"Notes"}}];',
-    '{n:"Text",kind:"text",size:[2,0.5],x:{}}, {n:"Tutorial (i)",kind:"tutorial",size:[2,2],x:{text:"Notes"}}, '
+rep('text:"Text",tutorial:"Info",track:"Track / clip"};',
+    'text:"Text",tutorial:"Info",rotaryencoder:"Rotary encoder",track:"Track / clip"};')
+rep('{n:"Text",kind:"text",size:[2,0.5],x:{}}, {n:"Info",kind:"tutorial",size:[2,2],x:{text:"Notes"}}];',
+    '{n:"Text",kind:"text",size:[2,0.5],x:{}}, {n:"Info",kind:"tutorial",size:[2,2],x:{text:"Notes"}}, '
     '{n:"Rotary encoder",kind:"rotaryencoder",size:[0.5,0.5],x:{}}];')
-rep('    {id:"w-tutorial", ic:"ⓘ", t:"Info", n:"Tutorial / info (i) — shows its text when tapped", kind:"tutorial", w:2, h:2, text:"Notes"}',
-    '    {id:"w-tutorial", ic:"ⓘ", t:"Info", n:"Tutorial / info (i) — shows its text when tapped", kind:"tutorial", w:2, h:2, text:"Notes"},\n'
+rep('    {id:"w-tutorial", ic:"ⓘ", t:"Info", n:"Info — shows its text when tapped", kind:"tutorial", w:2, h:2, text:"Notes"}',
+    '    {id:"w-tutorial", ic:"ⓘ", t:"Info", n:"Info — shows its text when tapped", kind:"tutorial", w:2, h:2, text:"Notes"},\n'
     '    {id:"w-rotary", ic:"◎", t:"Rotary", n:"Rotary encoder — a knob (real Loopy widget type)", kind:"rotaryencoder", w:0.5, h:0.5}')
 
 # 3) visibility: make_mixer_js omits `hidden` on Effect rows, so seed it from LP_DATA (read from the file)
@@ -1529,6 +1535,12 @@ rep('  PluginMIDISource:["gain","muted","solo","hidden"],', '  PluginMIDISource:
 rep('MXKEY.blobFrom = "plugin";   // 06.2 slice 3: a plugin swap is its own operation, never a raw field patch',
     'MXKEY.blobFrom = "plugin";   // 06.2 slice 3: a plugin swap is its own operation, never a raw field patch\n'
     'MXKEY.hidden = "hidden";      // 2026-11-21: Show / Hide button in layout')
+# Find & replace: a strip's plugin replaced by a library entry travels as {lib}; name / comp / module are only what the views read
+rep('"pre","post","hidden","monitor","blobFrom"],', '"pre","post","hidden","monitor","blobFrom","lib"],')
+rep('  PluginMIDISource:["gain","muted","solo","hidden","blobFrom"],', '  PluginMIDISource:["gain","muted","solo","hidden","blobFrom","lib"],')
+rep('  Effect:["on","hidden","blobFrom","dropResource"]};', '  Effect:["on","hidden","blobFrom","dropResource","lib"]};')
+rep('for (const k in p){ if (imp[k]) continue; if (ok.indexOf(k)<0)', 'for (const k in p){ if (imp[k] || (p.lib && MX_LIB_VIEW.indexOf(k)>=0)) continue; if (ok.indexOf(k)<0)')
+rep('function mxPatchPayload(id, A){', 'const MX_LIB_VIEW = ["name","comp","module","params","builtin"];\nfunction mxPatchPayload(id, A){')
 rep('  if (k=="blobFrom") return esc(mxName(v));',
     '  if (k=="blobFrom") return esc(mxName(v));\n  if (k=="hidden") return v?"hidden":"shown";')
 # a new effect row is invisible in Loopy's layout by default (all four create paths)
@@ -1544,11 +1556,11 @@ rep('  if (o.t=="Group") items.push(["＋ Add a clip of this colour on "+D.pages
   if (o.t=="Group" && !isNewMx(id)) items.push(["🗑 Delete colour…", ()=>teDeleteColour(id)]);
   if (["PluginAudioSource","HardwareAudioSource","KeyboardMIDISource","CoreMIDISource","PluginMIDISource","GroupMIDISource"].includes(o.t))
     items.push(["Show / Hide button in layout"+(o.hidden?"  (currently hidden)":"  (currently shown)"),
-      ()=>mxSet(id,{hidden:!o.hidden},[(o.hidden?"Show":"Hide")+" button for "+mxName(id)+" (#"+id+")",
+      ()=>mxSet(id,{hidden:!o.hidden},[(o.hidden?"Show":"Hide")+" button for "+mxName(id),
         "Writes the real hidden key at Push; confirm on the iPad which row shows the button."])]);''')
 rep('mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off (disable)":"Turn on", ()=>mxSet(fid,{on:!f.on})],', r'''mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off (disable)":"Turn on", ()=>mxSet(fid,{on:!f.on})],
     [(f.hidden?"Show":"Hide")+" button in layout"+(f.hidden?"  (currently hidden)":"  (currently shown)"),
-      ()=>mxSet(fid,{hidden:!f.hidden},[(f.hidden?"Show":"Hide")+" button for "+fxName(fid)+" (#"+fid+")",
+      ()=>mxSet(fid,{hidden:!f.hidden},[(f.hidden?"Show":"Hide")+" button for "+fxName(fid),
         "Writes the real hidden key at Push; confirm on the iPad which row shows the button."])],''')
 
 # state, Changes list, revert, payload and Apply/Push counters for deleted colours
@@ -1558,10 +1570,10 @@ rep('hwd:{},mx:{p:{},add:{},del:{},order:null,nid:(E.mx||{}).nid||1}};',
 rep('function changes(){\n  const out = [];\n  (E.newPages||[])', r'''function changes(){
   const out = [];
   (E.deletedGroups||[]).forEach(g=>{ const spec = (g && typeof g=="object") ? g : {mode:"empty"}, gid = spec.id;
-    const nm = MO[gid] ? mxName(gid) : "#"+gid;
-    const how = spec.mode=="delete" ? "delete all its clips too" : spec.mode=="move" ? "move its clips to colour #"+spec.to : "empty colour";
-    out.push({uid:"__dg"+gid, page:99, cls:"del", t:"Delete colour \""+nm+"\" (#"+gid+")",
-      s:how+": its Group row + Project.groups / mixerChannelsOrder refs removed at Push"}); });
+    const nm = MO[gid] ? mxName(gid) : "?";
+    const how = spec.mode=="delete" ? "delete all its clips too" : spec.mode=="move" ? "move its clips to "+(MO[spec.to] ? mxName(spec.to) : "another colour") : "empty colour";
+    out.push({uid:"__dg"+gid, page:99, cls:"del", t:"Delete colour \""+nm+"\"",
+      s:how}); });
   (E.newPages||[])''')
 rep('return c.rev=="hw" ? hwRevert(c.uid) : c.rev=="mx" ? mxRevert(c.uid) : c.rev=="act" ? commit(()=>{ delete E.actions[c.uid]; }) : revertUid(c.uid);',
     'return String(c.uid).indexOf("__dg")===0 ? commit(()=>{ const g=String(c.uid).slice(4); '
@@ -1569,7 +1581,13 @@ rep('return c.rev=="hw" ? hwRevert(c.uid) : c.rev=="mx" ? mxRevert(c.uid) : c.re
     'c.rev=="mx" ? mxRevert(c.uid) : c.rev=="act" ? commit(()=>{ delete E.actions[c.uid]; }) : revertUid(c.uid);')
 rep('const base = (x.order || MX.order).filter(id=>!isDelMx(id) && mo(id));',
     'const base = (x.order || MX.order).filter(id=>!isDelMx(id) && mo(id) && '
-    '!(E.deletedGroups||[]).map(x=>String((x&&x.id)||x)).includes(String(id)));')
+    '!(E.deletedGroups||[]).map(x=>String((x&&x.id)||x)).includes(String(id)) && !teMidiPartGone(id));')
+rep('function mxOrder(){', '''/* the MIDI part of a deleted color goes with it; when the clips move to a color without one, it moves along (Python: mx_delete.plan) */
+function teMidiPartGone(id){
+  const o = MO[id], g = o && o.t=="GroupMIDISource" && (E.deletedGroups||[]).find(x=>String((x&&x.id)||x)===String(o.group)); if (!g) return false;
+  return g.mode!="move" || Object.keys(MO).some(k=>MO[k].t=="GroupMIDISource" && String(MO[k].group)===String(g.to));
+}
+function mxOrder(){''')
 rep('  return {edits, actions, added, deleted, create, refs, mixer: mixerPayload(), hw: hwPayload()};', r'''  const MP0 = mixerPayload() || {}, DG = (E.deletedGroups||[]).map(x => (x && typeof x=="object") ? x : String(x));
   if (DG.length) MP0.deletedGroups = DG;   // transport alias: the server forwards the known mixer keys only
   return {edits, actions, added, deleted, create, refs, deletedGroups: DG,
@@ -1586,15 +1604,15 @@ function teDeleteColour(id){
   const clips = mxRefs(id).clips||0;
   const others = mxColours().filter(c=>String(c)!==String(id) && !isNewMx(c));
   const B = document.getElementById("mbox"); B.className = "box";
-  B.innerHTML = `<h2>🗑 Delete colour ${esc(mxName(id))} (#${id})</h2>
-    <div class="hint">This colour holds <b>${clips}</b> clip(s). Choose what happens at Push. Cancel writes nothing.</div>
+  B.innerHTML = `<h2>🗑 Delete colour ${esc(mxName(id))}</h2>
+    <div class="hint">This colour holds <b>${clips}</b> clip(s). Choose what happens to them.</div>
     <label class="pitem" style="color:#ddd"><input type="radio" name="dcmode" value="delete" checked> Delete all its clips too
-      <span class="hint">— clip rows, their layers/segments and playback rows are removed; source targets to this colour are cleared.</span></label>
+</label>
     <label class="pitem" style="color:#ddd"><input type="radio" name="dcmode" value="move" ${others.length?"":"disabled"}> Move its clips to another colour</label>
     <div class="k">Destination colour</div>
-    <select id="dcto" style="width:100%">${others.map(c=>`<option value="${c}">${esc(mxName(c))} (#${c})</option>`).join("") || '<option value="">(no other colour)</option>'}</select>
-    <div class="hint" style="font-size:11px">Control-profile action Subjects aimed at deleted clips/colours are kept as ghosts on purpose and counted in the Push report.</div>
-    <div class="row"><button class="tb" id="dccancel">Cancel</button><button class="tb primary" id="dcgo">Delete colour at Push</button></div>`;
+    <select id="dcto" style="width:100%">${others.map(c=>`<option value="${c}">${esc(mxName(c))}</option>`).join("") || '<option value="">(no other colour)</option>'}</select>
+    <div id="iubox"></div>
+    <div class="row"><button class="tb" id="dccancel">Cancel</button><button class="tb primary" id="dcgo">Delete colour</button></div>`;
   document.getElementById("modal").style.display = "flex";
   document.getElementById("dccancel").onclick = closeModal;
   document.getElementById("dcgo").onclick = ()=>{
@@ -1604,8 +1622,16 @@ function teDeleteColour(id){
     if (mode=="move"){ spec.to = String(document.getElementById("dcto").value); if (!spec.to) return; }
     commit(()=>{ E.deletedGroups = (E.deletedGroups||[]).filter(x=>String((x&&x.id)||x)!==String(id)); E.deletedGroups.push(spec); });
     closeModal();
-    toast("Colour staged: "+mode, "Group #"+id+" — "+clips+" clip(s), written at Push; Ctrl+Z = undo.");
+    toast("Colour deleted: "+mxName(id), (mode=="move" ? "Its clips move" : clips+" clip(s) deleted")+" · Ctrl+Z = undo");
   };
+  iuEmbed(document.getElementById("dcgo"), ()=>{   // TE-123: who still uses the colour (and, with "Delete", its clips)
+    const mode = (document.querySelector('input[name="dcmode"]:checked')||{}).value || "delete", spec = {id:String(id), mode};
+    if (mode=="move") spec.to = String(document.getElementById("dcto").value||"");
+    E.deletedGroups = (E.deletedGroups||[]).concat([spec]);
+  }, [...document.querySelectorAll('input[name="dcmode"]'), document.getElementById("dcto")], S=>{
+    const mode = (document.querySelector('input[name="dcmode"]:checked')||{}).value, to = String((document.getElementById("dcto")||{}).value||""), k = "o:"+id;
+    if (mode=="move" && to && !S.ch.by[k]) S.ch.by[k] = {repl:"Group #"+to, pmap:{}};
+  });
 }
 '''
 rep('\n</script>\n</body', DELETE_JS + '\n</script>\n</body')
@@ -1651,8 +1677,14 @@ rep('''function mxAddPayload(){ // {add, refs} for the new effects that can be w
   if (!o) return null;
   if (o.lib) return {lib:o.lib};
   const src = o.copyOf || mxBlobFrom(o.comp);
-  return (src===null || src===undefined) ? null : {blobFrom:String(src)};
+  if (src!==null && src!==undefined) return {blobFrom:String(src)};
+  const key = mxLibKey(o.comp); return key ? {lib:key} : null;
 }
+function mxLibKey(comp){ // the plugin library's entry of this effect (a row Loopy wrote), or null
+  const e = ((window.LP_PLUGINS||{}).entries||[]).find(e=>e.type=="fx" && e.stateOk && String(e.identifier||"").replace(/^built-in /,"")===comp); return e ? e.key : null;
+}
+// the built-in effects that can be written: the project has one, or the plugin library does
+const mxBuiltins = ()=>MX.builtinEffects.filter(b=>mxBlobFrom(b.name)!==null || mxLibKey(b.name));
 function mxAddPayload(){ // 15_plugin_browser: {add} = new effects that sit in a strip list + new instrument / MIDI plugin strips
   const x = E.mx||{}, add = {}, live = new Set(allFx());
   for (const id in (x.add||{})){ const o = x.add[id]; if (!o) continue;
@@ -1670,7 +1702,8 @@ function mxAddPayload(){ // 15_plugin_browser: {add} = new effects that sit in a
 function mxAddPayloadOld(){ // (06.2 slice 2, no longer used)''')
 rep('''  for (const id in (x.del||{})){ const o = MO[id]; if (o && o.t=="Effect") del[id] = true; }
   for (const id in (x.p||{})){ const q = mxPatchPayload(id, A); if (q && Object.keys(q).length) p[id] = q; }''',
-    '''  for (const id in (x.del||{})){ const o = MO[id]; if (o && o.t=="Effect" && x.del[id]) del[id] = true; }
+    '''  for (const id in (x.del||{})){ if (x.del[id] && teDelWritten(id)) del[id] = true; }   // TE-125: effects, strips
+  teDelSends().forEach(sid=>{ del[sid] = true; });
   const live = new Set(allFx());   // 15_plugin_browser: an existing effect that is on no strip any more is deleted
   for (const id in MO) if (MO[id].t=="Effect" && (MO[id].owners||[]).length && !live.has(id)) del[id] = true;
   for (const id in (x.p||{})){ if (del[id]) continue; const q = mxPatchPayload(id, A); if (!q || !Object.keys(q).length) continue;
@@ -1723,7 +1756,9 @@ rep('<code>${TE.path}</code> · a timestamped backup is made first.</div>',
 rep('\n</script>\n</body', '\n' + (_lib / 'save_points_ui.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
 # ---- 24_ui_fixes: top bar wraps (every control reachable at 1366-1920 px) ----
-rep('</style>', (_lib / 'topbar.css').read_text(encoding='utf-8-sig') + '</style>')
+rep('</style>', (_lib / 'topbar.css').read_text(encoding='utf-8-sig') +
+    # TE-122: with Find & replace in the bar it still has to fit a 1366 px window: tighter spacing below 1500 px
+    '@media (max-width:1500px){ #tbr2 .tbg{gap:6px} #tbr2 #tbr{column-gap:12px} #tbr2 .tb{padding-left:8px;padding-right:8px} }\n' + '</style>')
 
 # ---- 24_ui_fixes: Delete page (page right-click → confirmation → Changes → one Push with deletedScenes / withClips) ----
 rep('return String(c.uid).indexOf("__dg")===0 ? commit(',
@@ -1773,7 +1808,6 @@ rep('toast("Draft saved","In this browser only (mockup). The real editor saves a
 rep('Push to project… writes it to the file.', 'Save to project file… writes it to the file.')
 rep('Push to project… writes them to the file.', 'Save to project file… writes them to the file.')
 rep('it reaches the file only with <i>Push to project…</i>', 'it reaches the file only with <i>Save to project file…</i>')
-rep('Remove them at <i>Push to project…</i> (listed in Changes)', 'Remove them at <i>Save to project file…</i> (listed in Changes)')
 # (5) mixer hint: double-click does three different things (the controls' own tooltips were right)
 rep('• Fader / balance / send dial: drag (Shift = fine), double-click = reset.',
     '• Fader / balance / send dial: drag (Shift = fine). Double-click: fader = 0 dB, balance = centre, send dial = switch 0 % / 100 %.')
@@ -1946,12 +1980,15 @@ cut_between('async function ghostPreview(B, P){', '/* overlap rule: frames inter
 # the old save dialogs (Push wording, RELEASE-only archive, "no copy is kept", version prompts) are gone; lib/draft_flow_page.js has the new ones
 cut_between('function openApply(){ const LE = layoutEdits()', 'function layoutEdits(){', 'function openApply(){ /* the save windows are in lib/draft_flow_page.js */ }\n')
 cut_between('async function doPush(LE){', '(function(){ const c = document.getElementById("tefile");', 'async function doPush(LE){ /* replaced in lib/save_overhaul_page.js */ }\nfunction closeModal(){ document.getElementById("modal").style.display="none"; }\n')
-cut_between('const _openApplyV05 = openApply;', '/* tab button, bottom-bar dot switches', '\n')
+cut_between('const _openApplyV05 = openApply;', '/* tab button, click on a dot', '\n')
 cut_between('openApply = function(){\n  const P = buildPushPayload(), NL', '// D5 (Samuel 2026-11-18)', '\n')
 
 _a = out.index('function renderChanges(P){'); _b = out.index('const strip = s=>String(s).replace(/<[^>]+>/g,"");', _a)
 out = out[:_a] + 'function renderChanges(P){ /* drawn by lib/draft_flow_page.js */ }\n' + out[_b:]
 rep('\n</script>\n</body', '\n' + (_lib / 'draft_flow_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+# v0.20.007 (TE-143): a project of another Loopy build is never moved or overwritten; Save new version leaves the current file alone
+rep('"”</b> moves to the archive folder <code>" + esc(pv.archiveDir || "") + "</code> and is not changed.</div>" +',
+    '"”</b> " + (pv.keepsOld ? "is not changed.</div>" : "moves to the archive folder <code>" + esc(pv.archiveDir || "") + "</code> and is not changed.</div>") +')
 
 # ---- wording sweep: the page says "save" (never "Push") and does not mention the old save buttons / flows
 import re as _re
@@ -2056,7 +2093,7 @@ rep("""cleanEdits = function(){ for (const uid in E.edits){ const b = rawOf(uid)
 """cleanEdits = function(){ for (const uid in E.edits){ const b = rawOf(uid), e = E.edits[uid]; if (!b) continue;
     if (e.dial){ if (b.kind!="steppeddial") delete e.dial; else { for (const k in e.dial) if (!b.isNew && e.dial[k]===(b.dial||{})[k]) delete e.dial[k]; if (!Object.keys(e.dial).length) delete e.dial; } }""")
 rep("""    if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback ·""",
-"""    if (e.dial) out.push({uid, page:b.page, cls:"fix", fix:"dial", t:`Stepped dial · "${b.label||""}" #${b.id}`, s:Object.keys(e.dial).map(k=>({performActionsOnChange:"perform actions on change",applyOnRelease:"apply on release",titleSize:"title size"}[k]||k)+" "+(typeof e.dial[k]=="boolean"?(e.dial[k]?"on":"off"):e.dial[k])).join(" · ")});
+"""    if (e.dial) out.push({uid, page:b.page, cls:"fix", fix:"dial", t:`Stepped dial · "${b.label||""}"`, s:Object.keys(e.dial).map(k=>({performActionsOnChange:"perform actions on change",applyOnRelease:"apply on release",titleSize:"title size"}[k]||k)+" "+(typeof e.dial[k]=="boolean"?(e.dial[k]?"on":"off"):e.dial[k])).join(" · ")});
     if ("feedback" in e) out.push({uid, page:b.page, cls:"fix", fix:"onoff", t:`Feedback ·""")
 rep("""  if (it.kind=="button"){ const fb = !!it.feedback, tg = !!it.toggle;""",
 """  if (it.kind=="steppeddial"){ const k = P.querySelector("#flab"), dv = Object.assign({}, it.dial||{}, (E.edits[it.uid]||{}).dial||{});
@@ -2115,11 +2152,19 @@ rep('[(f.hidden?"Show":"Hide")+" button in layout"+(f.hidden?"  (currently hidde
 rep('add[id] = Object.assign({t:"Effect", on:o.on!==false}, o.hidden===false ? {hidden:false} : {}, s); }', 'add[id] = Object.assign({t:"Effect", on:o.on!==false, hidden:o.hidden!==false}, s); }')
 rep('add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, targets:(o.targets||[]).filter(g=>MO[g])};', 'add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, hidden:o.hidden!==false, targets:(o.targets||[]).filter(g=>MO[g])};')
 rep('add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, dest: d.group', 'add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, hidden:o.hidden!==false, dest: d.group')
+rep('\n</script>\n</body', '\n' + (_lib / 'fix_all_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')   # TE-118: the Fix all popup of the Problems tab
+rep('  const rawN = Object.keys(a.p||{}).filter(k=>!(a.act=="Send MIDI"&&(k=="Message"||k=="Message Is Custom"))).length;\n',
+    '  const rawKeys = teRawKeys(a, r, B.g), rawN = rawKeys.length;   // TE-120: only values without a name\n')
+rep('${paramRows(a)}</details>', '${paramRows(a, rawKeys)}</details>')
+rep('function paramRows(a){\n  return Object.entries(a.p||{}).filter(([k])=>!(a.act=="Send MIDI" && (k=="Message"||k=="Message Is Custom"))).map(([k,v])=>{',
+    'function paramRows(a, keys){\n  return Object.entries(a.p||{}).filter(([k])=>keys ? keys.indexOf(k)>=0 : !(a.act=="Send MIDI" && (k=="Message"||k=="Message Is Custom"))).map(([k,v])=>{')
+rep('\n</script>\n</body', '\n' + (_lib / 'in_use_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')   # TE-123: ask before deleting something still in use
 rep('\n</script>\n</body', '\n' + (_lib / 'visibility_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 # ---- build 7 (step 2): ONE navigation function for the top-bar buttons (lib/page_nav.js); must come after every page / overlay file
 rep('\n</script>\n</body', '\n' + (_lib / 'page_nav.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 # ---- v0.17 (TE-80): Widgets and the top-bar Mixer buttons (lib/topbar_pages.js), after page_nav.js
 rep('\n</script>\n</body', '\n' + (_lib / 'topbar_pages.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+rep('Reads a real Loopy Pro export (build 725) and adds', 'Reads a real Loopy Pro export and adds')   # v0.20.007 (TE-143)
 
 # ---- build 5 (Part C, PL-18): the top bar is two rows. The groups are built here, from the finished bar, so every id and handler stays.
 import re as _re
@@ -2143,6 +2188,7 @@ assert not _blk.strip(), "top bar: leftover " + _blk.strip()[:80]
 _p = _parts
 _new = ('\n    <div id="tbr1">' + _p["brand"] + _p["mode"] + _p["btnload"] + _p["recent"] + _p["tefile"] + _p["where"] + _p["clipchip"] + _p["teovl"] + _p["tebkbtn"] + _p["tesavebtn"] + '</div>'
         '\n    <div id="tbr2"><div class="tbg" id="tbl">' + _p["undo"] + _p["redo"] + '<button class="tb" id="tewidgets" title="Widget page">Widgets</button><button class="tb" id="temixtop" title="Mixer">\U0001F39A Mixer</button>' +
+        '<button class="tb" id="frtop" title="Find and replace targets, plugins, names, MIDI and controller bindings (Ctrl+H)">Find &amp; replace</button>' +
         '<div id="tools"><button class="tb" id="toolsbtn">Tools \u25be</button><div id="toolsmenu">' + _p["board"].replace('id="board"', 'id="board" data-rank="30"') + _p["csvact"].replace('id="csvact"', 'id="csvact" data-rank="40"') + '</div></div></div>'
         '<div class="tbg" id="tbr"><div class="tbg">' + _p["chgbtn"] + _p["teapply"] + _p["tecancel"] + '</div><div class="tbg" id="tbsave">' + _p["apply"] + _p["tesavever"] + _p["btnsaveas"] + '</div></div></div>\n  ')
 out = out[:_a + len('<div id="top">')] + _new + out[_b:]
@@ -2160,6 +2206,17 @@ rep('    if (e.label!==undefined) parts.push(`renamed "${b.label||""}" → "${e.
     '    { const sp = frRetypeSpec(uid); if (sp) parts.push(frSwapWords(b, sp)); }\n'
     '    if (e.label!==undefined) parts.push(`renamed "${b.label||""}" → "${e.label}"`);')
 rep('return {edits, actions, added, deleted, deletedClips, create, refs, deletedGroups: DG,', 'return {edits, actions, added, deleted, deletedClips, create, refs, deletedGroups: DG, retype: frRetypePayload(),')
+# v0.20.008: every widget / clip kind can become every other one. What follows the kind of an object follows the kind it has NOW.
+rep('    if (e.dial){ if (b.kind!="steppeddial") delete e.dial;', '    if (e.dial){ if ((e.kind||b.kind)!="steppeddial") delete e.dial;')
+rep('if (e.gid!==undefined) parts.push(`moved to colour', 'if (e.gid!==undefined && b.kind=="track") parts.push(`moved to colour')
+rep('function build(el, it, key, pw, ph){\n  const k = it.kind;',
+    'const stateKind = {};\nfunction build(el, it, key, pw, ph){\n  const k = it.kind;\n  if (stateKind[key] && stateKind[key]!==k) delete state[key];   // the play state of the old kind means nothing to the new one\n  stateKind[key] = k;')
+# a copy of a widget / clip that changed its kind is made new: the file's row it came from is of the old kind
+rep('kind:it.kind, from:(a.from===undefined||a.from===null)?null:String(a.from), label', 'kind:it.kind, from:frCopyFrom(a, it), label')
+rep('      group:it.group, content:"new, empty", filled:false, midiclip:it.midiclip, gestures:[], midi:[], flags:[],\n      notes:["New widget, duplicate of ',
+    '      group:it.group, gid:it.kind=="track" ? trackGid(it) : undefined, loop:it.loop, content:"new, empty", filled:false, midiclip:it.midiclip, gestures:[], midi:[], flags:[],\n      notes:["New widget, duplicate of ', 2)
+rep('(frRetypeSpec(uid)||{}).to!="rotaryencoder") o.label = e.label; if (e.color && b.kind!="track")', '!FR_NONAME.includes((frRetypeSpec(uid)||{}).to)) o.label = e.label; if (e.color && itemByUid(uid).kind!="track")')
+rep('if ("feedback" in e && b.kind!="track") o.feedback = !!e.feedback; if (e.dial && b.kind=="steppeddial")', 'if ("feedback" in e && itemByUid(uid).kind!="track") o.feedback = !!e.feedback; if (e.dial && itemByUid(uid).kind=="steppeddial")')
 # the plugin swap inside the popup: no instruction text
 rep("""if (!R){ box.innerHTML = '<div class="hint">Pick the plugin to retire.</div>'; return; }""", """if (!R){ box.innerHTML = ''; return; }""")
 rep("""use <b>'+esc(R.name)+'</b>. Pick the replacement above.</div>'; return; }""", """use <b>'+esc(R.name)+'</b></div>'; return; }""")
@@ -2179,6 +2236,153 @@ rep('function hwDraftName(k){ const e = (E.hw||{})[k] || (E.hwd||{})[k]; return 
 _fa = out.index("function frScan(){"); _fb = out.index("function frMenuScope(")
 assert out.count("function frScan(){") == 1 and out.count("function frMenuScope(") == 1 and _fa < _fb, "find & replace: the old dialog was not found"
 out = out[:_fa] + (_lib / 'find_replace_page.js').read_text(encoding='utf-8') + "\n" + out[_fb:]
+# ---- TE-132: a Send MIDI target is picked from the same grouped list as type MIDI in Find & replace (frMidDests), everywhere
+rep('  if (/^Play Group #/.test(s)) return "play_group";', '  if (tk.length == 1 && tk[0] == "midi_send_target") return "midi_send_target";   // a Color as MIDI target is a MIDI Color\n  if (/^Play Group #/.test(s)) return "play_group";')
+rep('h += `<select data-subj>${RT.midiOut.map(x=>opt(x.subj, x.name, s)).join("")}${RT.midiOut.some(x=>x.subj==s)?"":opt(s,nameOfV3(s),s)}</select>`;', 'h += `<select data-subj>${frMidSelectHTML(s)}</select>`;')
+rep('midi_send_target: RT.midiOut[0] && RT.midiOut[0].subj,', 'midi_send_target: (RT.midiOut[0] && RT.midiOut[0].subj) || (frMidDests().find(e=>e.subj && !e.why) || {}).subj,')
+rep('  return {vals, list};\n}\nfunction renderMulti', '  return {vals, list, midi: k=="midi_send_target"};\n}\nfunction renderMulti')
+rep('${tc.list.length?`<optgroup label="All">${tc.list.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("")}</optgroup>`:""}</select>',
+    '${tc.midi?frMidOptionsHTML(frMidDests(), ""):tc.list.length?`<optgroup label="All">${tc.list.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("")}</optgroup>`:""}</select>')
+# ---- TE-104: a plugin swap in the draft IS the new plugin in every view. mo() is what every view reads, so the identity is laid over it there;
+# MO stays the file as it is (the Changes list's "old" side and the writer's source rows).
+rep("function mo(id){ const x = E.mx||{};", r"""function teModName(o, id){ const u = ((window.LP_PLUGINS || {}).used || {})[id]; return o.module || (u && u.title) || ""; }
+function teOrigin(id){ const p = ((E.mx||{}).p||{})[id]; return p && p.blobFrom ? String(p.blobFrom) : String(id); }   // the instance in the file whose plugin this one has
+function teSwapped(o, src){   // o (a copy of an instance) takes the plugin of the file's instance src
+  const s = MO[src]; if (!s) return o;
+  if (o.t == "Effect"){ ["name", "comp", "builtin", "params", "noinfo"].forEach(k=>{ o[k] = s[k]; }); o.external = o.missing = o.unreadable = false; return o; }
+  const old = teModName(o, o.id0), now = teModName(s, src) || s.name;
+  if (!o.name || !old || o.name === old) o.name = now;   // a name typed by hand stays (the file keeps it too)
+  o.module = s.module; o.comp = s.comp; return o; }
+function mo(id){ const x = E.mx||{};""")
+rep("if (b){ const p = x.p&&x.p[id]; return p ? Object.assign({}, b, p) : b; }",
+    "if (b){ const p = x.p&&x.p[id]; if (!p) return b; const o = Object.assign({}, b, p); if (p.blobFrom){ o.id0 = String(id); teSwapped(o, p.blobFrom); delete o.id0; } if (p.lib && o.t=='Effect') o.external = o.missing = o.unreadable = o.noinfo = false; return o; }")
+rep("const x = mxE(); if (x.add[id]) Object.assign(x.add[id], patch); else x.p[id] = Object.assign({}, x.p[id], patch); }",
+    """const x = mxE(); const a = x.add[id];
+  if (a){ if (patch.blobFrom && MO[patch.blobFrom]){ const src = String(patch.blobFrom); a.id0 = id; teSwapped(a, src); delete a.id0; a.copyOf = src; delete a.lib; }
+    else Object.assign(a, patch); return; }
+  const q = x.p[id] = Object.assign({}, x.p[id], patch);
+  if (patch.lib){ delete q.blobFrom; delete q.dropResource; }                                          // one source at a time
+  else if (patch.blobFrom && q.lib) ["lib","name","comp","module","params","builtin"].forEach(k=>delete q[k]);
+  if (patch.blobFrom && String(patch.blobFrom) === String(id)){ delete x.p[id].blobFrom; delete x.p[id].dropResource; if (!Object.keys(x.p[id]).length) delete x.p[id]; } }""")
+rep('function rpNames(id){ return Object.keys((MO[id]||{}).params||{}); }', 'function rpNames(id){ return Object.keys((mo(id)||{}).params||{}); }')
+rep("""  Object.keys(MO).forEach(i=>{ const o = MO[i]; if (o.t!="Effect") return;
+    const st = rpState(o),""", """  Object.keys(MO).concat(allFx().filter(f=>!MO[f])).forEach(i=>{ const o = mo(i) || MO[i]; if (o.t!="Effect") return;
+    const st = rpState(o),""")
+rep('function rpState(o){ // where an effect keeps its plugin state (see make_mixer_js.effect)', 'function rpState(o){ // where an effect keeps its plugin state (see make_mixer_js.effect)\n  if (!o) return "none";')
+rep('const m = tok.match(/^(#\\d+)(:.*)?$/);\n    if (m){ const id = m[1].slice(1), par = m[2]||"", o = MO[id];',
+    'const m = tok.match(/^(#\\d+)(:.*)?$/);\n    if (m){ const id = m[1].slice(1), par = m[2]||"", o = mo(id);')
+# the Changes list: old plugin -> new plugin (the old side is the file's)
+rep('const parts = Object.keys(p).map(k=>`${MXKEY[k]||k}: ${mxVal(k,b[k])} → ${mxVal(k,p[k])}`);',
+    'const parts = Object.keys(p).filter(k=>k!="dropResource" && !(p.lib && ["name","comp","module","params","builtin"].includes(k))).map(k=>k=="lib"\n'
+    '      ? `plugin: ${esc(b.t=="Effect" ? b.name : teModName(b, id) || b.name)} → ${esc(p.name || p.lib)}`\n'
+    '      : k=="blobFrom"\n'
+    '      ? `plugin: ${esc(b.t=="Effect" ? b.name : teModName(b, id) || b.name)} → ${esc(b.t=="Effect" ? MO[p[k]].name : teModName(MO[p[k]], p[k]) || MO[p[k]].name)}`\n'
+    '      : `${MXKEY[k]||k}: ${mxVal(k,b[k])} → ${mxVal(k,p[k])}`);')
+rep('t = `Effect ${b.name}${fxLetter(id)}', 't = `Effect ${mo(id).name}${fxLetter(id)}')
+# the mixer's own "Plugin" list: only instances that still have their file plugin can be the source
+rep('Object.keys(MO).filter(i=>MO[i].t=="Effect" && !MO[i].noinfo && i!=id)', 'Object.keys(MO).filter(i=>MO[i].t=="Effect" && !MO[i].noinfo && i!=id && teOrigin(i)==i)')
+rep('const cur = (MO[id]||{}).comp, seen', 'const cur = (mo(id)||{}).comp, seen')
+# MIDI destinations store the target plugin's name: follow a swap of that strip (the target itself stays)
+rep("function teOrigin(id){", """function teDestName(o){ if (o.t=="CoreMIDIDestination") return o.name; if (o.t=="GroupMIDIDestination" && !o.group) return "MIDI color"; const s = Object.keys(MO).find(i=>MO[i].au === o.target && teOrigin(i) !== i); return s ? mxName(s) : o.targetName || mxAuName(o.target); }
+function teOrigin(id){""")
+rep('"AUv3 "+(dd.targetName||mxAuName(dd.target))', '(dd.t=="CoreMIDIDestination" ? "" : "AUv3 ")+teDestName(dd)')
+rep('"AUv3 "+(o.targetName||mxAuName(o.target))', '(o.t=="CoreMIDIDestination" ? "" : "AUv3 ")+teDestName(o)')
+rep('${o.group?mxName(o.group):o.targetName}', '${o.group?mxName(o.group):teDestName(o)}')
+rep('${b.group?mxName(b.group):b.targetName}', '${b.group?mxName(b.group):teDestName(b)}')
+# the Plugins page: library entry / "what the file uses" of the plugin an instance has now
+rep("return (PL.used[o.copyOf] || {}).key || null; }", "return (PL.used[teOrigin(o.copyOf)] || {}).key || null; }")
+rep("return (PL.used[fid] || {}).key || null;\n  }", "return (PL.used[teOrigin(fid)] || {}).key || null;\n  }")
+rep("else return PL.used[o.copyOf] || null; }", "else return PL.used[teOrigin(o.copyOf)] || null; }")
+rep("return PL.used[id] || null;\n  }", "return PL.used[teOrigin(id)] || null;\n  }")
+rep("(PL.used[f] || {}).known", "(PL.used[teOrigin(f)] || {}).known")
+rep("JSON.parse(JSON.stringify(MO[src.copyOf]))", "JSON.parse(JSON.stringify(mo(src.copyOf)))")
+rep("const name = src.copyOf ? MO[src.copyOf].name : (LIB[src.lib] || {}).name;\n    commit", "const name = src.copyOf ? mo(src.copyOf).name : (LIB[src.lib] || {}).name;\n    commit", count=2)
+rep("h(MO[V.sel.copyOf].name)", "h(mo(V.sel.copyOf).name)")
+# TE-114: an action may only be pointed at a NEW effect when the writer turns its temporary id into the real one
+rep("const FR_FAMILY = ", "const TE_WRITER_NEW_FX = %s;\nconst FR_FAMILY = " % ("true" if "TE_NEW_FX_IN_ACTIONS" in (_lib / "lp_push05.py").read_text(encoding="utf-8") else "false"))
 
-(here / "editor_core.template.html").write_text(out, encoding="utf-8")
+
+# TE-151: a MIDI destination that stores no color is "MIDI color", not a deleted object
+rep('label:(dd.t=="GroupMIDIDestination" ? mxName(dd.group) : ', 'label:(dd.t=="GroupMIDIDestination" ? (dd.group ? mxName(dd.group) : teDestName(dd)) : ')
+rep('o.t=="GroupMIDIDestination"?"colour "+mxName(o.group):', 'o.t=="GroupMIDIDestination"?(o.group ? "colour "+mxName(o.group) : teDestName(o)):')
+# TE-110: the kind of one clip is said by teKindName ("Audio loop" ...) wherever one widget's / clip's kind is printed
+out, n_kind = _re.subn(r"""KINDNAME\[(itemByUid\(u\)|items\[0\]|[A-Za-z_.]+)\.kind\](?:\s*\|\|\s*(?:\1\.kind\b|"widget"|'widget'))*""", r"teKindName(\1)", out)
+assert n_kind >= 15, n_kind
+
+
+def write_page(path, text):
+    """Never leaves a half-written page: written to a temporary file next to it, then swapped in at once.
+    Unchanged content is not written at all (the server and many tests run this while others read the page)."""
+    data = text.replace("\n", os.linesep).encode("utf-8")   # the same bytes write_text made
+    same = lambda: path.is_file() and path.read_bytes() == data
+    if same():
+        return
+    fd, tmp = tempfile.mkstemp(prefix=".page_", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        for attempt in range(50):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:          # Windows: not allowed while somebody has the page open for reading
+                if same():                   # another process already swapped in the same page
+                    return
+                if attempt == 49:
+                    raise
+                time.sleep(0.02)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+# ---- TE-157: where the page showed a kind's internal id, the Info widget shows its name
+rep('track:"Track / clip"};', 'track:"Track / clip"};\nconst teRawKind = k=>k=="tutorial" ? KINDNAME.tutorial : k;')
+rep(':esc(it.kind)}</div>`;', ':esc(teRawKind(it.kind))}</div>`;')
+rep('${esc(it.kind)}</span>', '${esc(teRawKind(it.kind))}</span>')
+rep('it.label||it.kind}: ${b.g}', 'it.label||teRawKind(it.kind)}: ${b.g}', 4)
+rep('(it.label||it.kind) : u;', '(it.label||teRawKind(it.kind)) : u;')
+rep("'new ' + a.kind + ' \"'", "'new ' + teRawKind(a.kind) + ' \"'", 3)
+
+# ---- v0.20 build 11: TE-158 (copy / paste one action), TE-159 (several widgets get the one-widget choices), TE-161 (Copy / Paste color)
+def between(a, b, new):
+    """Replace from `a` (included) up to `b` (excluded)."""
+    global out
+    assert out.count(a) == 1 and out.count(b) == 1 and out.index(a) < out.index(b), f"block not found: {a[:60]!r} .. {b[:60]!r}"
+    out = out[:out.index(a)] + new + out[out.index(b):]
+
+
+# targetUI takes the actions of every selected widget: tick lists show on / half / off over all of them
+rep('function targetUI(it, B, a, i, r){', 'function targetUI(it, B, a, i, r, acts){\n  acts = acts || [a];')
+rep("""    h += `<div class="tsum">${ids.length? esc(nameOfV3(s)) :""", """    const allIds = acts.map(x=>teClipIds(x.subj)), nS = new Set(acts.map(x=>x.subj||"")).size, nOn = id=>allIds.filter(l=>l.includes(String(id))).length;
+    h += `<div class="tsum">${nS>1 ? '<span class="mixed">mixed ('+nS+')</span>' : ids.length? esc(nameOfV3(s)) :""")
+rep('on = listed.filter(c=>ids.includes(c.id)).length;', 'on = listed.filter(c=>nOn(c.id)==acts.length).length, any = listed.filter(c=>nOn(c.id)>0).length;')
+rep('data-pall="0" ${on?"":"disabled"}', 'data-pall="0" ${any?"":"disabled"}')
+rep('data-clip="${c.id}" ${ids.includes(c.id)?"checked":""}', 'data-clip="${c.id}" ${teTick(nOn(c.id), acts.length)}')
+rep('${ids.length} chosen · Select all', '${nS>1?"mixed":ids.length} chosen · Select all')
+rep('class="${c.id==cid?"on":""}" style="background:${c.color}"><em>', 'class="${acts.every(x=>(String(x.subj||"").match(/^Group #(\\d+)(:AUDIO)?$/)||[])[1]==c.id)?"on":""}" style="background:${c.color}"><em>')
+rep('h += teProfHtml(a, pickKey);', 'h += teProfHtml(a, pickKey, acts);')
+rep('if (isGhost(s)) h += `<div class="ghostl">', 'if (acts.some(x=>isGhost(x.subj||""))) h += `<div class="ghostl">')
+# the one-widget card: MIDI message, timing and the handlers are the shared ones (lib/card_shared_page.js)
+between('  let midi = "";\n  if (a.act=="Send MIDI")', '  const rawKeys = teRawKeys(a, r, B.g)', '  const midi = teMidiHtml(a);\n')
+between('    <label>Timing</label><select data-f="t">', '  </div>`;\n}\nfunction makeActionR', '    ${teTimingHtml(a)}\n')
+rep('<button data-op="dup" title="Duplicate this action">⧉</button>', '<button data-op="dup" title="Duplicate this action">⧉</button><button data-acopy="${i}" title="Copy this action">Copy</button>${teActPasteBtn(B.g, i)}')
+between('    on("[data-f]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.f;', '  });\n}\n\nnameOf = nameOfV3;', """    teCardWire(card, {multi:false, acts:[A()], pickKey, page:it.page, edit: fn=>upd(b=>fn(b.a[i])), target: v=>upd(b=>{ b.a[i].subj = v; }),
+      act: name=>upd(b=>{ const r=RA.find(x=>x.name==name); if(!r) return; const na=makeActionR(r); na.t=b.a[i].t; b.a[i]=na; openPick=null; })});
+""")
+# the several-widgets card
+between('  groups.forEach((grp, gi)=>{\n    const k = grp.hits.length', '  h += `<div class="acts" style="margin-top:6px"><button class="tb" id="maddall">', '  groups.forEach((grp, gi)=>{ h += teMultiCard(grp, gi, items); });\n')
+between('    const t = card.querySelector("[data-mt]")', '    const rm = card.querySelector("[data-mrm]")', '    teMultiWire(card, grp);\n')
+# paste below one action: the same paste (and its color / bus question), put at a position
+rep('  commit(()=>{ E.drafts = E.drafts||{};\n    if (opt.work)', '  if (clip.at !== undefined) mode = "add";\n  commit(()=>{ E.drafts = E.drafts||{};\n    if (opt.work)')
+rep('if (ex && mode=="add") ex.a.push(...clone(b.a)); else if (ex)', 'if (ex && clip.at !== undefined){ ex.a.splice(clip.at, 0, ...clone(b.a)); teColOp(uid, b.g, "ins", clip.at, b.a.length); } else if (ex && mode=="add") ex.a.push(...clone(b.a)); else if (ex)')
+rep('<div class="sprow">Mode: ', '<div class="sprow"${SP.clip.at!==undefined?\' style="display:none"\':""}>Mode: ')
+# Copy color / Paste color in the right-click menu (lib/copy_widgets.js)
+rep('d.onclick=()=>{hideMenu();f();};M.appendChild(d);});\n  } else {', 'd.onclick=()=>{hideMenu();f();};M.appendChild(d);});\n    teColorMenu(it, M);\n  } else {')
+rep('\n</script>\n</body', '\n' + (_lib / 'card_shared_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- TE-163: duplicate / copy / paste whole mixer strips (lib/strip_copy_page.js; last: it wraps the finished menus)
+rep('\n</script>\n</body', '\n' + (_lib / 'strip_copy_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+write_page(here / "editor_core.template.html", out)
 print("ok", len(out))

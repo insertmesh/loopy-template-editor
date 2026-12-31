@@ -23,6 +23,12 @@ import lp_push05  # noqa: E402
 SOURCE = HERE / "samples" / "TE_Demo.lpproj"
 cands = [sys.argv[1] if len(sys.argv) > 1 else None, os.environ.get("TE_BASE_PROJECT"), HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj"]
 BASE = next((Path(c) for c in cands if c and Path(c).exists()), None)
+LEFT_OUT = False
+if BASE:                                                    # the empty states need a project without controller bindings
+    import zipfile
+    if any(n.endswith(".controllerprofile") and n.startswith("Control Profiles/") for n in zipfile.ZipFile(BASE).namelist()):
+        print("skipped: the empty states need a project without bindings, %s has some" % BASE.name)
+        BASE, LEFT_OUT = None, True
 if not SOURCE.exists():
     print("skipped: samples not in repo (" + SOURCE.name + ")")
     sys.exit(0)
@@ -124,7 +130,7 @@ try:
         b = tmp / "base.lpproj"
         shutil.copy2(BASE, b)
         harness(page_of(b, "page_base"), "base", out)
-    else:
+    elif not LEFT_OUT:
         ck("the instrument project is here (Editor_Base)", False, "not found: the empty-state part cannot run")
     ck("server forwards hw", "hw" in es.PAYLOAD_KEYS)
 finally:

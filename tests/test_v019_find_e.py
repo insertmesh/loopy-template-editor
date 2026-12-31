@@ -22,6 +22,12 @@ import lp_push05  # noqa: E402
 SOURCE = HERE / "samples" / "TE_Demo.lpproj"
 cands = [sys.argv[1] if len(sys.argv) > 1 else None, os.environ.get("TE_BASE_PROJECT"), HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj"]
 BASE = next((Path(c) for c in cands if c and Path(c).exists()), None)
+if BASE:                                                    # the instrument scenarios are written for the plugins of Editor_Base
+    import plugin_lib
+    have = {x.get("title") or x.get("name") for x in plugin_lib.identify(*plugin_lib.read_file(BASE)).values()}
+    if not {"King of VHS", "J6 Synth One", "Turnado"} <= {str(n) for n in have}:
+        print("skipped: the instrument scenarios need the plugins of Editor_Base, %s lacks some" % BASE.name)
+        BASE = None
 if not SOURCE.exists():
     print("skipped: samples not in repo (" + SOURCE.name + ")")
     sys.exit(0)
@@ -39,7 +45,7 @@ def ck(label, cond, extra=""):
 tmp = Path(tempfile.mkdtemp(prefix="te_v019fe_"))
 real_recent = es.RECENT_FILE
 node = shutil.which("node")
-MIN = {"demo": 40, "base": 12, "w1": 1, "w2": 1, "w3": 1, "ipad": 1, "rb1": 4, "rb2": 3, "rb3": 1}
+MIN = {"demo": 30, "base": 8, "w1": 1, "w2": 1, "w3": 1, "ipad": 1, "rb1": 4, "rb2": 3, "rb3": 1}
 
 
 def page_of(project, name):

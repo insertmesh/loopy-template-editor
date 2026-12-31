@@ -25,6 +25,31 @@ _WIDGETS = {"ButtonWidget", "SliderWidget", "SteppedDialWidget", "ButtonGridWidg
 _EFFECT_KEYS = ("preFaderEffects", "postFaderEffects", "effects")
 
 
+# Loopy's strip order in Project.mixerChannelsOrder (its on-screen keyboards and MIDI devices are mixed: one section)
+STRIP_ORDER = ("KeyboardMIDISource", "CoreMIDISource", "GroupMIDISource", "PluginMIDISource", "PluginAudioSource",
+               "HardwareAudioSource", "Group", "AudioBus", "MasterOutputChannel")
+
+
+def strip_section(typ):
+    return max(STRIP_ORDER.index(typ), 1)
+
+
+def strip_order(project, type_of):
+    """Every strip of the project once, left to right (a list of int ids). The stored mixer order comes first; a strip it does not
+    name (Loopy does not always store them all, or stores no order) follows the last one of its own section or an earlier one.
+    type_of(id) = the object type, None when the object does not exist. The page and the writer both use this list."""
+    ids = lambda v: [int(i) for i in _refids(v)]
+    known = lambda v: [i for i in dict.fromkeys(ids(v)) if type_of(i) in STRIP_ORDER]
+    out = known(project.get("mixerChannelsOrder"))
+    rest = [i for k in ("midiSources", "audioSources", "groups", "audioBuses", "masterOutputChannel") for i in known(project.get(k))]
+    for i in dict.fromkeys(rest):
+        if i in out or (type_of(i) == "MasterOutputChannel" and any(type_of(x) == "MasterOutputChannel" for x in out)):
+            continue
+        me = strip_section(type_of(i))
+        out.insert(max((n for n, x in enumerate(out) if strip_section(type_of(x)) <= me), default=-1) + 1, i)
+    return out
+
+
 def _ords(n):
     return "%d%s" % (n, "th" if 11 <= n % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
 
@@ -49,6 +74,110 @@ def kind_word(typ):
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(typ or "object")).lower()
 
 
+def hexcol(c):
+    try:
+        r, g, b = c["_value"][:3]
+        return "#%02X%02X%02X" % tuple(max(0, min(255, round(v * 255))) for v in (r, g, b))
+    except Exception:  # noqa: BLE001
+        return "#888888"
+
+
+NO_NAME = {"Group": "Color", "AudioBus": "Bus without name", "HardwareAudioSource": "Input",
+           "KeyboardMIDISource": "On-screen keyboard", "CoreMIDISource": "MIDI device"}
+
+
+def color_word(value):
+    """A plain color word for "#RRGGBB" (hue, saturation, lightness). Display only, never written into a project.
+    The same rule as teColorWord in obj_names.js (tests/test_v020_9_names.py compares the two)."""
+    try:
+        r, g, b = (int(str(value)[i:i + 2], 16) for i in (1, 3, 5))
+    except ValueError:
+        return "Grey"
+    hi, lo = max(r, g, b), min(r, g, b)
+    d, light = hi - lo, (hi + lo) / 510
+    if light <= 0.08:
+        return "Black"
+    if light >= 0.94:
+        return "White"
+    if d < 30 or d / (255 - abs(hi + lo - 255)) < 0.15:
+        if light >= 0.84:
+            return "White"
+        if light <= 0.12:
+            return "Black"
+        return "Dark grey" if light < 0.35 else "Light grey" if light > 0.68 else "Grey"
+    if hi == r:
+        h = 60 * ((g - b) / d)
+    elif hi == g:
+        h = 60 * ((b - r) / d + 2)
+    else:
+        h = 60 * ((r - g) / d + 4)
+    if h < 0:
+        h += 360
+    dark, pale = light < 0.32, light >= 0.68
+    if h < 12 or h >= 335:
+        return "Dark red" if dark else "Pink" if pale else "Red"
+    if h < 22:
+        return "Brown" if dark else "Light orange" if pale else "Red orange"
+    if h < 44:
+        return "Brown" if dark else "Light orange" if pale else "Orange"
+    if h < 68:
+        word = "olive" if dark else "yellow"
+    elif h < 100:
+        word = "lime"
+    elif h < 155:
+        word = "green"
+    elif h < 188:
+        word = "turquoise"
+    elif h < 255:
+        word = "blue"
+        pale = pale or h < 208
+    elif h < 290:
+        word = "purple"
+    else:
+        word = "pink"
+    if word == "olive":
+        return "Olive"
+    return "Dark " + word if dark else "Light " + word if pale else word.capitalize()
+
+
+def color_labels(rows):
+    """rows = [(id, name or "", "#RRGGBB")] of every color; {id: word} for those without a name. A word that another color
+    already shows gets its place: "Green", "Green (2nd)"."""
+    taken = {str(name).strip().lower() for _, name, _ in rows if name}
+    out = {}
+    for oid, name, value in sorted(rows, key=lambda r: int(r[0]) if str(r[0]).isdigit() else 0):
+        if name:
+            continue
+        word, n = color_word(value), 1
+        text = word
+        while text.lower() in taken:
+            n += 1
+            text = "%s (%s)" % (word, _ords(n))
+        taken.add(text.lower())
+        out[str(oid)] = text
+    return out
+
+
+def no_name_labels(objs):
+    """{id (str): text} for every color, bus, input and MIDI source that has no name in the file. A color shows a color
+    word (color_labels). Other texts that would read the same get their place: "Bus without name (2nd)"."""
+    rows, colors = [], []
+    for oid, (t, d) in objs.items():
+        if t not in NO_NAME or not isinstance(d, dict):
+            continue
+        name = d.get("title") or d.get("name") or d.get("moduleName")
+        if t == "Group":
+            colors.append((str(oid), name or "", hexcol(d.get("color"))))
+        elif not name:
+            rows.append((str(oid), t))
+    rows.sort(key=lambda r: int(r[0]) if r[0].isdigit() else 0)
+    out, seen = color_labels(colors), {}
+    for oid, t in rows:
+        n = seen[t] = seen.get(t, 0) + 1
+        out[oid] = NO_NAME[t] + (" (" + _ords(n) + ")" if n > 1 else "")
+    return out
+
+
 def effect_title(d):
     try:
         p = plistlib.loads(base64.b64decode(d["dictionaryRepresentation"]["_value"]))
@@ -66,6 +195,7 @@ class Namer:
         self._page = None
         self._owner = None
         self._cache = {}
+        self._no_name = no_name_labels(self.objs)
 
     # ---- lookups built once
     def _build(self):
@@ -113,6 +243,8 @@ class Namer:
         kind = kind_word(t)
         if t == "MasterOutputChannel":
             return "main output"
+        if t == "GroupMIDIDestination" and not _refids(d.get("group")):
+            return "MIDI color"   # a destination that stores no color (not a deleted one)
         if t in _WIDGETS:
             base = f'{kind} "{lab}"' if lab else f"{kind} without name"
             sid = self._page.get(key)
@@ -134,17 +266,17 @@ class Namer:
             return base
         if lab:
             return f'{kind} "{lab}"'
-        if t == "Group":
-            return "colour without name"
-        return kind
+        if t == "Group" and key in self._no_name:
+            return "color " + self._no_name[key]
+        return self._no_name.get(key, kind) if t == "AudioBus" else kind
 
     # ---- a whole message
-    _TOKEN = re.compile(r"(?:Play )?Group #(\d+)(:AUDIO)?|#(\d+)(?:(:[^\s,;)\]\"']+)|(?:\s+([A-Z][A-Za-z]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?)?)?")
+    _TOKEN = re.compile(r"(?:Play )?Group #(\d+)(:AUDIO)?|(?<!\w)#(\d+)(?:(:[^\s,;)\]\"']+)|(?:\s+([A-Z][A-Za-z]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?)?)?")
 
     def scrub(self, text):
         if not isinstance(text, str) or "#" not in text:
             return text
-        s = re.sub(r"\s*\((?:new )?#\d+\)", "", text)                      # "button "M" (#123)" -> button "M"
+        s = re.sub(r"\s*\((?:new )?#\d+\)", "", text)   # "button "M" (#123)" -> button "M"
 
         def one(m):
             gid, aud, nid, par, word = m.group(1), m.group(2), m.group(3), m.group(4), m.group(5)

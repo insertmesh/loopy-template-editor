@@ -10,4 +10,4 @@ if not "%PROJ%"=="" (
   echo No project given - the editor will open on its start page. Click Load... there.
   py -3 -I editor\editor_server.py
 )
-pause
+pauseProce

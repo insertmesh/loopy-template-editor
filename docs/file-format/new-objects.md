@@ -28,7 +28,7 @@ Consequences:
 
 `editor/lib/lp_push05.py` enforces this list. `REQUIRED_KEYS` mirrors the `always` column of the table below (34 of 34 types). `muted` / `solo` / `balance` are never required, and an `Effect`'s state accepts `dictionaryRepresentation` **or** `resourcePath`. `make_plan`, `create_project` and `validate` refuse a new row that is missing one of the required keys, name the keys, and write nothing (see `docs/file-format/create-path.md`).
 
-`always` = present in **every** instance of that type in the sample project. This is the best available proxy for "required", with one caveat: **Loopy omits keys that equal a default**. For example, `muted` / `solo` / `balance` are absent on strips when false or zero. So "always present" is evidence, and "sometimes present" does **not** mean optional.
+`always` = present in **every** instance of that type in the sample project. This is the best available proxy for "required", with one caveat: **Loopy omits keys that equal a default**. For example, `muted` / `solo` / `balance` are absent on strips when false or zero. So "always present" is evidence, and "sometimes present" does **not** mean optional. Later projects (v0.20.007) showed four types with fewer keys, so `REQUIRED_KEYS` asks for less than the table there: a `Group` without `outputConfigurations`, `mutedBySolo`, `postFaderEffects`, `name`; an `AudioBus` without `outputConfigurations`, `mutedBySolo`, `postFaderEffects`; a `HardwareAudioSource` of only `sends`, `gain`, `hidden`, `enabled`; a `PluginAudioSource` without `monitorThroughTargets`, `monitor`, `inputMuted`, `mutedBySolo`.
 
 Refs are written `{"_type":"X","_value":id}`. A **weak** ref adds `"_weak":true` and is the back-pointer of a parent/child pair (the parent holds the strong list).
 

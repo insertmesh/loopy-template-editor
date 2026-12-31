@@ -6,10 +6,10 @@
    teItemName(it) the same for a widget / clip item object (works for items that are not saved yet).
    teNoNum(text)  display safety net: every "#123" / "Group #123" token left in a text is turned into its name. Use it on text built from file data (messages, notes, labels).
    teHasNum(text) true when a text still shows an object number (used by tests). */
-const TE_ORD = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({1: "st", 2: "nd", 3: "rd"})[n % 10] || "th");
-const TE_MXKIND = {Group: "colour", AudioBus: "bus", MasterOutputChannel: "main output", HardwareAudioSource: "input", PluginAudioSource: "AUv3 instrument", Effect: "effect",
+function TE_ORD(n){ return n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({1: "st", 2: "nd", 3: "rd"})[n % 10] || "th"); }
+function teMxKind(t){ return ({Group: "colour", AudioBus: "bus", MasterOutputChannel: "main output", HardwareAudioSource: "input", PluginAudioSource: "AUv3 instrument", Effect: "effect",
   KeyboardMIDISource: "on-screen keyboard", CoreMIDISource: "MIDI device", PluginMIDISource: "AUv3 MIDI plugin", GroupMIDISource: "MIDI colour", AudioBusSend: "send",
-  GroupMIDIDestination: "MIDI to colour", AudioUnitMIDIDestination: "MIDI to AUv3", PluginMIDIDestination: "MIDI to AUv3 plugin", GroupAudioSource: "colour to colour (resample)", AudioBusAudioSource: "bus source"};
+  GroupMIDIDestination: "MIDI to colour", AudioUnitMIDIDestination: "MIDI to AUv3", PluginMIDIDestination: "MIDI to AUv3 plugin", GroupAudioSource: "colour to colour (resample)", AudioBusAudioSource: "bus source"})[t]; }   // functions, not constants: names are already asked for while the page loads
 function teKindLow(k){ const n = (typeof KINDNAME !== "undefined" && KINDNAME[k]) || k || "widget"; return k === "track" ? "clip" : /^[A-Z]{2,}/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1); }
 function teItemName(it){
   if (!it) return "a deleted widget";
@@ -52,13 +52,14 @@ function teObjName(id, fallback){
   let o = null; try { o = typeof mo === "function" ? mo(s) : null; } catch (e) {}
   if (o) {
     if (o.t === "MasterOutputChannel") return "main output";
-    const kind = TE_MXKIND[o.t] || (TNAME[o.t] || "object").toLowerCase();
+    const kind = teMxKind(o.t) || (TNAME[o.t] || "object").toLowerCase();
     if (o.t === "Effect") {
       const nm = fxName(s) + (typeof fxLetter === "function" ? fxLetter(s) : "");
-      let on = ""; try { const ow = fxOwners(s); if (ow.length) { const q = mo(ow[0][0]); on = " on " + (TE_MXKIND[q.t] || "strip") + (q.t === "MasterOutputChannel" ? "" : ' "' + mxName(ow[0][0]) + '"'); } } catch (e) {}
+      let on = ""; try { const ow = fxOwners(s); if (ow.length) { const q = mo(ow[0][0]); on = " on " + (teMxKind(q.t) || "strip") + (q.t === "MasterOutputChannel" ? "" : ' "' + mxName(ow[0][0]) + '"'); } } catch (e) {}
       return teMxDup(s, nm) + kind + ' "' + nm + '"' + on;
     }
     const nm = mxName(s);
+    if (teNoName(s)) return "color " + nm;   // the word says what it looks like; it is not a stored name
     return teMxDup(s, nm) + kind + ' "' + nm + '"';
   }
   /* things only the action lists know */
@@ -72,12 +73,83 @@ function teObjName(id, fallback){
 /* every "#123" left in a text becomes a name. "#123:param" keeps the parameter name; short tokens that are not objects ("#3") stay. */
 function teNoNum(text){
   if (text == null) return text;
-  return String(text).replace(/(?:Play )?Group #(\d+)(:AUDIO)?|#(\d{3,}|\d+(?=:[A-Za-z]))(:[^\s,;)\]]*)?/g, (m, g, aud, n, par) => {
+  return String(text).replace(/(?:Play )?Group #(\d+)(:AUDIO)?|(?<!\w)#(\d{3,}|\d+(?=:[A-Za-z]))(:[^\s,;)\]]*)?/g, (m, g, aud, n, par, at, all) => {
     const id = g || n; if (!id) return m;
+    if (/^Play/.test(m)) return (ACT.names || {})[m] || "Play group without name";
     const nm = teObjName(id, null);
     if (nm === null || (nm === "a deleted object" && !g && String(id).length < 3)) return m;
     const pp = par && par.length > 1 && !/^:\d+$/.test(par) ? " (" + par.slice(1) + ")" : "";
     return nm + pp + (aud ? " (audio part)" : "");
-  });
+  }).replace(/\bColou?r (?=color )/g, "");
 }
 function teHasNum(text){ return /#\d{3,}/.test(String(text == null ? "" : text)); }
+/* ---- color words: a color without a name shows a plain word computed from its value ("Green", "Green (2nd)"). Display only, never a
+   stored name. Same rule as lp_names.color_word / color_labels (Python; tests/test_v020_9_names.py compares the two). ---- */
+function teColorWord(value){
+  const m = String(value == null ? "" : value).match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i); if (!m) return "Grey";
+  const [r, g, b] = [1, 2, 3].map(i => parseInt(m[i], 16)), hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, light = (hi + lo) / 510;
+  if (light <= 0.08) return "Black";
+  if (light >= 0.94) return "White";
+  if (d < 30 || d / (255 - Math.abs(hi + lo - 255)) < 0.15){
+    if (light >= 0.84) return "White";
+    if (light <= 0.12) return "Black";
+    return light < 0.35 ? "Dark grey" : light > 0.68 ? "Light grey" : "Grey";
+  }
+  let h = hi === r ? 60 * ((g - b) / d) : hi === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  if (h < 0) h += 360;
+  const dark = light < 0.32; let pale = light >= 0.68, word;
+  if (h < 12 || h >= 335) return dark ? "Dark red" : pale ? "Pink" : "Red";
+  if (h < 22) return dark ? "Brown" : pale ? "Light orange" : "Red orange";
+  if (h < 44) return dark ? "Brown" : pale ? "Light orange" : "Orange";
+  if (h < 68){ if (dark) return "Olive"; word = "yellow"; }
+  else if (h < 100) word = "lime";
+  else if (h < 155) word = "green";
+  else if (h < 188) word = "turquoise";
+  else if (h < 255){ word = "blue"; pale = pale || h < 208; }
+  else if (h < 290) word = "purple";
+  else word = "pink";
+  return dark ? "Dark " + word : pale ? "Light " + word : word[0].toUpperCase() + word.slice(1);
+}
+function teColorLabels(rows){   // [[id, name or "", "#RRGGBB"]] of every color -> {id: word} of those without a name
+  const taken = new Set(rows.filter(r => r[1]).map(r => String(r[1]).trim().toLowerCase())), out = {};
+  rows.slice().sort((a, b) => (+a[0] || 0) - (+b[0] || 0)).forEach(([id, name, value]) => {
+    if (name) return;
+    const word = teColorWord(value); let n = 1, text = word;
+    while (taken.has(text.toLowerCase())) text = word + " (" + TE_ORD(++n) + ")";
+    taken.add(text.toLowerCase()); out[String(id)] = text;
+  });
+  return out;
+}
+/* true: this color has no name of its own (none in the file, none typed in the draft) */
+function teNoName(id){ return !!(typeof MO !== "undefined" && MO[id] && MO[id].noName && MO[id].t === "Group" && !(((E.mx || {}).p || {})[id] || {}).name); }
+/* the words come from the file (lp_names.no_name_labels); here they follow a new color value or a new name in the draft */
+(function(){
+  const _mo = mo, NN = Object.keys(MO).filter(id => MO[id].noName && MO[id].t === "Group");
+  if (!NN.length) return;
+  const GR = Object.keys(MO).filter(id => MO[id].t === "Group");
+  let key = null, words = {};
+  const text = g => {
+    const rows = GR.map(i => [i, teNoName(i) ? "" : _mo(i).name, String(_mo(i).color || "").toUpperCase()])
+      .concat((E.newColours || []).map(c => [c.uid, c.name, c.color]))
+      .concat(Object.values((E.mx || {}).add || {}).filter(o => o.t === "Group").map(o => [0, o.name, o.color]));
+    const k = JSON.stringify(rows); if (k !== key){ key = k; words = teColorLabels(rows); }
+    return words[g];
+  };
+  mo = function(id){
+    const o = _mo(id);
+    if (!o || !o.noName) return o;
+    const P = (E.mx || {}).p || {}, added = (E.newColours || []).length || Object.keys((E.mx || {}).add || {}).length;
+    if (!added && !GR.some(i => P[i] && (P[i].color || P[i].name))) return o;
+    const g = o.t === "Group" ? String(id) : String(o.group);
+    if (!MO[g]) return o;
+    const nm = teNoName(g) ? text(g) : _mo(g).name;
+    return nm === o.name ? o : Object.assign({}, o, {name: nm});
+  };
+})();
+/* texts written with the number of the thing they are about: its name instead (short numbers such as #57 included, which teNoNum leaves alone) */
+(function(){
+  if (typeof mxSwapNote === "function") { const _n = mxSwapNote; mxSwapNote = function(id){
+    return _n.apply(this, arguments).replace("The ID stays #" + id + ",", "The ID stays,").replace(/(swap staged: when you save, |takes )#(\d+)/g, (m, a, i) => a + esc(teObjName(i))); }; }
+  if (typeof toast === "function") { const _t = toast; toast = function(t, body){ return _t.call(this, String(t == null ? "" : t).replace(/(swap staged on )#(\d+)/, (m, a, i) => a + teObjName(i)), body); }; }
+  if (typeof changes === "function") { const _c = changes; changes = function(){ return _c.apply(this, arguments).map(c => c.fix === "dial" && / #\d+$/.test(c.t) ? Object.assign({}, c, {t: c.t.replace(/ #\d+$/, "")}) : c); }; }
+})();

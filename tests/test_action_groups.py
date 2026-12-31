@@ -100,7 +100,7 @@ def run_project(path, label, tmp):
     df = tmp / (label + "_data.js")
     df.write_text(layout.replace("<script>", "").replace("</script>", "") + "\n" + actions.replace("<script>", "").replace("</script>", ""), encoding="utf-8")
     run = subprocess.run([node, str(HERE / "action_groups_harness.js"), str(LIB), str(page), str(df)], capture_output=True, text=True, encoding="utf-8")
-    ck("[%s] node harness exit code 0" % label, run.returncode == 0, (run.stderr or "")[-400:])
+    ck("[%s] node harness exit code 0" % label, run.returncode == 0, (run.stderr or "")[-2500:])
     if run.returncode != 0:
         return
     o = json.loads(run.stdout.strip().splitlines()[-1])
@@ -171,6 +171,16 @@ def run_project(path, label, tmp):
     ck("[%s] without a copy Paste all is off (the others stay on)" % label, P["barStatesNoClip"]["n3"][3] == "agrp:paste:off" and P["barStatesNoClip"]["n3"][4:] == ["agrp:dup:on", "agrp:rm:on"])
     ck("[%s] every button has a tooltip" % label, all('title="' in b for b in re.findall(r"<button[^>]*>", P["barNone"])) and len(re.findall(r"<button", P["barNone"])) == 6)
 
+    one = P["one"]
+    ck("[%s] one action: Paste is off while nothing is copied" % label, "disabled" in one["off"] and "disabled" not in one["on"], one["off"])
+    oc = one["copy"]
+    ck("[%s] one action: Copy puts exactly that action on the action clipboard (with its file origin), no undo step" % label, oc["bindings"] == 1 and oc["n"] == 1 and oc["same"] and oc["independent"] and oc["src"] and oc["noUndo"], str(oc))
+    op = one["paste"]
+    ck("[%s] one action: Paste inserts directly below the action, one undo step, the source is untouched" % label, op["below"] and op["steps"] == 1 and op["sourceUntouched"] and op["afterUndo"])
+    ck("[%s] one action: the collapsed mark follows its action" % label, op["marks"] == [2], str(op["marks"]))
+    ck("[%s] one action: Paste all adds it at the end, also into an emptied group" % label, one["pasteAll"] and one["intoEmpty"])
+    ck("[%s] one action: Paste with a whole group copied puts the group below the action" % label, one["block"])
+
     print("3) the result can be saved (%s)" % label)
     src_uid, src_g = P["src"]["uid"], P["src"]["g"]
     dst_uid, dst_g = P["dst"]["uid"], P["dst"]["g"]
@@ -205,6 +215,15 @@ def run_project(path, label, tmp):
     ck("[%s] Paste all: the destination holds its own %d actions, then the %d copied ones, equal to the source's file data" % (label, len(d0), len(s0)),
        len(d1) == len(d0) + len(s0) and all(lp_plist_equal(d1[i], d0[i]) for i in range(len(d0))) and all(lp_plist_equal(d1[len(d0) + i], s0[i]) for i in range(len(s0))))
     ck("[%s] Paste all: the source widget's binding is unchanged" % label, lp_plist_equal(trig(after, src_uid, src_g), trig(before, src_uid, src_g)))
+    # b2) Copy one action -> Paste below the first one
+    w = temp()
+    before = prof(w)
+    r = push(w, dict(copy.deepcopy(BASE), actions={op["uid"]: op["list"]}))
+    ck("[%s] one action pasted: save is accepted" % label, r.get("ok") is not False and not r.get("nothing"), str(r.get("error", ""))[:200])
+    after = prof(w)
+    s0, d0, d1 = trig(before, src_uid, src_g)[0]["Actions"], trig(before, dst_uid, dst_g)[0]["Actions"], trig(after, dst_uid, dst_g)[0]["Actions"]
+    ck("[%s] one action pasted: read back it stands second, equal to the source's file data, the others unchanged" % label,
+       len(d1) == len(d0) + 1 and lp_plist_equal(d1[0], d0[0]) and lp_plist_equal(d1[1], s0[-1]) and all(lp_plist_equal(d1[i + 1], d0[i]) for i in range(1, len(d0))))
     # c) Remove all
     w = temp()
     before = prof(w)
@@ -222,6 +241,7 @@ try:
     mk = rd(LIB / "make_page.py")
     js = rd(LIB / "action_collapse_page.js")
     print("0) wiring")
+    ck("every action has Copy and Paste next to Duplicate", "data-acopy=" in page and "teActPasteBtn(B.g, i)" in page)
     ck("the page has the group bar (6 buttons) and the smart summary", "teColBar(it.uid,B.g,B.a.length)" in page and "teAsumHtml(a)" in page and "function teGrpDo(" in page)
     ck("the 'Delete all actions' button below the group is gone (single-widget view), the button and its handler", 'id="delall"' not in page and '#delall' not in page)
     ck("the multi-select 'Delete all actions on these N' button is untouched", 'id="mdelall"' in page)
@@ -252,7 +272,7 @@ try:
         if BIG and BIG.exists():
             run_project(BIG, "big", tmp)
         else:
-            print("    (no larger project given: the same checks on it are skipped)")
+            print("skipped: no larger project given: the same checks on it did not run")
         if SHOW:
             p, layout, actions, mixer, hw = data_build.build_all(SOURCE)
             df = tmp / "show.js"

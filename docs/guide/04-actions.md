@@ -51,15 +51,16 @@ The **Target** list shows only what fits the action, for example **Specific clip
 ![Target: a specific colour](../images/actions/target-colour.png)
 
 - **Specific clip(s)** opens a clip picker (**Choose clips…**) with page tabs, **Select all** and **Select none**.
+- **MIDI target** (Send MIDI): the same grouped list as **MIDI** in [Find & replace](10-find-replace-and-bulk-tools.md#controller-bindings-and-midi) (MIDI Colors, MIDI plugins, Instruments, Ports, Controllers). Entries with no output are greyed with the reason.
 - **Effect parameter(s)**: type the parameter name or number the way Loopy stores it (for example `mix`).
 - A target marked **⚠** is one whose file format the editor doesn't know yet. It asks for an iPad test first.
 
 ### Options
 - Options with a field are written to the file. Choices are shown in words, sends by their name (**Send → MON A**).
-- **Type** or **Action** of an action: every action with a mode shows its mode as words, taken from that action (for example a mute action: toggle, unmute, mute, or follows the button on/off; solo: toggle, solo, unsolo). The **Raw values in the file** rows show the same words. The file still gets the same number as before. A mode with no known words stays a number.
-- **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (follows the button; offered only for the gestures Toggle and Long Press, and marked with a warning sign if an action has it with another gesture, because Loopy ticks none of its three options then). Solo, play, record and on/off actions: toggle, the one, the other, or **follows the button**. A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
+- **Type** or **Action** of an action: every action with a mode shows its mode as words, taken from that action (for example a mute action: toggle, unmute, mute, or Mute on/off; solo: toggle, solo, unsolo). The file still gets the same number as before. A mode with no known words stays a number.
+- **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (offered only for the gestures Toggle and Long Press, and marked with a warning sign if an action has it with another gesture, because Loopy ticks none of its three options then). Solo, play, record and on/off actions: toggle, the one, the other, or the on/off of that action (**Solo on/off**, **Play/stop**, **Record on/off**, **On/off**). A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
 - A field called **… (code)** or **… (number)** holds a number whose meaning is not known.
-- **Only on the iPad:** lists settings Loopy has but the editor can't read yet. What the file holds stays as it is. If you really need one, look under **Raw values in the file** at the bottom of the card.
+- **Only on the iPad:** lists settings Loopy has but the editor can't read yet. What the file holds stays as it is. If you really need one, look under **Raw values in the file** at the bottom of the card. That line is there only when a stored value has no name in the fields above, and lists only those values.
 - Don't guess values you don't understand. Leave them as Loopy wrote them.
 
 ### Warning signs
@@ -76,10 +77,10 @@ A folded action tells you what it does without opening it: **what it does · tar
 
 | Folded line | Means |
 |---|---|
-| `Mute · Bus MON A` | mute the bus MON A (also **Unmute**, **Toggle mute**, or **Mute on/off** = follows the button; the CSV names the direction too) |
+| `Mute · Bus MON A` | mute the bus MON A (also **Unmute**, **Toggle mute**, or **Mute on/off**; the CSV names the direction too) |
 | `Set Send → Audience · Colour ■ Pads · = 1 · ramp 4 beats` | set the colour Pads' send to Audience to 1 (■ = the colour's swatch) |
 | `Adjust Send → MON A · Source Mic` | the control's own value sets that send |
-| `On/off · Effect ParametricEq on Pads` | the effect ParametricEq on the strip Pads, follows the button |
+| `On/off · Effect ParametricEq on Pads` | the effect ParametricEq on the strip Pads, **On/off** |
 | `Select Controller Profile · 01-Clips, 04-Drums` | switch to a control profile (the first), and switch off the others |
 | `Send MIDI Message · MIDI Keyboard · CC 20 = 64 · ch 16` | MIDI message, decoded |
 | `Play/Stop · Clips Pads (🎤), Keys (🎤) +3` | several targets: the first two, then **+N** |
@@ -155,31 +156,38 @@ Both are drafts, work on widgets of all pages, and are one **Ctrl+Z** step each.
 
 ## Problems tab
 
-The **Problems** tab lists only what is wrong in the file and what the editor can fix. Its count (the tab title, for example **Problems (3)**) counts only these:
+The **Problems** tab lists three kinds of entries. Only **ghost** is a problem: its count is the number in the tab title, for example **Problems (3)**. The other two sit under **Worth a look** and are not counted anywhere.
 
 ![Problems tab](../images/actions/problems-tab.png)
 
-| Kind | Meaning |
-|---|---|
-| ghost | an action points at something that was deleted |
-| wrong target / label error | only for projects with the author's own notes |
+| Kind | Meaning | Fix all… offers |
+|---|---|---|
+| ghost | an action points at something that was deleted | **Replace with…** or **Remove** |
+| no action (Worth a look) | touching the widget does nothing | **Delete these widgets** |
+| no on/off state (Worth a look) | a mute/solo button cannot show whether it is on | **Turn feedback on** or **Make it a Toggle** |
 
-Each problem has quick fixes (for example **Delete widget**, **Turn feedback on**). **Mark OK** hides a problem you accept; **💬 Park as comment** keeps a note. Marks and comments are editor notes, never written into the project. The tick boxes at the top switch the dots on the page on and off.
+Each kind is a block that folds open and shut, with its count, one line on what it means, a **dots** box and **Fix all…**.
 
-### Hints
+- The **dots** box switches that kind's dots on the page. It never changes the list. The three boxes are remembered; at first, ghost is on and the other two are off.
+- **Only on this page** (top of the tab) lists only the entries of the page you are looking at, and follows when you change pages. The count in the tab title stays the whole project's.
+- Selecting a flagged widget shows the same entries with quick fixes in its sidebar. **💬 Park as comment** keeps a note (an editor note, never written into the project).
 
-These five are hints, not problems. They are not listed in the Problems tab and not counted in it:
+### Fix all…
 
-| Hint | Meaning |
-|---|---|
-| no action | touching it does nothing |
-| no on/off state | a mute/solo button can't show whether it is on |
-| duplicate (same page) | same name and same actions twice on one page |
-| same name (same page) | same name, different actions |
-| copy on other pages | the same control on another page (often fine in a template) |
+One popup for all three kinds. It lists every row with a tick box (all ticked) and shows **old → new** before anything changes. **Apply** makes drafts in one step, so one **Ctrl+Z** takes all of it back; closing the popup changes nothing.
 
-A hint is a flag on the page like a problem. Its tick box below the page starts **unticked** at every start of the editor (nothing about it is remembered); tick it to see the dots. Select a flagged widget: its sidebar has a **Hints (N)** section next to **Problems (N)** with the same quick fixes (**Add action… →**, **Make it a Toggle**, **Mark OK**, **Delete widget** and so on). The tooltip of a dot says **Problems:** or **Hints:** in front of the kinds.
+- Ghosts are grouped by deleted object (**Deleted object 1, 2, …**; their names are no longer in the file). Each group has its own **Fix all…**.
+- **Replace with…** picks a new target from this project (one deleted object at a time). If the actions adjust parameters, there is one line per old parameter to match to a parameter of the new target; equal names are filled in. While one is unmatched, **Apply** stays off and says why.
+- **Remove** removes the actions; the widgets stay. In a list of targets only the deleted one is taken out.
 
-**🧹 Leftover trigger IDs** lists actions of widgets that no longer exist. Tick **Remove them when you save** to clean them up at the next save. The save removes exactly the on-screen control profile bindings whose trigger ID is a number that is no object in the file, and nothing else. It tells you how many IDs and bindings it removed (in the **Notes** of the save window, before and after). An ID that some object in the file still points at could mean something else: it stays, and an amber warning names it.
+### Deleting something that is in use
+
+Deleting a clip, widget, page, colour, strip, effect, send or controller profile that actions or controller mappings still use opens one question first, with the counts: **Replace with…**, **Remove the actions** or **Cancel** (both choices work like in Fix all). A list of targets only loses the deleted one. The delete and what happens to its actions are one **Ctrl+Z**. Nothing in use: it is deleted at once. Windows that ask something anyway (delete a colour, delete a page) include this question. An effect or instrument used by several strips counts as deleted when its last place goes. Global profiles are never rewritten.
+
+Save deletes strips and sends from the project ([Mixer](06-mixer.md#delete-a-strip-or-a-send)). Where it can't, the window says so with the reason, and those actions stay as they are in the file.
+
+### Leftover triggers
+
+Actions of widgets that no longer exist stay behind in the on-screen control profile. Every save removes them (the **Notes** of the save window say how many). They are not listed and on their own do not count as a change: a save with nothing else leaves the file as it is. One that something in the file still points at stays. Ghosts that were in the file before are never removed by a save. A save that deletes something does not leave new ones: it removes those targets and says so in the result window.
 
 Next: [MIDI](05-midi.md)

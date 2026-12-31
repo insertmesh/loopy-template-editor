@@ -249,9 +249,11 @@ try:
     # ---- the page code itself (node; skipped if node is missing)
     node = shutil.which("node")
     if not node:
-        print("  (node not found: copy_widgets.js checks skipped)")
+        print("skipped: node not found: the copy_widgets.js checks did not run")
     else:
         js = (LIB / "copy_widgets.js").read_text(encoding="utf-8")
+        page = (LIB.parent / "page" / "editor_v06_1.template.html").read_text(encoding="utf-8")
+        js = page[page.index("function teTargets("):page.index("const nameOfV3")] + js        # the shared rule for object numbers in texts
         harness = r"""
 const SNAP = 0.25; let cur = 0, sel = new Set(), WTOAST = [];
 const clone = x => JSON.parse(JSON.stringify(x));
@@ -271,6 +273,7 @@ const itemsOf = i => BASE[i].concat(E.added.filter(a=>a.page===i));
 const itemByUid = u => [].concat(...Object.values(BASE)).concat(E.added).find(x=>x.uid===u);
 const actsOf = u => E.actions[u] || ACTS[u] || [];
 const trackGid = it => it.gid || null;
+const teItemName = it => KINDNAME[it.kind] + " " + it.label;
 const colorFor = it => it.color;
 const tePageUid = () => null;
 const toast = (t, b) => WTOAST.push(t + " | " + b);
@@ -290,6 +293,7 @@ cur = 2; const n0 = E.added.length; tePasteWidgets(); out.nofit = E.added.length
 cur = 0; tePasteWidgets(); out.same = E.added.slice(-2).map(a=>a.frame);
 sel = new Set(["3"]); teCopyWidgets(); out.draftWarn = WTOAST[WTOAST.length-1];
 out.remap = teRemapSubj("#1,#12,#1:gain,Group #1", {"1":"new7"});
+out.cell = teRemapVals({"Widget Action":"Press#1", "Source Track":"#1", Constant:1}, {"1":"new7"});
 console.log(JSON.stringify(out));
 """
         hf = tmp / "h.js"
@@ -324,6 +328,8 @@ console.log(JSON.stringify(out));
         # (ids are unique per file, so "Group #<id>" never names a copied widget in a real file)
         ck("js: remap touches only whole tokens of copied items (#12 stays)", o.get("remap") == "#new7,#12,#new7:gain,Group #new7",
            str(o.get("remap")))
+
+        ck("js: a cell number is not a copied item", o.get("cell") == {"Widget Action": "Press#1", "Source Track": "#new7", "Constant": 1}, str(o.get("cell")))
 
     ck("source file untouched", sha(SOURCE) == src_sha)
 finally:

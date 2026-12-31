@@ -8,7 +8,7 @@ function teColKey(uid, g){ return uid + "|" + g; }
 function teIsCol(uid, g, i){ const s = teColStore()[teColKey(uid, g)]; return !!(s && s.has(i)); }
 function teColSet(uid, g, i, on){ const st = teColStore(), k = teColKey(uid, g); let s = st[k]; if (!s) s = st[k] = new Set(); if (on) s.add(i); else s.delete(i); if (!s.size) delete st[k]; }
 function teColAll(uid, g, n, on){ const st = teColStore(), k = teColKey(uid, g); if (!on){ delete st[k]; return; } const s = new Set(); for (let i = 0; i < n; i++) s.add(i); st[k] = s; }
-function teColOp(uid, g, op, i){ // the collapsed marks follow their action when it is moved, duplicated or deleted
+function teColOp(uid, g, op, i, count){ // the collapsed marks follow their action when it is moved, duplicated, deleted or others are pasted in
   const st = teColStore(), k = teColKey(uid, g), s = st[k]; if (!s) return;
   const has = x => s.has(x), out = new Set();
   if (op == "up" && i > 0){ s.forEach(x => out.add(x == i ? i - 1 : x == i - 1 ? i : x)); }
@@ -16,6 +16,7 @@ function teColOp(uid, g, op, i){ // the collapsed marks follow their action when
   else if (op == "dup"){ s.forEach(x => { out.add(x > i ? x + 1 : x); }); if (has(i)) out.add(i + 1); }
   else if (op == "del"){ s.forEach(x => { if (x < i) out.add(x); else if (x > i) out.add(x - 1); }); }
   else if (op == "dupall"){ s.forEach(x => { out.add(x); out.add(x + i); }); }   // i = how many actions the group had: the copies below keep the marks
+  else if (op == "ins"){ s.forEach(x => { out.add(x >= i ? x + count : x); }); }   // count actions put in at position i
   else return;
   if (out.size) st[k] = out; else delete st[k];
 }
@@ -39,7 +40,7 @@ function teSN(v){ // a number as short text
   return String(Math.round(v * 1000) / 1000);
 }
 function teSNorm(s){ return String(s).toLowerCase().replace(/colour/g, "color"); }
-function teSOwner(o){ return String(o || "").replace(/^(Bus|Colour|Input|AUv3):\s*/, ""); }
+function teSOwner(o){ return String(o || "").replace(/^(Bus|Colou?r|Input|AUv3):\s*/, ""); }
 function teSMiss(id, what){ return {t: "⚠ missing " + (what || "target") + "", ghost: true, id: String(id)}; }
 function teSHint(k){ return ({clip_specific: "clip", page: "page", bus: "bus", effect: "effect", effect_parameter: "effect", audio_source: "source", audio_source_parameter: "source",
   midi_source: "MIDI source", widget: "widget", color_specific: "colour"})[k] || "target"; }
@@ -64,7 +65,7 @@ function teSOne(part, hint){ // one piece of a subject
   if ((m = part.match(/^#(\w+):(.*)$/))){ const o = teSObj(m[1], hint), p = m[2];
     return Object.assign({}, o, {t: o.t + " → " + (p === "" ? "(no parameter)" : /^\d+$/.test(p) ? "parameter " + p : p)}); }
   if ((m = part.match(/^#(\w+)$/))) return teSObj(m[1], hint);
-  if (/^Play Group #/.test(part)) return {t: part.replace(/^Play Group #/, ""), ty: "playgroup"};
+  if (/^Play Group #/.test(part)) return {t: nameOfV3(part).replace(/^Play group /, ""), ty: "playgroup"};
   if (/^(Endpoint|Plugin):/.test(part)){ const o = (RT.midiOut || []).find(x => x.subj == part), nm = (ACT.names || {})[part];
     return o ? {t: o.name.replace(/^MIDI out:\s*/, ""), ty: "midiout"} : nm && !/^(Endpoint|Plugin):/.test(nm) ? {t: nm, ty: "midiout"} : {t: "⚠ MIDI target not found", ghost: true, ty: "midiout"}; }
   return {t: part, ty: "plain"};
@@ -216,8 +217,9 @@ function teColBar(uid, g, n){
     b('data-agrp="rm"', "Remove all", E0 ? "This group has no actions" : "Remove every action of this group (Ctrl+Z brings them back in one step; the gesture stays)", E0) + `</span></div>`;
 }
 function teGrpRefresh(P, g){ // the Paste all button follows the clipboard without a re-render
-  const bt = P.querySelector('[data-agrp="paste"]'); if (!bt) return;
-  const pi = teGrpPasteInfo(g); bt.disabled = !pi.ok; bt.title = pi.tip;
+  const pi = teGrpPasteInfo(g), bt = P.querySelector('[data-agrp="paste"]');
+  if (bt){ bt.disabled = !pi.ok; bt.title = pi.tip; }
+  P.querySelectorAll("[data-apaste]").forEach(b => { b.disabled = !pi.ok; b.title = pi.ok ? "Paste below this action" : pi.tip; });
 }
 function teGrpDo(P, uid, g, op){
   const it = itemByUid(uid); if (!it) return;
@@ -250,7 +252,27 @@ function teGrpDo(P, uid, g, op){
     toast("Removed " + n + " action" + (n > 1 ? "s" : ""), "Group \"" + lab + "\" is empty now (the gesture stays). Ctrl+Z = undo.");
   }
 }
+/* ---- one action: Copy puts it on the same clipboard as Copy all, Paste puts the clipboard's actions right below ---- */
+function teActPasteBtn(g, i){
+  const pi = teGrpPasteInfo(g);
+  return `<button data-apaste="${i}" title="${esc(pi.ok ? "Paste below this action" : pi.tip)}"${pi.ok ? "" : " disabled"}>Paste</button>`;
+}
+function teActCopy(P, uid, g, i){
+  const it = itemByUid(uid), B = it && draftOf(uid).find(b => b.g === g); if (!B || !B.a[i]) return;
+  copyActions(it, g);                       // the page's own copy (with the widget's home for the color / bus remap), then cut down to this one action
+  ACLIP.bindings = [{g: g, a: [teGrpCopyOf(B.a[i], B.b)]}];
+  updateClipChip(); teGrpRefresh(P, g);
+  toast("Action copied", "\"" + aName(B.a[i]) + "\" from \"" + (it.label || "(no label)") + "\".");
+}
+function teActPaste(uid, g, i){
+  const it = itemByUid(uid), c = teGrpClip(g); if (!it) return;
+  if (c.why) return toast("Can't paste here", c.why);
+  openPick = null;
+  smartPaste([uid], "add", Object.assign({}, ACLIP, {kind: it.kind, bindings: [{g: g, a: c.acts.map(a => teGrpCopyOf(a, null))}], at: i + 1}));
+}
 function teColWire(P, uid, B){
+  P.querySelectorAll("[data-acopy]").forEach(b => b.onclick = () => teActCopy(P, uid, B.g, +b.dataset.acopy));
+  P.querySelectorAll("[data-apaste]").forEach(b => b.onclick = () => teActPaste(uid, B.g, +b.dataset.apaste));
   const n = B.a.length, st = teColStore(), k = teColKey(uid, B.g), s = st[k];
   if (s){ [...s].forEach(x => { if (x >= n) s.delete(x); }); if (!s.size) delete st[k]; }
   const apply = card => card.classList.toggle("collapsed", teIsCol(uid, B.g, +card.dataset.i));

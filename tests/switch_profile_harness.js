@@ -67,6 +67,6 @@ const f2 = F(`teOptFields({act: "Something Else", subj: "", t: "Sequential", p: 
 ck("other actions keep their List text box", f2.rows.some(x => /textarea/.test(x)));
 /* the generated page is wired to these functions */
 const page = fs.readFileSync(pageFile, "utf8");
-ck("the page draws the card with teProfHtml and writes with teProfSet; the old tick list is gone", /teProfHtml\(a, pickKey\)/.test(page) && /teProfSet\(b\.a\[i\], \{to: f\.value\}\)/.test(page) && /data-poffall/.test(page) && !/data-prof/.test(page));
+ck("the page draws the card with teProfHtml and writes with teProfSet; the old tick list is gone", /teProfHtml\(a, pickKey, acts\)/.test(page) && /teProfSet\(a, \{to: f\.value\}\)/.test(page) && /data-poffall/.test(page) && !/data-prof/.test(page));
 console.log(fails ? "HARNESS FAILED " + fails : "HARNESS OK");
 process.exit(fails ? 1 : 0);

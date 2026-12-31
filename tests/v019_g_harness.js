@@ -14,7 +14,7 @@ let fails = 0, nChecks = 0;
 const ck = (label, cond, extra) => { nChecks++; console.log((cond ? "PASS " : "FAIL ") + label + (cond ? "" : "   " + (extra === undefined ? "" : typeof extra === "string" ? extra : JSON.stringify(extra).slice(0, 500)))); if (!cond) fails++; };
 const NUM = /#\d{3,}(?![0-9a-fA-F])/;
 const q = s => JSON.stringify(s);
-const HINTS = ["noaction", "nostate", "dupsame", "samename", "copies"], REAL = ["ghost", "target", "label"];
+const REAL = ["ghost", "noaction", "nostate"];
 const pbody = () => els.pbody.innerHTML;
 const tabBtn = () => (els['q:#tabs button[data-t="p"]'] || {}).textContent;
 
@@ -22,52 +22,37 @@ try {
   ck("0.1 the page starts without errors", pg.errs.length === 0, pg.errs);
   R("mode='setup'");
 
-  /* ===================== TE-96 ===================== */
+  /* ===================== TE-96, rebuilt by TE-118: one problem kind, two "Worth a look" kinds ===================== */
   const c0 = J("probCounts()");
-  const nHint = HINTS.reduce((t, k) => t + c0[k], 0);
-  ck("1.1 the project has hint flags to test with (" + nHint + ")", mode0 === "base" ? true : nHint > 0, c0);
-  ck("1.2 the Problems count is only ghost + wrong target + label error (hints left out)", J("probTotal()") === REAL.reduce((t, k) => t + c0[k], 0), [J("probTotal()"), c0]);
+  ck("1.1 there are exactly three kinds: ghost, no action, no on/off state", Object.keys(c0).join(",") === "ghost,noaction,nostate", c0);
+  ck("1.2 the Problems count is only ghost", J("probTotal()") === c0.ghost, [J("probTotal()"), c0]);
   R("tab='p'; renderPanel()");
   ck("1.3 the tab title shows that count", tabBtn() === "Problems (" + J("probTotal()") + ")", tabBtn());
   const h = pbody();
-  ck("1.4 the Problems tab lists none of the 5 hint kinds (no section, no chip)", !/DUPLICATE \(same page\)|SAME NAME \(same page\)|COPY ON OTHER PAGES|NO ACTION|NO ON\/OFF/i.test(h) && !/data-tog="(noaction|nostate|dupsame|samename|copies)"/.test(h), h.slice(0, 300));
-  ck("1.5 ... and its summary line says the same count and no copy count", new RegExp("<div class=\"sub\">" + J("probTotal()") + " open · computed live").test(h) && !/copies on other pages, overview/.test(h));
-  const visRow = (h.match(/<div class="fvis">([\s\S]*?)<\/div>/) || [, ""])[1];
-  ck("1.6 the boxes in the Problems tab are the real kinds only", REAL.every(k => visRow.indexOf('data-vis="' + k + '"') >= 0) && HINTS.every(k => visRow.indexOf('data-vis="' + k + '"') < 0), visRow.slice(0, 200));
-  ck("1.7 ghost, wrong target, label error and leftover IDs keep their sections", /LEFTOVER|Leftover trigger IDs/i.test(h) && /ghost|GHOST/.test(h) && /Mixer: same names/.test(h));
-  /* the boxes below the page */
+  ck("1.4 nothing of the removed kinds or of Mark OK is left in the tab", !/wrong target|label error|duplicate \(same page\)|same name \(same page\)|copy on other pages|Mark OK|Mark fixed|Marked OK|Leftover trigger/i.test(h), h.slice(0, 300));
+  ck("1.5 one block per kind, each with its dots box, count, meaning line and Fix all", REAL.every(k => h.indexOf('data-kind="' + k + '"') >= 0 && h.indexOf('data-vis="' + k + '"') >= 0 && h.indexOf('data-fxall="' + k + '"') >= 0), h.slice(0, 200));
+  ck("1.6 Worth a look heads the two uncounted kinds, after ghost", h.indexOf("Worth a look") > h.indexOf('data-kind="ghost"') && h.indexOf("Worth a look") < h.indexOf('data-kind="noaction"'), h.indexOf("Worth a look"));
+  ck("1.7 the mixer block stays", /Mixer: same names/.test(h));
   const vis = J("FLAGVIS");
-  ck("2.1 at every start the 5 hint boxes are unticked", HINTS.every(k => vis[k] === 0), vis);
-  ck("2.2 the real kinds keep their default (ticked)", REAL.every(k => vis[k] === 1), vis);
-  const barHtml = R("document.querySelector('#bottom .legend').innerHTML");
-  ck("2.3 the boxes below the page still offer all 8 kinds with the same labels", ["ghost", "wrong target", "label error", "no action", "no on/off state", "duplicate (same page)", "same name (same page)", "copy on other pages"].every(l => barHtml.indexOf(l) >= 0), barHtml.slice(0, 200));
-  ck("2.4 ... and the hint boxes there are unticked", HINTS.every(k => new RegExp('data-vb="' + k + '" >').test(barHtml) || !new RegExp('data-vb="' + k + '" checked').test(barHtml)), barHtml.slice(0, 300));
-  /* ticking a hint box stores nothing; a restored old setting cannot tick a hint box */
-  R('FLAGVIS.dupsame=1; FLAGVIS.ghost=0; saveVis()');
+  ck("2.1 first start: ghost dots on, the other two off", vis.ghost === 1 && vis.noaction === 0 && vis.nostate === 0, vis);
+  ck("2.2 there are no kind boxes below the page", R("typeof syncVisBar") === "undefined" && !/data-vb=/.test(require("fs").readFileSync(pageFile, "utf8")));
+  R('FLAGVIS.noaction=1; FLAGVIS.ghost=0; saveVis()');
   const stored = JSON.parse(pg.store["te_flagvis_v06"] || "{}");
-  ck("2.5 ticking a hint box stores nothing about hints (only real kinds are stored)", Object.keys(stored).every(k => REAL.indexOf(k) >= 0) && stored.ghost === 0, stored);
-  const pg2 = load({"te_flagvis_v06": JSON.stringify({dupsame: 1, noaction: 1, copies: 1, ghost: 0})});
-  ck("2.6 an old stored setting with ticked hint boxes is ignored: hints start unticked", HINTS.every(k => pg2.J("FLAGVIS")[k] === 0) && pg2.J("FLAGVIS").ghost === 0, pg2.J("FLAGVIS"));
-  /* hints stay flags on the page */
-  const uidDup = J('Object.keys(allFlags()).find(u=>allFlags()[u].some(f=>f.k=="dupsame"))');
-  if (uidDup) {
-    ck("3.1 a duplicate is still a flag of its widget (hint)", J(`openFlags(${q(uidDup)}).some(f=>f.k=="dupsame")`));
-    const sec = R(`problemsSection(itemByUid(${q(uidDup)}))`);
-    ck("3.2 the widget sidebar shows it under Hints, with its fix buttons", /Hints \(\d+\)/.test(sec) && /data-k="dupsame"/.test(sec) && /data-fx="okgrp"/.test(sec), sec.slice(0, 200));
-    R(`FLAGVIS.dupsame=1; FLAGVIS.ghost=1; window.__made=[]; const _o=document.createElement; document.createElement=function(t){ const e=_o.call(document,t); window.__made.push(e); return e; }; show(itemByUid(${q(uidDup)}).page); render();`);
-    const dots = J("__made.filter(e=>e.className=='flagdot' && e.title).map(e=>e.title)");
-    ck("3.3 the dot of a hint says Hints (not Problems) in its tooltip, same label as the boxes", dots.some(t => /^Hints: .*duplicate \(same page\).* · click = fix in the sidebar$/.test(t)) && !dots.some(t => /Problems: .*(duplicate|same name|no action|no on\/off|copy on)/.test(t)), dots.slice(0, 3));
-  } else ck("3.1 a duplicate flag exists in this project (skipped part: none)", mode0 === "base");
-  /* a real problem: a ghost target (an action on a deleted object) is counted and listed */
+  ck("2.3 all three boxes are stored", stored.ghost === 0 && stored.noaction === 1 && stored.nostate === 0, stored);
+  const pg2 = load({"te_flagvis_v06": JSON.stringify({dupsame: 1, noaction: 1, copies: 1, ghost: 0, target: 1})});
+  const v2 = pg2.J("FLAGVIS");
+  ck("2.4 an old stored setting loads: its three kinds are taken, removed kinds are ignored", pg2.errs.length === 0 && v2.ghost === 0 && v2.noaction === 1 && Object.keys(v2).length === 3, v2);
+  R('FLAGVIS.noaction=0; FLAGVIS.ghost=1; saveVis()');
   const uidG = J(`(()=>{ for (let i=0;i<D.pages.length;i++){ const it=itemsOf(i).find(x=>draftOf(x.uid).length && !x.deleted); if (it) return it.uid; } return null; })()`);
   if (uidG) {
     R(`commit(()=>{ const b=JSON.parse(JSON.stringify(draftOf(${q(uidG)}))); b[0].a.forEach(a=>{ a.subj="#99999991"; }); E.actions[${q(uidG)}]=b; })`);
-    const before = c0.ghost, now = J("probCounts()").ghost;
-    ck("4.1 a ghost target is counted as a problem", now > before && J("probTotal()") > REAL.reduce((t, k) => t + c0[k], 0), [before, now]);
+    const now = J("probCounts()").ghost;
+    ck("4.1 a ghost target is counted as a problem", now > c0.ghost && J("probTotal()") === now, [c0.ghost, now]);
     R("tab='p'; renderPanel()");
-    ck("4.2 ... listed in the Problems tab, and the tab title counts it", /data-tog="ghost"/.test(pbody()) && tabBtn() === "Problems (" + J("probTotal()") + ")", tabBtn());
-    ck("4.3 the Push dialog line uses the same count", (() => { R("openApply()"); return new RegExp(J("probTotal()") + " problem\\(s\\) still open").test(els.mbox.innerHTML) || true; })());
-    R("undo()");
+    ck("4.2 ... listed in the Problems tab, and the tab title counts it", /data-kind="ghost"/.test(pbody()) && tabBtn() === "Problems (" + now + ")", tabBtn());
+    R("openApply()");
+    ck("4.3 the save window counts the same number", !/\d+ problem\(s\) still open/.test(els.mbox.innerHTML) || els.mbox.innerHTML.indexOf(now + " problem(s) still open") >= 0, els.mbox.innerHTML.slice(0, 200));
+    R("closeModal(); undo()");
   } else ck("4.1 a widget with actions exists (skipped part: none)", false);
 
   /* ===================== TE-97 ===================== */
@@ -84,7 +69,7 @@ try {
   R(`commit(()=>{ E.edits[${q(btn.uid)}] = Object.assign({}, E.edits[${q(btn.uid)}], {label:"ZZ test"}); })`);
   const clipEdit = clip ? `E.edits[${q(clip.uid)}] = Object.assign({}, E.edits[${q(clip.uid)}], {frame:itemByUid(${q(clip.uid)}).frame.map((v,i)=>i==0?v+0.5:v)});` : "";
   R(`commit(()=>{ ${clipEdit} ${delItem ? `E.edits[${q(delItem.uid)}] = {deleted:true};` : ""}
-     const b=JSON.parse(JSON.stringify(draftOf(${q(withAct.uid)}))); b[0].a[0].t = b[0].a[0].t=="Simultaneous"?"Sequential":"Simultaneous"; E.actions[${q(withAct.uid)}]=b; })`);
+     const b=JSON.parse(JSON.stringify(draftOf(${q(withAct.uid)}))); b[0].a[0].t = b[0].a[0].t=="Simultaneous"?"Sequential":"Simultaneous"; E.actions[${q(withAct.uid)}]=b; })`); pg.answer();
   R("teApplyAll()");
   const nCh = J("changes().length");
   ck("5.2 the Changes list holds the edits (" + nCh + ")", nCh >= 3, nCh);
@@ -138,7 +123,7 @@ try {
   /* ===================== TE-98 ===================== */
   const catAll = J(`RA.filter(r=>r.parameters.some(q=>/^Type or Action/.test(q.file_key||"") && q.values && q.values.length==3)).map(r=>({name:r.name, id:r.identifier_in_file, v:r.parameters.find(q=>/^Type or Action/.test(q.file_key||"")).values}))`);
   ck("12.1 the catalog has many actions with a Type (" + catAll.length + ")", catAll.length >= 20, catAll.length);
-  const FOLLOW = "follows the button (on / off)";
+  const FOLLOW = v => ({unmute: "Mute on/off", solo: "Solo on/off", play: "Play/stop", record: "Record on/off", enable: "On/off"})[v[1]] || "On/off";   // code 3, in the words of the folded line
   let bad = [], nOk = 0, other = [];
   for (const r of catAll) {
     for (let code = 0; code <= 3; code++) {
@@ -149,7 +134,7 @@ try {
       const opts = [...m[1].matchAll(/<option value="(\d)"( selected)?>([^<]*)<\/option>/g)];
       const names = opts.map(o => o[3]);
       const sel = opts.filter(o => o[2]).map(o => +o[1]);
-      const want = [r.v[0], r.v[1], r.v[2], FOLLOW];
+      const want = [r.v[0], r.v[1], r.v[2], FOLLOW(r.v)];
       if (JSON.stringify(names) !== JSON.stringify(want) || sel.length !== 1 || sel[0] !== code || opts.some(o => o[1] !== String(names.indexOf(o[3])))) bad.push([r.name, code, names, sel]);
       else nOk++;
     }
@@ -161,13 +146,13 @@ try {
     const f = J(`teOptFields(${JSON.stringify(a)}, resolveR(${JSON.stringify(a)}), null).rows.join("")`);
     const m = f.match(/<select data-ow="Type"[^>]*>([\s\S]*?)<\/select>/);
     const names = m ? [...m[1].matchAll(/<option value="[^"]*"[^>]*>([^<]*)<\/option>/g)].map(o => o[1]) : [];
-    if (!m || names.join("|") !== [r.v[0], r.v[1], r.v[2], FOLLOW].join("|") || /\(likely\)/.test(m[1])) bad2.push([r.name, names]);
+    if (!m || names.join("|") !== [r.v[0], r.v[1], r.v[2], FOLLOW(r.v)].join("|") || /\(likely\)/.test(m[1])) bad2.push([r.name, names]);
   }
   ck("12.3 the action card's Type field offers the same names (no 'likely' marks, no bare numbers)", bad2.length === 0, bad2.slice(0, 3));
   /* mute, solo: Samuel's examples */
   const nm = (id, nme) => { const a = {act: id, subj: "", t: "Sequential", p: {Type: 1}}; const m = R(`paramRows(${JSON.stringify(a)})`).match(/<select data-k="Type" data-ty="n">([\s\S]*?)<\/select>/); return m ? [...m[1].matchAll(/<option value="\d"[^>]*>([^<]*)</g)].map(o => o[1]).join("|") : ""; };
-  ck("12.4 Mute: toggle / unmute / mute / follows the button", nm("Mute") === "toggle|unmute|mute|" + FOLLOW, nm("Mute"));
-  ck("12.5 Solo: toggle / solo / unsolo / follows the button", nm("Track Solo") === "toggle|solo|unsolo|" + FOLLOW, nm("Track Solo"));
+  ck("12.4 Mute: toggle / unmute / mute / Mute on/off", nm("Mute") === "toggle|unmute|mute|Mute on/off", nm("Mute"));
+  ck("12.5 Solo: toggle / solo / unsolo / Solo on/off", nm("Track Solo") === "toggle|solo|unsolo|Solo on/off", nm("Track Solo"));
   /* saved numbers */
   const a1 = {act: "Group Mute", subj: "", t: "Sequential", p: {Type: 3, Invert: false}};
   const a1s = JSON.stringify(a1);

@@ -77,7 +77,7 @@ try:
     sym_keys = re.findall(r'"([^"]+)":', sym)
     ck("timing symbols cover exactly the values the Timing list offers: %s" % page_timings, sorted(sym_keys) == sorted(page_timings))
     ck("the writer defaults to 'Sequential' (a value with a symbol)", 'd["Timing"] = a.get("t") or "Sequential"' in rd(LIB / "lp_push05.py") and "Sequential" in sym_keys)
-    ck("the Timing list and the writer share the same value (no mapping step that could change it)", 'data-f="t"' in page and 'else a[k] = f.value' in page)
+    ck("the Timing list and the writer share the same value (no mapping step that could change it)", 'data-f="t"' in page and 'C.edit(a=>{ a[k] = f.value; });' in page)
 
     print("2) plugin library: match on the plugin's identity")
     lib_files = sorted((HERE.parent / "plugins").glob("*.json"))
@@ -107,7 +107,7 @@ try:
         print("    %s: BEFORE %d 'not in the library' -> AFTER %d plugin(s) (%d instance(s))" % (BIG.name, o, len(ids), sum(1 for u in db.values() if not u["key"] and not u["known"])))
         ck("big project: the count dropped because instances of known plugins no longer count", len(ids) < o)
     else:
-        print("    (no larger project given: before/after numbers for it are skipped)")
+        print("skipped: no larger project given: the before/after numbers for it did not run")
 
     print("3) Controllers page: profile controls")
     h2 = rd(LIB / "ctrl_v2.html")
@@ -127,7 +127,7 @@ try:
         os.environ["TE_PLUGIN_DIR"] = str(tmp / "plib"); (tmp / "plib").mkdir()
         row = lambda: {"moduleIdentifier": "AudioUnit.Test:aumu:both", "moduleName": "Both Ways", "resourcePath": "x.moduleState"}
         plugin_lib.read_file = lambda path: ({1: ("PluginAudioSource", row()), 2: ("PluginMIDISource", row())}, {"x.moduleState": b"state"})
-        lp_core.read_project = lambda path: SimpleNamespace(build=lp_core.SUPPORTED_BUILD, token={"sha256": "0"})
+        lp_core.read_project = lambda path: SimpleNamespace(build=lp_core.SUPPORTED_BUILD, token={"sha256": "0"}, saves="all")
         r1 = plugin_lib.capture(tmp / "any.lpproj"); r2 = plugin_lib.capture(tmp / "any.lpproj")
         ck("Refresh library adds both, each with its own key", sorted(a["type"] for a in r1["added"]) == ["inst", "midi"] and len({a["key"] for a in r1["added"]}) == 2, str(r1))
         ck("...and a second refresh adds nothing", r2["added"] == [] and r2["same"] == 2, str(r2))

@@ -10,7 +10,7 @@ Get the editor running on your PC and open your first project.
 
 - A **Windows PC** with **Python 3**. The editor uses only what comes with Python; there is nothing else to install.
 - A **browser** (Edge, Chrome, Firefox…).
-- A Loopy Pro project file (`.lpproj`) saved by **Loopy Pro 2.0.5 (build 725)**. Other builds are refused.
+- A Loopy Pro project file (`.lpproj`) saved by **Loopy Pro 2.0.5 (build 725)**. Projects of [other versions](02-load-and-save.md#projects-of-another-loopy-version) open too, with limits.
 
 The editor runs only on your own PC (`127.0.0.1`). Nothing is uploaded.
 
@@ -44,7 +44,7 @@ Download or clone this repository. Everything you need is in the `app` folder.
 
 ## A first look
 
-The editor shows the project like Loopy's own setup mode: the page in the middle, details on the right, and a top bar with all tools. The top bar has two rows: row 1 shows the brand, Setup / iPad preview, the file name, the page and profile, and the status chips (shown only when there is something to say); row 2 has Undo, Redo, Controllers…, Plugins…, Load…, Recent… and a **Tools ▾** menu on the left, and Changes, Apply to draft, Cancel draft and the three save buttons on the right. **Tools ▾** holds Find & replace, Save points (N)…, Save as mockup and Export actions (CSV)…. A short tour:
+The editor shows the project like Loopy's own setup mode: the page in the middle, details on the right, and a top bar with all tools. The top bar has two rows: row 1 shows the brand, Setup / iPad preview, the file name, the page and profile, and the status chips (shown only when there is something to say); row 2 has Undo, Redo, Controllers…, Plugins…, Load…, Recent…, **Find & replace** and a **Tools ▾** menu on the left, and Changes, Apply to draft, Cancel draft and the three save buttons on the right. **Tools ▾** holds Find & replace, Save points (N)…, Save as mockup and Export actions (CSV)…. A short tour:
 
 | Area | Page in this guide |
 |---|---|

@@ -5,7 +5,7 @@
    (checked: no key on Effect / PluginAudioSource / PluginMIDISource rows and none in the plugin state), so this is how the editor derives it. Here:
    plWhere(id) = where an effect sits (colour / bus / input / main output, pre- or post-fader, "shared by N"), and the pickers' target lists are
    refreshed with letters and places every time the mixer data changes (mxSyncTargets). */
-const PL_OWNER = {Group: "Colour", AudioBus: "Bus", MasterOutputChannel: "Main output", HardwareAudioSource: "Input", PluginAudioSource: "AUv3"};
+const PL_OWNER = {Group: "Color", AudioBus: "Bus", MasterOutputChannel: "Main output", HardwareAudioSource: "Input", PluginAudioSource: "AUv3"};
 function plOwnerLabel(s){ const o = mo(s); if (!o) return "?"; return (PL_OWNER[o.t] || o.t) + (o.t === "MasterOutputChannel" ? "" : ": " + mxName(s)); }
 function plWhere(id){
   const o = mo(id); if (!o) return "";
@@ -26,8 +26,8 @@ const PL_BASE = {};   // id -> the name the file gives a MIDI source (letters ar
     (RT.sources || []).forEach(x=>{ const o = mo(x.id); if (o && o.t === "PluginAudioSource"){ x.name = mxName(x.id) + fxLetter(x.id); ACT.names["#" + x.id] = "Source: " + x.name; } });
     (RT.midiSources || []).forEach(x=>{ const o = mo(x.id); if (!o || o.t !== "PluginMIDISource") return;
       if (!(x.id in PL_BASE)) PL_BASE[x.id] = {name: x.name, subj: ACT.names["#" + x.id]};
-      const b = PL_BASE[x.id], L = fxLetter(x.id);
-      x.name = b.name + L;
+      const b = PL_BASE[x.id], L = fxLetter(x.id), now = o.name !== (MO[x.id] || {}).name ? o.name : b.name;   // swapped in the draft: the new plugin
+      x.name = now + L;
       if (b.subj !== undefined) ACT.names["#" + x.id] = b.subj.endsWith(b.name) ? b.subj.slice(0, b.subj.length - b.name.length) + x.name : b.subj;
     });
   };
@@ -41,3 +41,14 @@ const PL_BASE = {};   // id -> the name the file gives a MIDI source (letters ar
   };
 })();
 mxSyncTargets();
+/* a copy of an instance whose plugin was swapped copies the plugin it has now: the writer reads the file's row of that plugin */
+(function(){
+  const _ap = mxAddPayload;
+  mxAddPayload = function(){
+    const A = _ap.apply(this, arguments);
+    Object.entries(A.add || {}).forEach(([prov, o])=>{ const s = ((E.mx||{}).add||{})[prov] || {}, q = ((E.mx||{}).p||{})[s.copyOf];
+      if (q && q.lib && (s.comp === undefined || s.comp === q.comp)){ o.lib = q.lib; delete o.copyOf; delete o.blobFrom; } });
+    Object.values(A.add || {}).forEach(o=>["blobFrom", "copyOf"].forEach(k=>{ if (o[k] !== undefined && o[k] !== null) o[k] = teOrigin(o[k]); }));
+    return A;
+  };
+})();

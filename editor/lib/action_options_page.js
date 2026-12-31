@@ -8,7 +8,6 @@
                      for that kind of action is marked "likely".
      Send N          slot N in the send list of the action's target (source, bus, colour)
    A field whose place in the file is not known is never offered for editing; it is named in one line below the fields. */
-const TE_FOLLOW = "follows the button (on / off)";
 const TE_DIR = { // catalog values[1] -> [verb for the folded line per code, codes seen in real projects]
   unmute: {w: ["Toggle mute", "Unmute", "Mute", "Mute on/off"], seen: [0, 1, 2, 3], follow: ["Toggle", "Long Press"]},   // measured on the iPad: 1 = UNMUTE, 2 = MUTE (the catalog lists the codes in this order); 3 = follows the button, real for these gestures only
   solo:   {w: ["Toggle solo", "Solo", "Unsolo", "Solo on/off"], seen: [0]},
@@ -16,6 +15,7 @@ const TE_DIR = { // catalog values[1] -> [verb for the folded line per code, cod
   record: {w: ["Toggle record", "Record", "Stop recording", "Record on/off"], seen: [0, 1]},
   enable: {w: ["Toggle on/off", "Switch on", "Switch off", "On/off"], seen: [0, 3]}
 };
+const teFollowWord = vals => (TE_DIR[vals[1]] || {w:[]}).w[3] || "On/off";   // code 3 = on / off with the button: the one name every place shows
 function teOptPs(r){ return ((r && r.parameters) || []).filter(q => q.type != "target" && !/^Target$/i.test(q.name)); }
 function teDirOf(a, r){ // {key, vals, d, code} when the action has a direction stored as "Type", else null
   const q = teOptPs(r).find(x => /^Type or Action/.test(x.file_key || "") && x.values && x.values.length == 3); if (!q) return null;
@@ -27,7 +27,7 @@ function teDirOf(a, r){ // {key, vals, d, code} when the action has a direction 
    (catalog values: Mute toggle / unmute / mute, Solo toggle / solo / unsolo, Play/Stop toggle / play / stop, Record, Enable/Disable Effect, the Open ... interface
    actions, Toggle Metronome ...); code 0 = the first word (also when nothing is stored), 1 = the second, 2 = the third, 3 = follows the button.
    Codes outside 0-3 and actions without such a parameter in the catalog keep their number. The stored numbers are never changed by showing names. */
-function teTypeWords(x){ return x && x.vals && x.vals.length == 3 ? [x.vals[0], x.vals[1], x.vals[2], TE_FOLLOW] : null; }
+function teTypeWords(x){ return x && x.vals && x.vals.length == 3 ? [x.vals[0], x.vals[1], x.vals[2], teFollowWord(x.vals)] : null; }
 function teTypeRaw(a, k, v){ // the raw-values row for the key k of action a: a select with the names, or "" when k holds no named code (the row keeps its number box)
   if (k != "Type" && k != "Action") return "";
   const r = typeof resolveR == "function" ? resolveR(a) : null, x = r ? teDirOf(a, r) : null, w = teTypeWords(x);
@@ -66,8 +66,23 @@ function teOptSel(key, opts, cur, tip){ // opts = [[json value or "" = nothing s
   return `<select data-ow="${esc(key)}" data-ot="j"${tip ? ` title="${esc(tip)}"` : ""}>${opts.map(o => `<option value="${esc(o[0])}"${o[0] === c ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
 }
 function teOptNum(key, cur, ph, ty){ return `<input type="number" step="${ty == "int" ? "1" : "any"}" data-ow="${esc(key)}" data-ot="${ty || "n"}" value="${typeof cur == "number" && isFinite(cur) ? cur : ""}" placeholder="${esc(cur === null || cur === -Infinity ? "−∞ (silent)" : ph || "nothing stored")}">`; }
-function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names]}
-  const p = a.p || {}, x = a.x || {}, rows = [], unknown = [], codes = {};
+/* one control of a field, as data: k = "sel" | "num" | "bool" | "list" | "vr". The Actions tab draws it with teCtl; Find & replace (type Action) reads the
+   same specs, so a new value is entered with the same control. def = the value "nothing stored" stands for. */
+const teSel = (key, opts, cur, tip, def)=>({k:"sel", key, opts, cur, tip, def});
+const teNumC = (key, cur, ph, ty)=>({k:"num", key, cur, ph, ty:ty == "int" ? "int" : ty || "n"});
+function teCtl(c){
+  if (c.k == "sel") return teOptSel(c.key, c.opts, c.cur, c.tip);
+  if (c.k == "num") return teOptNum(c.key, c.cur, c.ph, c.ty);
+  if (c.k == "bool") return `<input type="checkbox" data-ow="${esc(c.key)}" data-ot="b"${c.cur === true ? " checked" : ""}>`;
+  if (c.k == "vr") return `<input type="number" step="any" data-ow="${c.key}" data-ot="vr" value="${typeof c.cur == "number" ? c.cur : ""}">`;
+  return `<textarea data-ow="${esc(c.key)}" data-ot="list" rows="${Math.min(8, Math.max(2, (c.cur || []).length))}" spellcheck="false">${esc((c.cur || []).join("\n"))}</textarea>`;
+}
+function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names], known: keys of a.p whose value the fields show by name, specs: [{label, tip, ctl: [controls]}]}
+  const p = a.p || {}, x = a.x || {}, rows = [], unknown = [], specs = [], known = new Set();
+  const add = (label, tip, ...ctl)=>{ specs.push({label, tip, ctl});
+    rows.push(teOptRow(label, tip, ctl.length > 1 ? `<span class="orow">${ctl.map(teCtl).join("")}</span>` : teCtl(ctl[0]))); };
+  const named = (k, ok)=>{ if (k in p && ok) known.add(k); };
+  if (a.act == "Switch Control Profile"){ named("List", true); named("Context", true); }   // the card's "Switch off" list
   const adj = teSIsAdjust(r) ? (typeof p.Action == "number" ? p.Action : 0) : null;   // 0 = the control's own value
   teOptPs(r).forEach(q => {
     const fk = String(q.file_key || ""), vals = q.values || [], tip = q.desc || q.name;
@@ -79,49 +94,62 @@ function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names]}
       const f3 = !fo || gb === null || fo.indexOf(gb) >= 0, bad3 = d.code === 3 && !f3;   // follows the button: offered for its gestures; stored with another one = kept and marked
       const o = [[p[d.key] === undefined ? "" : "0", tw[0]], ["1", tw[1]], ["2", tw[2]]];
       if (f3 || bad3) o.push(["3", (bad3 ? "⚠ " : "") + tw[3]]);
-      rows.push(teOptRow(q.name, tip, teOptSel(d.key, o, p[d.key], bad3 ? "Loopy shows no option ticked for this gesture" : ""))); return; }
+      named(d.key, [0, 1, 2, 3].indexOf(p[d.key]) >= 0);
+      add(q.name, tip, teSel(d.key, o, p[d.key], bad3 ? "Loopy shows no option ticked for this gesture" : "", "0")); return; }
     if (/^Action \(int: 1=assign/.test(fk)){
       const w = {assign: "set to a value", nudge: "nudge (add / subtract)", toggle: "toggle", save: "save the current value", restore: "restore the saved value"}, n = ["assign", "nudge", "toggle", "save", "restore"];
-      rows.push(teOptRow("Action", tip, teOptSel("Action", [[p.Action === undefined ? "" : "0", "use the control's value"]].concat(vals.map(v => [String(n.indexOf(v) + 1), w[v] || v])), p.Action))); return; }
+      named("Action", Number.isInteger(p.Action) && p.Action >= 0 && p.Action <= vals.length);
+      add("Action", tip, teSel("Action", [[p.Action === undefined ? "" : "0", "use the control's value"]].concat(vals.map(v => [String(n.indexOf(v) + 1), w[v] || v])), p.Action, "", "0")); return; }
     if (/^Constant/.test(fk)){
-      if ([1, 2, 3].indexOf(adj) >= 0 || p.Constant !== undefined) rows.push(teOptRow(adj == 2 ? "Change by" : "Value", tip, teOptNum("Constant", p.Constant, adj == 3 ? "nothing stored" : "0 (nothing stored)")));
-      if (p["Constant Alternate"] !== undefined) rows.push(teOptRow("Other value", "The second value of a toggle", teOptNum("Constant Alternate", p["Constant Alternate"])));
+      ["Constant", "Constant Alternate"].forEach(k => named(k, typeof p[k] == "number"));
+      if ([1, 2, 3].indexOf(adj) >= 0 || p.Constant !== undefined) add(adj == 2 ? "Change by" : "Value", tip, Object.assign(teNumC("Constant", p.Constant, adj == 3 ? "nothing stored" : "0 (nothing stored)"), {def:adj == 1 || adj == 2 ? 0 : undefined}));
+      if (p["Constant Alternate"] !== undefined) add("Other value", "The second value of a toggle", teNumC("Constant Alternate", p["Constant Alternate"]));
       return; }
     if (/^Ramp Duration \+ Ramp Unit/.test(fk)){
       if (adj === 0 && p["Ramp Duration"] === undefined) return;   // the control's own value: no ramp
-      rows.push(teOptRow("Ramp", tip, `<span class="orow">${teOptNum("Ramp Duration", p["Ramp Duration"], "none")}${teOptSel("Ramp Unit", (p["Ramp Unit"] === undefined ? [["", "–"]] : []).concat([["1", "beats"], ["0", "seconds"]]), p["Ramp Unit"])}</span>`)); return; }
+      named("Ramp Duration", typeof p["Ramp Duration"] == "number"); named("Ramp Unit", p["Ramp Unit"] === 0 || p["Ramp Unit"] === 1);
+      add("Ramp", tip, teNumC("Ramp Duration", p["Ramp Duration"], "none"), teSel("Ramp Unit", (p["Ramp Unit"] === undefined ? [["", "–"]] : []).concat([["1", "beats"], ["0", "seconds"]]), p["Ramp Unit"])); return; }
     if (/^Value Range/.test(fk)){ const i = /Max/.test(q.name) ? 1 : 0, vr = x["Value Range"];
-      if (Array.isArray(vr) && vr.length == 2) rows.push(teOptRow(q.name, tip, `<input type="number" step="any" data-ow="${i}" data-ot="vr" value="${typeof vr[i] == "number" ? vr[i] : ""}">`));
+      if (Array.isArray(vr) && vr.length == 2) add(q.name, tip, {k:"vr", key:String(i), cur:vr[i]});
       return; }   // no range stored = the full range
     if (/^Parameter/.test(fk)){ const o = [], cur = p.Parameter, m = String(cur || "").match(/^Send (\d+)$/);
       let max = 0; teSendStrips(a).forEach(id => { const s = teSendsOf(id); if (s) max = Math.max(max, s.length); }); if (m) max = Math.max(max, +m[1]);
+      named("Parameter", typeof cur == "string");
       if (cur === undefined) o.push(["", vals[0] + " (nothing stored)"]);
       vals.forEach(v => { if (v != "Send N"){ if (!(cur === undefined && v == vals[0])) o.push([JSON.stringify(v), v]); return; }
         for (let n = 1; n <= max; n++) o.push([JSON.stringify("Send " + n), teParamName(a, "Send " + n) + (teSendNames(a, n).length ? "  (slot " + n + ")" : "")]); });
       if (typeof cur == "string" && !o.some(z => z[0] === JSON.stringify(cur))) o.unshift([JSON.stringify(cur), cur]);
-      rows.push(teOptRow("Parameter", tip, teOptSel("Parameter", o, cur))); return; }
+      add("Parameter", tip, teSel("Parameter", o, cur, "", JSON.stringify(vals[0]))); return; }
     if (/\(bool\)$/.test(fk) || fk == "Play Once"){ const k = fk.replace(/ \(bool\)$/, "");
-      if (vals.length == 2){ rows.push(teOptRow(q.name, tip, teOptSel(k, [[p[k] === undefined ? "" : "false", vals[0]], ["true", vals[1]]], p[k]))); return; } }
-    if (/^Mode \(int; 2 = set value/.test(fk)){ rows.push(teOptRow(q.name, tip, teOptSel("Mode", [[p.Mode === undefined ? "" : "0", vals[0] + (p.Mode === undefined ? "" : " (likely)")], ["1", vals[1] + " (likely)"], ["2", vals[2]]], p.Mode))); return; }
+      if (vals.length == 2){ named(k, typeof p[k] == "boolean"); add(q.name, tip, teSel(k, [[p[k] === undefined ? "" : "false", vals[0]], ["true", vals[1]]], p[k], "", "false")); return; } }
+    if (/^Mode \(int; 2 = set value/.test(fk)){ named("Mode", [0, 1, 2].indexOf(p.Mode) >= 0); add(q.name, tip, teSel("Mode", [[p.Mode === undefined ? "" : "0", vals[0] + (p.Mode === undefined ? "" : " (likely)")], ["1", vals[1] + " (likely)"], ["2", vals[2]]], p.Mode, "", "0")); return; }
     if (/^Widget Action/.test(fk)){ const l = ["Value", "Press", "Release", "Double-Tap"], cur = p["Widget Action"];
-      rows.push(teOptRow(q.name, tip, teOptSel("Widget Action", (cur === undefined ? [["", "(nothing stored)"]] : l.indexOf(cur) < 0 ? [[JSON.stringify(cur), cur]] : []).concat(l.map(v => [JSON.stringify(v), v])), cur))); return; }
+      named("Widget Action", l.indexOf(cur) >= 0);
+      add(q.name, tip, teSel("Widget Action", (cur === undefined ? [["", "(nothing stored)"]] : l.indexOf(cur) < 0 ? [[JSON.stringify(cur), cur]] : []).concat(l.map(v => [JSON.stringify(v), v])), cur)); return; }
     if (/^List/.test(fk) && a.act == "Switch Control Profile") return;   // the card has its own "Switch off" list
     if (/^List/.test(fk)){ const l = Array.isArray(p.List) && p.List.every(v => typeof v == "string") ? p.List : p.List === undefined ? [] : null;
       if (!l){ unknown.push(q.name); return; }
-      rows.push(teOptRow(q.name, "One name per line." + (/F:/.test(fk) ? " F: = factory preset, U: = your own preset." : ""), `<textarea data-ow="List" data-ot="list" rows="${Math.min(8, Math.max(2, l.length))}" spellcheck="false">${esc(l.join("\n"))}</textarea>`)); return; }
+      named("List", true);
+      add(q.name, "One name per line." + (/F:/.test(fk) ? " F: = factory preset, U: = your own preset." : ""), {k:"list", key:"List", cur:l}); return; }
     if (/Quantization \//.test(fk)){ const ks = Object.keys(p).filter(k => / Quantization$/.test(k) && typeof p[k] == "number");
-      ks.forEach(k => rows.push(teOptRow(k + " (number)", "Loopy's own number; −1 and −2 are special settings whose meaning is not known", teOptNum(k, p[k])))); if (!ks.length) unknown.push(q.name); return; }
-    if (fk == "Mode, Options"){ ["Mode", "Options"].forEach(k => rows.push(teOptRow(k + " (code)", "Loopy's own number; its meaning is not known", teOptNum(k, p[k], "", "int")))); return; }
+      ks.forEach(k => add(k + " (number)", "Loopy's own number; −1 and −2 are special settings whose meaning is not known", teNumC(k, p[k]))); if (!ks.length) unknown.push(q.name); return; }
+    if (fk == "Mode, Options"){ ["Mode", "Options"].forEach(k => add(k + " (code)", "Loopy's own number; its meaning is not known", teNumC(k, p[k], "", "int"))); return; }
     const k = q.name in p ? q.name : (fk && !/[\/+]/.test(fk) && /^[A-Za-z][A-Za-z0-9 ]*$/.test(fk.split(" (")[0].trim()) ? fk.split(" (")[0].trim() : "");
     if (!k){ unknown.push(q.name); return; }
     const v = p[k];
-    if (q.type == "bool" && (v === undefined || typeof v == "boolean")) rows.push(teOptRow(q.name, tip, `<input type="checkbox" data-ow="${esc(k)}" data-ot="b"${v === true ? " checked" : ""}>`));
-    else if (/^(number|int|time)$/.test(q.type) && (v === undefined || v === null || typeof v == "number")) rows.push(teOptRow(q.name, tip, teOptNum(k, v, "", q.type == "int" ? "int" : "n")));
-    else if (q.type == "enum" && (v === undefined || typeof v == "number")) rows.push(teOptRow(q.name + " (code)", tip + ". Loopy's own number; which one is which is not known (" + vals.join(" / ") + ")", teOptNum(k, v, "", "int")));
-    else if (q.type == "enum" && typeof v == "string") rows.push(teOptRow(q.name, tip, teOptSel(k, (vals.indexOf(v) < 0 ? [[JSON.stringify(v), v]] : []).concat(vals.map(z => [JSON.stringify(z), z])), v)));
+    named(k, q.type == "bool" ? typeof v == "boolean" : /^(number|int|time)$/.test(q.type) ? typeof v == "number" : q.type == "enum" && typeof v == "string");
+    if (q.type == "bool" && (v === undefined || typeof v == "boolean")) add(q.name, tip, {k:"bool", key:k, cur:v});
+    else if (/^(number|int|time)$/.test(q.type) && (v === undefined || v === null || typeof v == "number")) add(q.name, tip, teNumC(k, v, "", q.type == "int" ? "int" : "n"));
+    else if (q.type == "enum" && (v === undefined || typeof v == "number")) add(q.name + " (code)", tip + ". Loopy's own number; which one is which is not known (" + vals.join(" / ") + ")", teNumC(k, v, "", "int"));
+    else if (q.type == "enum" && typeof v == "string") add(q.name, tip, teSel(k, (vals.indexOf(v) < 0 ? [[JSON.stringify(v), v]] : []).concat(vals.map(z => [JSON.stringify(z), z])), v));
     else unknown.push(q.name);
   });
-  return {rows, unknown: unknown.filter((v, i) => unknown.indexOf(v) == i)};
+  return {rows, unknown: unknown.filter((v, i) => unknown.indexOf(v) == i), known, specs};
+}
+/* TE-120: what "Raw values in the file" lists: only the stored values that have no name in the fields above */
+function teRawKeys(a, r, g){
+  const known = r ? teOptFields(a, r, g).known : new Set();
+  return Object.keys(a.p || {}).filter(k => !known.has(k) && !(a.act == "Send MIDI" && (k == "Message" || k == "Message Is Custom")));
 }
 function teOptionsHtml(a, r, g){
   if (!r) return "";
@@ -140,6 +168,19 @@ function teOptWrite(a, key, ty, f){
   const v = ty == "int" ? parseInt(f.value, 10) : parseFloat(f.value); if (isNaN(v)) return false;
   a.p[key] = v; if (key == "Ramp Duration" && a.p["Ramp Unit"] === undefined) a.p["Ramp Unit"] = 1;   // a new ramp counts in beats, as shown after the edit
   return true;
+}
+
+/* one "Raw values in the file" box, and one box of a Send MIDI message -> the action (the Actions tab and Find & replace write the same way) */
+function teRawWrite(a, k, ty, f){ // false = the text is not valid JSON: nothing written
+  a.p = a.p || {};
+  if (ty == "b") a.p[k] = !!f.checked; else if (ty == "n") a.p[k] = parseFloat(f.value) || 0; else if (ty == "s") a.p[k] = f.value;
+  else { try { a.p[k] = JSON.parse(f.value); } catch (err) { return false; } }
+  return true;
+}
+function teMidiSet(a, k, v){
+  const m = midiDecode((a.p || {}).Message || "b00000"); m[k] = parseInt(v) || 0;
+  a.p = a.p || {}; a.p.Message = midiEncode(m); a.p["Message Is Custom"] = false;
+  a.midi = [MIDI_T[m.t] || "?", String(m.ch), String(m.d1), m.d2 === null || m.t == 12 ? "" : String(m.d2)];
 }
 
 /* ---- Switch Control Profile (2026-12-16): "Switch to" = Subject (one project profile), "Switch off" = Parameters.List ----
@@ -172,13 +213,16 @@ function teProfSet(a, patch){
   if (offAll.length || s.has || fresh){ const set = new Set(offAll.filter(n => n !== to)); if (to) set.add(to); a.p.List = [...set].sort(teProfCmp); }
   teProfCtx(a);
 }
-function teProfHtml(a, key){
-  const s = teProfState(a), proj = (RT.profiles || []).slice(), extra = s.off.filter(n => proj.indexOf(n) < 0);
+const teTick = (n, total) => n && n == total ? "checked" : n ? 'data-mix="1"' : "";   // on for all / for some (half-ticked) / for none
+function teProfHtml(a, key, acts){ // acts = the actions of every selected widget (default: just this one): a box is on, half-ticked or off over all of them
+  const s = teProfState(a), all = (acts || [a]).map(teProfState), proj = (RT.profiles || []).slice(), extra = [...new Set([].concat(...all.map(x => x.off)))].filter(n => proj.indexOf(n) < 0);
+  const count = n => all.filter(x => x.to === n || x.off.indexOf(n) >= 0).length;
   const opts = (s.to ? "" : `<option value="" selected>– choose –</option>`) + (!s.to || proj.indexOf(s.to) >= 0 ? "" : opt(s.to, s.to + " (not in project)", s.to)) + proj.map(n => opt(n, n, s.to)).join("");
-  const row = (n, on, att, note) => `<label class="pitem"><input type="checkbox" ${att} ${on ? "checked" : ""}>${esc(n)}${note ? `<span>${esc(note)}</span>` : ""}</label>`;
-  const rows = proj.map(n => n === s.to ? row(n, true, "disabled", "stays on") : row(n, s.off.indexOf(n) >= 0, `data-poff="${esc(n)}"`)).join("")
-    + extra.map(n => row(n, true, `data-poffx="${esc(n)}"`, "not in project")).join("");
-  const sum = s.off.length ? (s.off.length <= 2 ? s.off.join(", ") : s.off.length + " profiles") : "none";
+  const row = (n, tick, att, note) => `<label class="pitem"><input type="checkbox" ${att} ${tick}>${esc(n)}${note ? `<span>${esc(note)}</span>` : ""}</label>`;
+  const rows = proj.map(n => all.every(x => x.to === n) ? row(n, "checked", "disabled", "stays on") : row(n, teTick(count(n), all.length), `data-poff="${esc(n)}"`)).join("")
+    + extra.map(n => row(n, teTick(count(n), all.length), `data-poffx="${esc(n)}"`, "not in project")).join("");
+  const sets = new Set(all.map(x => JSON.stringify(x.off)));
+  const sum = sets.size > 1 ? "mixed (" + sets.size + ")" : s.off.length ? (s.off.length <= 2 ? s.off.join(", ") : s.off.length + " profiles") : "none";
   return `<label>Switch to</label><select data-pto>${opts}</select><label>Switch off</label><details class="pdrop" data-pdet="${esc(key)}"${teProfOpen[key] ? " open" : ""}><summary>${esc(sum)}</summary>`
     + `<div class="pbtns"><button class="tb tbs" data-poffall="1">Select all</button> <button class="tb tbs" data-poffall="0">Select none</button></div><div class="plist short">${rows}</div></details>`;
 }

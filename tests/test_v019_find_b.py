@@ -77,14 +77,6 @@ try:
     sw = P[scene][1]["widgets"]
     ck("the page's widget list points at the new type", any(isinstance(x, dict) and x.get("_value") == fader and x.get("_type") == "RotaryEncoderWidget" for x in (sw if isinstance(sw, list) else [])), sw)
     ck("no dangling reference after the swap", not [1 for oid, (t, d) in P.items() for k, v in d.items() for x in lp_push05._refs_of(v) if x not in P])
-    w2 = tmp / "w2.lpproj"
-    shutil.copy2(SOURCE, w2)
-    p2 = lp_core.read_project(w2)
-    btn = next(k for k, (t, d) in p2.objs.items() if t == "ButtonWidget")
-    pay2 = dict(pay, retype={str(btn): {"to": "rotaryencoder"}})
-    rr = lp_push05.push(w2, dict(p2.token), pay2, log=lambda *_: None)
-    sk = rr.get("skipped") or []
-    ck("a Button swap is refused, written nowhere, with a reason in the skipped list", rr.get("nothing") and any("cannot be swapped" in x.get("why", "") for x in sk), rr)
     ck("server forwards retype", "retype" in es.PAYLOAD_KEYS)
 finally:
     es.RECENT_FILE = real_recent

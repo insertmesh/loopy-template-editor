@@ -14,8 +14,21 @@ const ck = (label, cond, extra) => { nChecks++; console.log((cond ? "PASS " : "F
 const NUM = /#\d{3,}(?![0-9a-fA-F])/;
 const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|aria-label|alt)="([^"]*)"/g, (m, a) => { t.push(a); return m; }); t.push(String(h).replace(/<[^>]*>/g, " ")); return t.join(" \n "); };
 const q = s => JSON.stringify(s);
-const mbox = () => els.mbox.innerHTML, prev = () => els.frprev.innerHTML, pl = () => els.frpl0.innerHTML;
-const setup = (type, find, extra) => { R("frOpen(null)"); R(`FR.type=${q(type)}; FR.find=${q(find || "")}; FR.hw=false; FR.fpage=-1; FR.fcol=""; FR.fwk=""; FR.fnm="is"; FR.fnt=""; FR.fkind="all"; FR.scope="project"; FR.repl=""; FR.replT=false; FR.repOpen=false; FR.pmode="self"; FR.pmap={}; FR.mowner=""; FR.mskip=new Set(); FR.nmode="has"; ${extra || ""}; frRender(); ${find ? "frFind()" : "frDraw()"}`); };
+const mbox = () => els.mbox.innerHTML, prev = () => String(els.frprev.innerHTML), rep = () => String(els.frrp.innerHTML);
+/* a search with Replace open; `extra` fills in the Replace fields as the panel's own controls would, then the popup is drawn again */
+const setup0 = (type, find, extra) => { R("mode='setup'; FR_LAST=null; frOpen(null)"); R(`Object.assign(FR, {type:${q(type)}, find:${q(find || "@any")}, f:{}, rows:[], scope:"project", uids:null, rmode2:"", repl:"", repOpen:true}); frNewValue(); frRender(); frFind()`); R(`${extra || ""}; frDraw()`); };
+const setup = (type, find, extra) => {                      // extra: page code, or the filters / What levels as an object. v0.20.008: Type Plugin picks by name
+  if (extra && typeof extra === "object") return setup0(type, find, `FR.f=${q(extra)}; frFind()`);
+  if (type !== "plugin" || !find || find === "@any") return setup0(type, find, extra);
+  const g = J(`(x=>x && {name:x.name, grp:x.grp})(frPlugGroups().by[${q(find)}])`);   // one name can be in two groups: only the group's rows stay ticked
+  setup0("plugin", "@any", `FR.f={pname:{m:"is", t:${q(g.name)}}}; frFind(); FR.tick=new Set(frShown().filter(x=>x.r.grp==${q(g.grp)}).map(x=>x.i))`);
+  if (extra) R(`${extra}; frDraw()`);
+};
+/* Type Target, narrowed to one effect by its name; repl = another effect of the project */
+const target = (name, repl, extra) => { setup("target", "effect", {tname: {m: "is", t: name}}, {repOpen: true}); R(`${repl ? "FR.repl=" + q("fx:" + repl) + "; FR.addOk=true; " : ""}${extra || ""} frDraw()`); };
+const lineKey = name => J("frFxLines()").find(l => l.name.toLowerCase() === name.toLowerCase()).k;
+const pickParam = (name, v) => R(`FR.pmap[${q(lineKey(name))}]=${q(v)}; frDraw()`);
+const on = () => /id="frgo"/.test(rep()) && els.frgo.disabled === false;
 const redraw = () => R("frDraw()");
 const snapAll = () => R("JSON.stringify([E.drafts, E.edits, E.hwd, E.mx])");
 const grp = name => J("frPlugGroups().all").find(g => g.name === name);
@@ -30,79 +43,53 @@ try {
 
   if (mode0 === "demo") {
     const LP = grp("LowPass"), PE = grp("ParametricEq"), RV = grp("Reverb");
-    /* ===== 1. TE-104 a): the Replace: line with three choices, no hidden second step ===== */
+    /* ===== 1. Plugin: the plugin itself; the parameter and action replaces are under Target ===== */
     setup("plugin", LP.key);
-    const html = prev() + pl();
-    ck("1.1 as soon as Find lists a plugin, a Replace: line with three radio choices is above the list", /Replace:/.test(pl()) && /value="self"/.test(pl()) && /value="param"/.test(pl()) && /value="action"/.test(pl()) && prev().indexOf('id="frpl0"') >= 0 && prev().indexOf('id="frpl0"') < prev().indexOf('class="hint"'), pl().slice(0, 300));
-    ck("1.2 the three choices are named the plugin itself / a parameter / a plugin action (UI, on/off)", />\s*the plugin itself</.test(pl()) && />\s*a parameter</.test(pl()) && />\s*a plugin action \(UI, on\/off\)</.test(pl()));
-    ck("1.3 exactly one is selected at a time (radio, same name)", (pl().match(/name="frpmode"/g) || []).length === 3 && (pl().match(/name="frpmode" value="[a-z]+" checked/g) || []).length === 1);
-    ck("1.4 no hidden second step: the Replace… button is not shown for a plugin and the panel under it is empty", /id="frrepl"[^>]*display:none/.test(mbox()) && R("frRepHTML()") === "");
-    ck("1.5 no object numbers in the Replace: block, the list or the dialog", !NUM.test(visible(html)) && !NUM.test(visible(mbox())), html.match(/.{0,30}#\d{3,}.{0,20}/));
-    ck("1.6 the block has a Replace and a Cancel button", /id="frgo"/.test(pl()) && /id="frcancel"/.test(pl()));
-    ck("1.7 there is no \"leave as is\" anywhere in it", !/leave as is/i.test(pl() + prev()));
+    ck("1.1 Plugin offers one replace, the plugin itself: a pick list and Replace ticked, no mode to choose", /id="frpr"/.test(rep()) && /id="frgo"/.test(rep()) && !/name="frrm"/.test(rep()), rep().slice(0, 300));
+    ck("1.5 no object numbers in the list or the dialog", !NUM.test(visible(prev() + rep())) && !NUM.test(visible(mbox())), visible(prev() + rep()).match(/.{0,30}#\d{3,}.{0,20}/));
+    ck("1.7 there is no \"leave as is\" anywhere in it", !/leave as is/i.test(rep() + prev()));
     setup("plugin", "@any");
-    ck("1.8 with Any there is no Replace: block (Any is no one plugin)", pl() === "" && !/frpmode/.test(prev()));
-
-    /* ===== 2. "a parameter": the table (TE-104 b, TE-106) ===== */
-    setup("plugin", LP.key, 'FR.pmode="param"; frDraw()');
-    const lines = J("frUsedParams()");
+    ck("1.8 with every plugin ticked (all effects) one replacement is offered for all of them, no shared instance", /id="frpr"/.test(rep()) && !/value="@merge"/.test(rep()), rep().slice(0, 300));
+    /* ===== 2. LowPass becomes another effect: the parameter table ===== */
+    target("LowPass", RV.key);
+    const lines = J("frFxLines()");
     ck("2.1 one table line per parameter used (capitals ignored): Cut-Off and the numbered one", lines.length === 2 && lines.some(l => l.name === "Filter 1.Cut-Off") && lines.some(l => l.name === "1"), lines);
-    ck("2.2 a same-named parameter on the new plugin is filled in automatically (the plugin stays: its own name)", R(`frLineVal({k:"filter 1.cut-off"})`) === "Filter 1.Cut-Off");
-    ck("2.3 the name match ignores capitals: a differently written old name still matches", R(`frLineVal({k:"FILTER 1.CUT-OFF".toLowerCase()})`) === "Filter 1.Cut-Off" && R(`frKnown(["5120"]).some(n=>n=="Gain")`));
-    ck("2.4 a line with no same name is undecided and Replace can't run", R(`frLineVal({k:"1"})`) === "" && R("frPlOk()") === false && els.frgo.disabled === true);
-    ck("2.5 a line offers the new plugin's known parameters, 'delete these actions' and (plugin stays) 'don't replace this one'", /delete these actions/.test(pl()) && /don't replace this one/.test(pl()) && /<option value="Gain"/.test(pl()));
-    ck("2.6 no \"leave as is\" option", !/leave as is/i.test(pl()));
+    ck("2.4 with nothing picked Replace can't run", on() === false);
+    ck("2.5 a line offers the new effect's known parameters and 'delete these actions'", /delete these actions/.test(rep()) && /<option value="Dry\/Wet Mix"/.test(rep()), rep().slice(0, 600));
+    ck("2.6 no \"leave as is\" option", !/leave as is/i.test(rep()));
     const b2 = snapAll(), u2 = R("undoS.length");
-    R(`FR.pmap={"1":"@del","filter 1.cut-off":"Filter 1.Q"}; frPlDraw()`);
-    ck("2.7 with every line decided Replace is enabled", R("frPlOk()") === true && els.frgo.disabled === false);
     const nCut = count(s => /^#(5120|10082):Filter 1\.Cut-Off$/.test(s)), nOne = count(s => s === "#5120:1");
+    pickParam("1", "@del"); pickParam("Filter 1.Cut-Off", "Dry/Wet Mix");
+    ck("2.7 with every line decided Replace is enabled", on(), rep().slice(0, 600));
     R("frApply()");
-    ck("2.8 the actions now point at the picked parameter (Cut-Off -> Q), same plugin", count(s => /^#(5120|10082):Filter 1\.Q$/.test(s)) === nCut && nCut > 0 && count(s => /Cut-Off/.test(s)) === 0, [nCut, count(s => /Q$/.test(s))]);
+    ck("2.8 the actions now name the other effect and its parameter", nCut > 0 && count(s => /Cut-Off/.test(s)) === 0 && count(s => /:Dry\/Wet Mix$/.test(s)) >= nCut && !NUM.test(visible(prev())), [nCut, count(s => /Dry/.test(s))]);
     ck("2.9 the actions of the line 'delete these actions' are gone", nOne > 0 && count(s => s === "#5120:1") === 0, nOne);
     ck("2.10 one Ctrl+Z undoes the whole replace", R("undoS.length") === u2 + 1 && (R("undo()"), snapAll() === b2));
     R("closeModal()");
-    setup("plugin", LP.key, 'FR.pmode="param"; frDraw()');
-    R(`FR.pmap={"1":"@skip"}; frPlDraw()`);
-    const b3 = snapAll(); R("frApply()");
-    ck("2.11 'don't replace this one' leaves that parameter's actions as they are", count(s => s === "#5120:1") === nOne && count(s => /Cut-Off/.test(s)) === nCut, [count(s => s === "#5120:1"), nOne]);
-    R("undo()");
-    /* the parameter of another plugin of the same group */
-    setup("plugin", LP.key, `FR.pmode="param"; FR.repl="#${RV.ids[0]}"; FR.pmap={}; frDraw()`);
-    ck("2.12 a parameter can be re-pointed to another plugin: the lines are matched against that plugin's parameters", R(`frLineVal({k:"filter 1.cut-off"})`) === "" && R("frPlOk()") === false && R(`frNewKnown().indexOf("Dry/Wet Mix")`) >= 0);
-    R(`FR.pmap={"1":"@del","filter 1.cut-off":"Dry/Wet Mix"}; frPlDraw()`); R("frApply()");
-    ck("2.13 the actions now name the other plugin and its parameter (by name in the list, no numbers shown)", count(s => s === "#" + RV.ids[0] + ":Dry/Wet Mix") === nCut && !NUM.test(visible(prev())), count(s => /Dry/.test(s)));
-    R("undo()");
-    ck("2.14 Cancel applies nothing and clears the table", (setup("plugin", LP.key, 'FR.pmode="param"; FR.pmap={"1":"@del"}; frPlDraw()'), R(`document.getElementById("frcancel").onclick()`), snapAll() === b3 && R("Object.keys(FR.pmap).length") === 0));
+    ck("2.2 the name match ignores capitals", R('frMatchParam("filter 1.cut-off", ["Filter 1.Cut-Off"])') === "Filter 1.Cut-Off" && R(`frKnown(["5120"]).some(n=>n=="Gain")`));
     /* a mixed-case token is one line */
     const w0 = J(`D.pages.flatMap((p,i)=>itemsOf(i)).filter(it=>it.kind=="button")[0].uid`);
-    R(`commit(()=>{ E.drafts = E.drafts||{}; const L = clone(draftOf(${q(w0)})); if (!L.length) L.push({g:"Press", a:[]}); L[0].a.push({act: RA[0] ? fileId(RA[0]) : "x", subj:"#5120:FILTER 1.CUT-OFF", p:{}, t:""}); E.drafts[${q(w0)}] = L; })`);
-    setup("plugin", LP.key, 'FR.pmode="param"; frDraw()');
-    const l2 = J("frUsedParams()");
-    ck("2.15 'Filter 1.Cut-Off' and 'FILTER 1.CUT-OFF' are one line (capitals ignored)", l2.length === 2 && l2.find(l => l.k === "filter 1.cut-off").n === nCut + 1, l2);
+    R(`commit(()=>{ E.drafts = E.drafts||{}; const L = clone(draftOf(${q(w0)})); if (!L.length) L.push({g:"Press", a:[]}); L[0].a.push({act: "Group Parameter", subj:"#5120:FILTER 1.CUT-OFF", p:{}, t:""}); E.drafts[${q(w0)}] = L; })`);
+    target("LowPass", RV.key);
+    const l2 = J("frFxLines()");
+    ck("2.15 'Filter 1.Cut-Off' and 'FILTER 1.CUT-OFF' are one line (capitals ignored)", l2.length === 2 && l2.find(l => l.name.toLowerCase() === "filter 1.cut-off").n === nCut + 1, l2);
     R("undo()");
-
-    /* ===== 3. "a plugin action": only general actions ===== */
-    setup("plugin", LP.key, 'FR.pmode="action"; frDraw()');
-    ck("3.1 LowPass has only parameter actions: nothing to re-point, Replace stays off", R("frBareRows().length") === 0 && R("frPlOk()") === false);
-    setup("plugin", PE.key, `FR.pmode="action"; FR.repl="#${RV.ids[0]}"; frDraw()`);
-    const nBare = count(s => /^#(3111|4853)$/.test(s)), b4 = snapAll();
-    ck("3.2 ParametricEq has plain plugin actions; Replace is on once another plugin is picked, no numbers shown", R("frBareRows().length") > 0 && R("frPlOk()") === true && !NUM.test(visible(pl())));
-    R("frApply()");
-    ck("3.3 those actions now point at the other plugin of the group", count(s => s === "#" + RV.ids[0]) >= nBare && count(s => /^#3111$/.test(s)) === 0 && nBare > 0, count(s => s === "#" + RV.ids[0]));
-    ck("3.4 one Ctrl+Z undoes it", (R("undo()"), snapAll() === b4));
-    setup("plugin", PE.key, 'FR.pmode="action"; frDraw()');
-    ck("3.5 without a picked plugin Replace is off", R("frPlOk()") === false);
+    /* one parameter becomes another */
+    setup("target", "effect", {tname: {m: "is", t: "LowPass"}, par: {m: "is", t: "Filter 1.Cut-Off"}}, {repOpen: true});
+    ck("2.16 with a parameter picked as What, Replace with offers other parameters", R("frLevel()") === "param" && /<option value="Gain"|<option value="Filter 1\.Q"/.test(rep()), rep().slice(0, 400));
+    const b3 = snapAll(); R(`FR.repl="Filter 1.Q"; frDraw(); frApply()`);
+    ck("2.17 the parameter is replaced, one Ctrl+Z undoes it", count(s => /Cut-Off/.test(s)) === 0 && count(s => /Filter 1\.Q$/.test(s)) >= nCut && (R("undo()"), snapAll() === b3), count(s => /Cut-Off/.test(s)));
 
     /* ===== 4. "the plugin itself": swap and merge ===== */
-    setup("plugin", LP.key, 'FR.pmode="self"; frDraw()');
+    setup("plugin", LP.key);
     const opts = J("frSwapOptions()").map(o => o[0]);
-    ck("4.1 'the plugin itself' offers the other effects and, for a plugin with several instances, one shared instance", opts.indexOf(RV.key) >= 0 && opts.indexOf(PE.key) >= 0 && /value="@merge"/.test(pl()) && /one shared instance of LowPass/.test(pl()), [opts, pl().slice(0, 200)]);
+    ck("4.1 'the plugin itself' offers the other effects and, for a plugin with several instances, one shared instance", opts.indexOf(RV.key) >= 0 && opts.indexOf(PE.key) >= 0 && /value="@merge"/.test(rep()) && /one shared instance of LowPass/.test(rep()), [opts, rep().slice(0, 200)]);
     setup("plugin", RV.key, 'FR.pmode="self"; frDraw()');
-    ck("4.2 a plugin with a single instance has no 'one shared instance'", !/value="@merge"/.test(pl()));
+    ck("4.2 a plugin with a single instance has no 'one shared instance'", !/value="@merge"/.test(rep()));
     /* swap LowPass -> Reverb: the table asks for the old parameters */
     setup("plugin", LP.key, `FR.pmode="self"; FR.repl=${q(RV.key)}; FR.pmap={}; frDraw()`);
-    ck("4.3 swapping the plugin itself shows the same parameter table; undecided lines keep Replace off", R("frUsedParams().length") === 2 && R("frPlOk()") === false && /Filter 1\.Cut-Off/.test(pl()));
-    R(`FR.pmap={"1":"@del","filter 1.cut-off":"Dry/Wet Mix"}; frPlDraw()`);
+    ck("4.3 swapping the plugin itself shows the same parameter table; undecided lines keep Replace off", R("frUsedParams().length") === 2 && R("frPlOk()") === false && /Filter 1\.Cut-Off/.test(rep()));
+    R(`FR.pmap={"1":"@del","filter 1.cut-off":"Dry/Wet Mix"}; frDraw()`);
     const b5 = snapAll(), u5 = R("undoS.length");
     R("frApply()");
     ck("4.4 every LowPass instance is staged to take the new plugin (blobFrom), their ids stay", LP.ids.every(id => J(`mo(${q(id)}).blobFrom`) !== undefined && J(`mo(${q(id)}).blobFrom`) !== null), J("E.mx"));
@@ -111,10 +98,10 @@ try {
     R("closeModal()");
     /* merge */
     setup("plugin", PE.key, `FR.pmode="self"; FR.repl="@merge"; frDraw()`);
-    ck("4.7 merge: an owner is asked for; Replace is off until one is picked", /Instance that stays/.test(pl()) && R("frPlOk()") === false);
+    ck("4.7 merge: an owner is asked for; Replace is off until one is picked", /Instance that stays/.test(rep()) && R("frPlOk()") === false);
     const keep = PE.ids[0], g1 = PE.ids[1], g2 = PE.ids[2];
-    R(`FR.mowner=${q(keep)}; FR.mskip=new Set(${q(PE.ids.filter(i => ![keep, g1, g2].includes(i)))}); frPlDraw()`);
-    ck("4.8 the merge list names the instances with their letters, no numbers", /ParametricEq A/.test(pl()) && /ParametricEq B/.test(pl()) && !NUM.test(visible(pl())), visible(pl()).slice(0, 300));
+    R(`FR.mowner=${q(keep)}; FR.mskip=new Set(${q(PE.ids.filter(i => ![keep, g1, g2].includes(i)))}); frDraw()`);
+    ck("4.8 the merge list names the instances with their letters, no numbers", /ParametricEq A/.test(rep()) && /ParametricEq B/.test(rep()) && !NUM.test(visible(rep())), visible(rep()).slice(0, 300));
     const before = lettersOf("ParametricEq"), nPE = before.length, ownersBefore = J(`fxOwners(${q(keep)}).length`);
     const refs = count(s => new RegExp("^#(" + g1 + "|" + g2 + ")(:|$)").test(s)), b6 = snapAll(), u6 = R("undoS.length");
     R("frApply()");
@@ -134,52 +121,39 @@ try {
 
     /* ===== 5. no numbers anywhere ===== */
     const bad = [];
-    for (const mo of ["self", "param", "action"]) for (const g of [LP, PE, RV]) { setup("plugin", g.key, `FR.pmode=${q(mo)}`); const v = visible(mbox()) + visible(prev()) + visible(pl()); if (NUM.test(v)) bad.push([mo, g.name, v.match(/.{0,30}#\d{3,}.{0,20}/)[0]]); }
-    ck("5.1 no object number in any state of the Replace: block", bad.length === 0, bad.slice(0, 3));
+    for (const g of [LP, PE, RV]) { setup("plugin", g.key); const v = visible(mbox()) + visible(prev()) + visible(rep()); if (NUM.test(v)) bad.push(["plugin", g.name, v.match(/.{0,30}#\d{3,}.{0,20}/)[0]]);
+      for (const r of ["", g === RV ? LP.key : RV.key]) { target(g.name, r); const w = visible(mbox()) + visible(prev()) + visible(rep()); if (NUM.test(w)) bad.push(["target", g.name, w.match(/.{0,30}#\d{3,}.{0,20}/)[0]]); } }
+    ck("5.1 no object number in any state of the popup", bad.length === 0, bad.slice(0, 3));
   }
 
   if (mode0 === "base") {
-    const KV = grp("King of VHS"), PR = grp("Primer 2"), DC = grp("DrumComputer"), SC = grp("Scaler 3"), PU = grp("Pumphouse"), TU = grp("Turnado");
+    const KV = grp("King of VHS"), PR = grp("Primer 2"), SC = grp("Scaler 3"), PU = grp("Pumphouse"), TU = grp("Turnado");
     /* ===== 6. instruments and MIDI plugins ===== */
-    setup("plugin", KV.key, 'FR.pmode="self"; frDraw()');
-    ck("6.1 an instrument has the Replace: line and 'the plugin itself' offers the other instruments only", /value="self"/.test(pl()) && J("frSwapOptions()").length === 4 && J("frSwapOptions()").every(o => /^inst:/.test(o[0])) && !/value="@merge"/.test(pl()), J("frSwapOptions()"));
-    setup("plugin", KV.key, `FR.pmode="self"; FR.repl=${q(PR.key)}; frDraw()`);
-    ck("6.2 with no action naming a parameter there is no table and Replace is on", R("frUsedParams().length") === 0 && R("frPlOk()") === true);
-    setup("plugin", SC.key, 'FR.pmode="self"; frDraw()');
-    ck("6.3 a MIDI plugin has the same line; with only one in the project there is nothing to swap to and no merge", /value="self"/.test(pl()) && J("frSwapOptions()").length === 0 && !/value="@merge"/.test(pl()));
-    /* no known parameters (TE-105) */
-    const w0 = J(`D.pages.flatMap((p,i)=>itemsOf(i)).filter(it=>it.kind=="button")[0].uid`), a0 = `RA[0] ? fileId(RA[0]) : "x"`;
-    const stage = subj => R(`commit(()=>{ E.drafts = E.drafts||{}; const L = clone(draftOf(${q(w0)})); if (!L.length) L.push({g:"Press", a:[]}); L[0].a.push({act: ${a0}, subj:${q(subj)}, p:{}, t:""}); E.drafts[${q(w0)}] = L; })`);
+    setup("plugin", KV.key);
+    ck("6.1 an instrument can be swapped, for the other instruments only", /id="frpr"/.test(rep()) && J("frSwapOptions()").length === J("frPlugGroups().all.filter(g=>g.grp=='Instruments' && !g.dead && frSrcIds(g).length).length") - 1 && J("frSwapOptions()").every(o => /^inst:/.test(o[0])) && !/value="@merge"/.test(rep()), J("frSwapOptions()"));
+    setup("plugin", KV.key, `FR.repl=${q(PR.key)}`);
+    ck("6.2 with no action naming a parameter there is no table and Replace is on", R("frUsedParams().length") === 0 && on());
+    setup("plugin", SC.key);
+    ck("6.3 a MIDI plugin with nothing to swap to: nothing to pick, Replace off", J("frSwapOptions()").length === J("frPlugGroups().all.filter(g=>g.grp=='MIDI' && !g.dead && frSrcIds(g).length).length") - 1 && !on());
+    /* no known parameters */
+    const w0 = J(`D.pages.flatMap((p,i)=>itemsOf(i)).filter(it=>it.kind=="button")[0].uid`);
+    const stage = subj => R(`commit(()=>{ E.drafts = E.drafts||{}; const L = clone(draftOf(${q(w0)})); if (!L.length) L.push({g:"Press", a:[]}); L[0].a.push({act: fileId(RA[0]), subj:${q(subj)}, p:{}, t:""}); E.drafts[${q(w0)}] = L; })`);
     stage("#" + KV.ids[0] + ":Volume"); stage("#" + PU.ids[0] + ":Foo"); stage("#" + TU.ids[0] + ":Bogus");
-    setup("plugin", KV.key, 'FR.pmode="param"; frDraw()');
-    ck("6.4 an instrument's parameter is tagged 'parameter not known yet' and the only choices are delete / don't replace", /parameter not known yet/.test(pl()) && /delete these actions/.test(pl()) && R("frNewKnown().length") === 0 && R("frPlOk()") === false);
-    setup("plugin", PU.key, 'FR.pmode="param"; frDraw()');
-    ck("6.5 the same for an effect whose parameters the editor does not know (Pumphouse)", /parameter not known yet/.test(pl()));
-    setup("plugin", TU.key, 'FR.pmode="param"; frDraw()');
-    ck("6.6 a plugin with known parameters that has no such one says so differently: no 'not known yet' tag", !/parameter not known yet/.test(pl()) && R("frNewKnown().length") > 0 && R("frPlOk()") === false && /pick one/.test(pl()));
-    R(`MO[${q(PU.ids[0])}].params = {"Foo": 0.5}`);
-    setup("plugin", PU.key, 'FR.pmode="param"; frDraw()');
-    ck("6.7 once the plugin's parameters become known the tag is gone by itself and the same name is filled in", !/parameter not known yet/.test(pl()) && R(`frLineVal({k:"foo"})`) === "Foo" && R("frPlOk()") === true);
-    R(`MO[${q(PU.ids[0])}].params = {}`);
-    setup("plugin", KV.key, 'FR.pmode="param"; FR.pmap={"volume":"@del"}; frPlDraw()');
-    const b7 = snapAll(); R("frApply()");
-    ck("6.8 delete these actions removes the action of an instrument parameter", count(s => s === "#" + KV.ids[0] + ":Volume") === 0 && snapAll() !== b7);
-    R("undo()");
     /* instrument swap, staged */
-    setup("plugin", KV.key, `FR.pmode="self"; FR.repl=${q(PR.key)}; frDraw()`);
-    ck("6.9a the swap table asks about the instrument's old parameter first: Replace is off until it is decided", R("frPlOk()") === false && /parameter not known yet/.test(pl()));
-    R(`FR.pmap={"volume":"@del"}; frPlDraw()`);
+    setup("plugin", KV.key, `FR.repl=${q(PR.key)}`);
+    ck("6.9a the swap table asks about the instrument's old parameter first: Replace is off until it is decided", !on() && /parameter not known yet/.test(rep()));
+    R(`FR.pmap={"volume":"@del"}; frDraw()`);
     const b8 = snapAll(), u8 = R("undoS.length"); R("frApply()");
     ck("6.9 with the old parameter set to delete, the instrument is staged to take the other one (blobFrom), one Ctrl+Z", String(J(`mo(${q(KV.ids[0])}).blobFrom || ""`)) == PR.ids[0] && R("undoS.length") === u8 + 1 && (R("undo()"), snapAll() === b8));
     R("closeModal()");
     ck("6.10 the page lets the instrument swap into the push payload", (R(`commit(()=>{ mxPut(${q(KV.ids[0])}, {blobFrom:${q(PR.ids[0])}}); })`), J(`buildPushPayload().mixer.p[${q(KV.ids[0])}].blobFrom`) == PR.ids[0]));
     R("undo()");
     /* merge only where the plugin has several instances; Turnado has one here */
-    setup("plugin", TU.key, 'FR.pmode="self"; frDraw()');
-    ck("6.11 a single-instance effect has no merge", !/value="@merge"/.test(pl()));
+    setup("plugin", TU.key);
+    ck("6.11 a single-instance effect has no merge", !/value="@merge"/.test(rep()));
     const LPb = grp("LowPass");
-    setup("plugin", LPb.key, 'FR.pmode="self"; frDraw()');
-    ck("6.12 an effect with two instances offers the merge", /value="@merge"/.test(pl()));
+    setup("plugin", LPb.key);
+    ck("6.12 an effect with two instances offers the merge", /value="@merge"/.test(rep()));
   }
 
   /* ===== writer scenarios: stage in the page, apply the drafts, write the payload ===== */
@@ -207,8 +181,9 @@ try {
   if (mode0 === "w3") {   // two instrument swaps, one with state in a resource file on either side
     const KV = grp("King of VHS"), PR = grp("Primer 2"), J6 = grp("J6 Synth One"), DC = grp("DrumComputer");
     setup("plugin", KV.key, `FR.pmode="self"; FR.repl=${q(PR.key)}; frDraw()`); R("frApply()");
-    setup("plugin", J6.key, `FR.pmode="self"; FR.repl=${q(DC.key)}; frDraw()`); R("frApply()");
+    // DrumComputer first: a swap takes every instance that has the plugin now, and a plugin swapped away stays on offer (its state is in the file)
     setup("plugin", DC.key, `FR.pmode="self"; FR.repl=${q(KV.key)}; frDraw()`); R("frApply()");
+    setup("plugin", J6.key, `FR.pmode="self"; FR.repl=${q(DC.key)}; frDraw()`); R("frApply()");
     emit("w3", {swaps: [[KV.ids[0], PR.ids[0]], [J6.ids[0], DC.ids[0]], [DC.ids[0], KV.ids[0]]]});
   }
   if (mode0 === "ipad") {   // 4 LowPass instances: merge A+B+C into A (D becomes B), then swap the Reverb for a ParametricEq

@@ -10,6 +10,7 @@ import zipfile
 import ctrl_csv
 import decode_actions
 import lp_core
+import lp_targets
 import plugin_lib
 import re
 
@@ -51,7 +52,7 @@ def target_name(subj, objs, plug=None):
     Anything else is what decode_actions.subject_name says (that function is shared and unchanged)."""
     if not isinstance(subj, str):
         return ""
-    ids = [int(i) for i in re.findall(r"#(\d+)", subj)]
+    ids = lp_targets.ids(subj)
     if not ids or any(i not in objs for i in ids):
         return decode_actions.subject_name(subj, objs)
     names = []

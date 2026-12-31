@@ -169,7 +169,7 @@ code{font-family:Consolas,monospace;color:#9cf}
 <body>
 <div class="wrap">
   <h1>Template Editor</h1>
-  <p class="sub">Local editor for Loopy Pro projects (build 725). Nothing is uploaded — everything stays on this PC.</p>
+  <p class="sub">Local editor for Loopy Pro projects. Nothing is uploaded — everything stays on this PC.</p>
   <div class="card">
     <button id="load" class="primary">Load…</button>
     <span class="hint">Opens a Windows file picker. You can also drag a .lpproj onto <code>start_editor.bat</code>.</span>
@@ -208,14 +208,29 @@ document.querySelectorAll("button.rec").forEach(b=>b.onclick=async()=>{
 '''
 
 
-def render_start_page():
+def render_start_page(message=""):
     recent = load_recent()
     if recent:
         items = "".join('<li><button class="rec" data-path="' + _html.escape(p, quote=True) + '">'
                         + _html.escape(p) + '</button></li>' for p in recent)
     else:
         items = '<li class="none">No projects opened yet. Use Load… to find one.</li>'
-    return START_HTML.replace("<!--RECENT-->", items).encode("utf-8")
+    html = START_HTML.replace("<!--RECENT-->", items)
+    if message:
+        html = html.replace('<div id="msg"></div>', '<div id="msg" style="display:block">' + _html.escape(message) + '</div>')
+    return html.encode("utf-8")
+
+
+def _view_only_page():
+    """A view-only project (another Loopy build, built differently) that not even the page can show: the start page with the reasons.
+    None for every other project."""
+    try:
+        p = lp_core.read_project(STATE["path"])
+        if p.saves == "none":
+            return render_start_page(f"{p.path.name} (Loopy Pro build {p.build}) cannot be shown: " + "; ".join(p.check["failures"][:8]))
+    except Exception:  # noqa: BLE001
+        pass
+    return None
 
 
 # ------------------------------------------------------------------ the editor page
@@ -238,7 +253,9 @@ def render_page():
         STATE["token"] = dict(p.token)
         STATE["loadId"] += 1
         te = {"file": p.path.name, "stem": p.path.stem, "path": str(p.path), "build": p.build,
-              "buildOk": p.build == lp_core.SUPPORTED_BUILD, "date": p.date_s,
+              "buildOk": p.build == lp_core.SUPPORTED_BUILD,
+              "saves": p.saves, "check": p.check,   # v0.20.007 TE-143: "all" / "new" (another Loopy build: only new files) / "none" (view-only)
+              "date": p.date_s,
               "archiveDir": str(save_flow.archive_folder(p.path)),
               "backupDir": str(save_flow.archive_folder(p.path)),   # old key, kept so an old page text cannot break
               "nextId": int(p.meta.get("sequence", 0)) + 1,
@@ -260,7 +277,7 @@ def render_page():
         te["saveAsName"] = str(Path(*_saveas_default(p)))   # all kinds (it used to exist for iPad-saved sources only)
         tpl = (HERE / "page" / "editor_core.template.html").read_text(encoding="utf-8")
         te_tag = "<script>window.TE = " + json.dumps(te, ensure_ascii=False) + ";</script>"
-        te_tag += plugins_tag(p.path)
+        te_tag += plugins_tag(p.zip if p.saves == "none" else p.path)
         html = tpl.replace("<!--TE-->", te_tag).replace("<!--HW-->", hw + ctrl_view.script_tag(p)).replace("<!--DATA-->", layout).replace("<!--ACTIONS-->", actions).replace("<!--MIXER-->", mixer)
         return html.encode("utf-8")
 
@@ -313,9 +330,18 @@ def plugins_api(what, req):
     raise lp_core.PushError("unknown plugins call")
 
 
-def _bad_build_message(p):
-    return ("Unsupported build: the file says Loopy Pro build " + str(p.build) +
-            "; only build " + lp_core.SUPPORTED_BUILD + " (2.0.5) is supported. The open project was not changed.")
+def _refuse_view_only():
+    """v0.20.007 TE-143: with a view-only project open (another Loopy build that failed the structure check) nothing is saved at all.
+    Caller may hold LOCK or not: only STATE["path"] is read."""
+    cur = STATE["path"]
+    if cur is None:
+        return
+    try:
+        p = lp_core.read_project(cur)
+    except Exception:  # noqa: BLE001 - a project that is gone or half-written: the save itself reports that
+        return
+    if p.saves == "none":
+        lp_core.may_save(p, new_file=True)          # raises with the reason
 
 
 def _source_path(path):
@@ -561,10 +587,13 @@ def do_save_version(req):
     payload = {k: req.get(k) for k in PAYLOAD_KEYS}
     payload.pop("numbers", None)
     p0 = lp_core.read_project(cur)
+    lp_core.may_save(p0, new_file=True)
+    keeps_old = save_flow.keeps_old(p0)       # another Loopy build: the old file stays where it is, no archive
     plan = save_flow.plan_next_version(cur)
     dest = Path(plan["path"])
-    made_archive = not save_flow.archive_folder(cur).exists()
-    save_flow.ensure_archive_folder(cur)      # a folder that cannot be made stops the save BEFORE anything is written
+    made_archive = not keeps_old and not save_flow.archive_folder(cur).exists()
+    if not keeps_old:
+        save_flow.ensure_archive_folder(cur)  # a folder that cannot be made stops the save BEFORE anything is written
     globals_prepare(req)                       # global profiles: still as read + backed up, or the whole save stops here
     notes = []
     vedits, vnotes = {}, []
@@ -585,34 +614,36 @@ def do_save_version(req):
                 pass
         raise
     stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    moved, note = save_flow.archive_move(cur, stamp)
+    moved, note = (None, None) if keeps_old else save_flow.archive_move(cur, stamp)
     if moved:
         _, pn = save_flow.prune_archive(dest, protect=moved)
         notes += pn
-    else:
+    elif note:
         notes.append(note)
     rep["skipped"] = list(rep.get("skipped") or []) + num_skipped
     rep["archive"] = str(moved) if moved else ""
     rep["backup"] = rep["archive"]
     rep["oldFile"] = {"path": str(cur), "movedToArchive": bool(moved), "archive": rep["archive"]}
+    rep["keepsOld"] = keeps_old
     rep["version"] = plan["version"]
     rep["versionNotes"] = vnotes
     rep["notes"] = list(rep.get("notes") or []) + notes + vnotes
-    rep["steps"] = list(rep.get("steps") or []) + ["Archive: the old file was moved to " + str(moved) if moved else "Archive: the old file stays in place (" + (note or "?") + ")"]
+    rep["steps"] = list(rep.get("steps") or []) + ["Archive: the old file was moved to " + str(moved) if moved else
+                                              "Archive: none (the old file is not changed and stays where it is)" if keeps_old else "Archive: the old file stays in place (" + (note or "?") + ")"]
     rep.pop("nothing", None)
     pp = adopt(dest, rep)
-    rep["message"] = "Saved as new version %s. %s" % (dest.name, ("The old file is in archive\\: " + Path(moved).name) if moved else "The old file could not be moved and stays where it was.")
+    rep["message"] = "Saved as new version %s. %s" % (dest.name, ("The old file is in archive\\: " + Path(moved).name) if moved else
+                                                              "The old file was not changed." if keeps_old else "The old file could not be moved and stays where it was.")
     extras_write(req, rep, nums, dest)
     history_log("version", req, rep, dest, pp)
     return rep
 
 
 def _open_project(path):
-    """Read + build-check + adopt a project into STATE. Caller holds nothing."""
+    """Read + adopt a project into STATE. Caller holds nothing. A project of another Loopy build opens too; p.saves says what may be
+    saved (lp_core.may_save asks again at every save)."""
     path = _source_path(path)
     p = lp_core.read_project(path)
-    if p.build != lp_core.SUPPORTED_BUILD:
-        raise lp_core.PushError(_bad_build_message(p))
     with LOCK:
         STATE["path"] = path
         STATE["token"] = dict(p.token)
@@ -620,7 +651,7 @@ def _open_project(path):
         recent = add_recent(path)
         load_id = STATE["loadId"]
     return {"ok": True, "file": path.name, "path": str(path), "build": p.build, "kind": p.kind,
-            "loadId": load_id, "recent": recent}
+            "saves": p.saves, "check": p.check, "loadId": load_id, "recent": recent}
 
 
 def _globals_check_path(raw):
@@ -783,6 +814,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, render_page(), "text/html; charset=utf-8")
             except Exception:  # show the problem in the browser instead of a blank page
                 import traceback
+                page = _view_only_page()
+                if page is not None:
+                    traceback.print_exc()
+                    return self._send(200, page, "text/html; charset=utf-8")
                 return self._send(500, ("Could not read the project:\n\n" + traceback.format_exc()).encode("utf-8"), "text/plain; charset=utf-8")
         if self.path == "/api/info":
             with LOCK:
@@ -791,7 +826,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"hasProject": False, "recent": load_recent()})
             p = lp_core.read_project(cur)
             return self._json({"hasProject": True, "file": p.path.name, "path": str(p.path), "kind": p.kind,
-                               "build": p.build, "date": p.date_s, "recent": load_recent()})
+                               "build": p.build, "saves": p.saves, "check": p.check, "date": p.date_s, "recent": load_recent()})
         if self.path.split("?")[0] == "/api/save_version_preview":
             # 2026-12-14: the name Save new version would give, BEFORE saving (nothing is written)
             with LOCK:
@@ -801,6 +836,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 r = save_flow.plan_next_version(cur)
                 p = lp_core.read_project(cur)
+                lp_core.may_save(p, new_file=True)
+                r["keepsOld"] = save_flow.keeps_old(p)
                 hits, found = save_flow.version_text_scan(p)
                 r.update({"ok": True, "kind": p.kind, "textVersions": sorted(found), "textCount": len(hits),
                           "textWillChange": bool(r["hadVersion"] and len(found) == 1),
@@ -826,6 +863,9 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
+        # Read the body first, also when the request is refused: closing with unread data makes Windows
+        # reset the connection, and the caller gets "connection aborted" instead of the answer.
+        body_in = self.rfile.read(max(0, int(self.headers.get("Content-Length") or 0)))
         if not self._host_ok() or self.headers.get("X-TE") != "1":
             return self._send(403, b"forbidden", "text/plain")
         if self.path not in ("/api/push", "/api/preview", "/api/save_mockup", "/api/save_version",
@@ -835,6 +875,9 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/plugins/capture", "/api/plugins/meta", "/api/plugins/remove", "/api/plugins/restore"):
             return self._send(404, b"not found", "text/plain")
         try:
+            if self.path in ("/api/push", "/api/save_version", "/api/save_as", "/api/save_mockup", "/api/ctrl_shapes"):
+                _refuse_view_only()
+
             # ---- board preview: the page posts an empty body and no loadId ----------------------
             if self.path == "/api/save_mockup":
                 with LOCK:
@@ -845,7 +888,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- R6: Save shapes (controller photo outlines; per controller, not per project) ----
             if self.path == "/api/ctrl_shapes":
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                req = json.loads(body_in)
                 try:
                     return self._json(ctrl_view.save_shapes(req.get("device"), req.get("shapes"), req.get("crop"), req.get("hidden")))
                 except ValueError as ex:
@@ -853,7 +896,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- R9: global profiles (app-level exports, outside the project): list / read / save a COPY ----
             if self.path.startswith("/api/globals/"):
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                req = json.loads(body_in or b"{}")
                 try:
                     return self._json(globals_api(self.path.rsplit("/", 1)[1], req))
                 except lp_core.PushError as ex:
@@ -861,12 +904,12 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- Controllers page: the list of controllers (Add… / Remove) ----
             if self.path.startswith("/api/controllers/"):
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                req = json.loads(body_in or b"{}")
                 return self._json(controllers_api(self.path.rsplit("/", 1)[1], req))
 
             # ---- Controllers page: Export as CSV (what is in the files; written next to the project file) ----
             if self.path == "/api/ctrl_csv":
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                req = json.loads(body_in or b"{}")
                 try:
                     with LOCK:
                         cur = STATE["path"]
@@ -886,7 +929,6 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- top bar: Export actions (CSV): the open project's actions, written next to the project file ----
             if self.path == "/api/actions_csv":
-                self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 try:
                     with LOCK:
                         cur = STATE["path"]
@@ -900,7 +942,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- 15_plugin_browser: capture plugins from a real export / set maker or name ----------
             if self.path.startswith("/api/plugins/"):
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                req = json.loads(body_in or b"{}")
                 try:
                     return self._json(plugins_api(self.path.rsplit("/", 1)[1], req))
                 except lp_core.PushError as ex:
@@ -920,7 +962,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- a click on a recent file: same checks, no dialog -------------------------------
             if self.path == "/api/load_path":
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                req = json.loads(body_in)
                 raw = req.get("path")
                 if not isinstance(raw, str) or not raw.strip():
                     return self._json({"ok": False, "error": "No path was given."})
@@ -931,7 +973,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # ---- Save as new project…: native save dialog + the SAME one Push ------------------
             if self.path == "/api/save_as":
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                req = json.loads(body_in)
                 with LOCK:
                     if req.get("loadId") != STATE["loadId"]:
                         raise lp_core.PushError("This page is older than the last time the editor read the file (another tab or window?). Reload the page first.")
@@ -995,8 +1037,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(rep)
 
             # ---- save mockup / preview / push: unchanged one-write-path logic -------------------
-            n = int(self.headers.get("Content-Length") or 0)
-            req = json.loads(self.rfile.read(n))
+            req = json.loads(body_in)
             with LOCK:
                 if STATE["path"] is None:
                     raise lp_core.PushError("No project is open. Use Load… first.")
@@ -1081,7 +1122,7 @@ def main():
             raise SystemExit(f"File not found: {path}")
         STATE["path"] = path
         p = lp_core.read_project(path)
-        print(f"Project: {path}\nBuild {p.build}, saved {p.date_s}" + ("" if p.build == lp_core.SUPPORTED_BUILD else "  <-- UNSUPPORTED BUILD: Push will refuse"), flush=True)
+        print(f"Project: {path}\nBuild {p.build}, saved {p.date_s}" + {"all": "", "new": "  (another Loopy version: saves go into a new file)", "none": "  (another Loopy version, built differently: view only)"}[p.saves], flush=True)
     else:
         print("No project loaded. Use Load… in the browser (or drag a .lpproj onto start_editor.bat).", flush=True)
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)

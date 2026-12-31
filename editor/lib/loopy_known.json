@@ -1,0 +1,329 @@
+{
+ "actions": [
+  "Adjust Audio Unit Audio Source Parameter",
+  "Adjust Effect Parameter",
+  "Adjust MIDI Unit MIDI Source Parameter",
+  "Adjust Metronome Volume",
+  "Assign Clip Settings",
+  "Assign Group Settings",
+  "Audio Bus Mute",
+  "Audio Bus Parameter",
+  "Audio Bus Solo",
+  "Audio Source Mute",
+  "Audio Source Parameter",
+  "Audio Source Solo",
+  "Cancel Count Ins And Outs",
+  "Cancel Pending Actions",
+  "Clear Track",
+  "Clock Pause",
+  "Clock Phase Align",
+  "Clock Reset",
+  "Clock Seek",
+  "Correct Tempo",
+  "Divide Track",
+  "Enable/Disable Effect",
+  "Group Mixer Solo",
+  "Group Mute",
+  "Group Parameter",
+  "Group Play/Stop",
+  "Group Solo",
+  "Load Project",
+  "MIDI Destination Toggle",
+  "MIDI Source Mute",
+  "MIDI Source Parameter",
+  "MIDI Source Solo",
+  "Master Volume",
+  "Multiply Track",
+  "Mute",
+  "New Project",
+  "Open Audio Unit Audio Source",
+  "Open Effect",
+  "Open MIDI Keyboard",
+  "Open MIDI Unit MIDI Source",
+  "Peel Track",
+  "Phase Align Track",
+  "Playhead",
+  "Redo",
+  "Reverse Track",
+  "Save Project",
+  "Scene Activate",
+  "Scene Copy",
+  "Select Audio Unit Audio Source Preset",
+  "Select Effect Preset",
+  "Select MIDI Unit MIDI Source Preset",
+  "Send MIDI",
+  "Set Beats Per Bar",
+  "Set Master Length",
+  "Set Play Group Mode",
+  "Set Tempo",
+  "Show Track Detail",
+  "Show Track Editor",
+  "Switch Control Profile",
+  "Tap Tempo",
+  "Toggle Link",
+  "Toggle MIDI",
+  "Toggle Metronome",
+  "Toggle Mixer",
+  "Toggle Sequence",
+  "Toggle Session Recording",
+  "Track Merge",
+  "Track Offset",
+  "Track Parameter",
+  "Track Play/Stop",
+  "Track Record/Stop",
+  "Track Select",
+  "Track Solo",
+  "Trigger Widget",
+  "Undo"
+ ],
+ "gestures": {
+  "button": [
+   "Double-Tap",
+   "Hold",
+   "Long Press",
+   "Press",
+   "Release",
+   "Toggle"
+  ],
+  "buttongrid": [
+   "Press"
+  ],
+  "clipslicer": [
+   "Hold",
+   "Press"
+  ],
+  "slider": [
+   "Double-Tap",
+   "Press",
+   "Release",
+   "Tap",
+   "Two-Finger Tap",
+   "Value"
+  ],
+  "steppeddial": [
+   "Double-Tap",
+   "Retrigger",
+   "Select",
+   "Select/Deselect",
+   "Stepped Value"
+  ],
+  "track": [
+   "Finish Record",
+   "Long Press",
+   "Play",
+   "Press",
+   "Swipe Down",
+   "Swipe Left",
+   "Swipe Right",
+   "Swipe Up",
+   "Two-Finger Tap"
+  ],
+  "xypad": [
+   "Double-Tap",
+   "Hold",
+   "Press",
+   "Release",
+   "X-Value",
+   "Y-Value"
+  ]
+ },
+ "seen": {
+  "button": {
+   "Double-Tap": [
+    "Toggle Metronome"
+   ],
+   "Hold": [
+    "Send MIDI"
+   ],
+   "Long Press": [
+    "Clear Track",
+    "Group Mute",
+    "Mute",
+    "Open Effect",
+    "Save Project",
+    "Track Parameter",
+    "Track Solo"
+   ],
+   "Press": [
+    "Adjust Audio Unit Audio Source Parameter",
+    "Adjust Effect Parameter",
+    "Assign Clip Settings",
+    "Audio Bus Mute",
+    "Audio Source Mute",
+    "Audio Source Parameter",
+    "Audio Source Solo",
+    "Enable/Disable Effect",
+    "Group Mute",
+    "Group Parameter",
+    "Group Solo",
+    "Open Audio Unit Audio Source",
+    "Open Effect",
+    "Switch Control Profile",
+    "Toggle Metronome",
+    "Track Merge",
+    "Track Parameter",
+    "Track Play/Stop",
+    "Track Record/Stop",
+    "Trigger Widget"
+   ],
+   "Release": [
+    "Group Mixer Solo",
+    "Mute",
+    "Save Project",
+    "Switch Control Profile",
+    "Track Parameter",
+    "Track Play/Stop",
+    "Track Solo"
+   ],
+   "Toggle": [
+    "Adjust Audio Unit Audio Source Parameter",
+    "Audio Bus Mute",
+    "Audio Bus Parameter",
+    "Audio Source Mute",
+    "Audio Source Parameter",
+    "Audio Source Solo",
+    "Enable/Disable Effect",
+    "Group Mute",
+    "Group Parameter",
+    "Track Parameter",
+    "Track Play/Stop"
+   ]
+  },
+  "buttongrid": {
+   "Press": [
+    "Adjust Effect Parameter",
+    "Assign Clip Settings",
+    "Audio Bus Mute",
+    "Group Parameter",
+    "Set Master Length"
+   ]
+  },
+  "clipslicer": {
+   "Hold": [
+    "Track Play/Stop"
+   ],
+   "Press": [
+    "Track Play/Stop"
+   ]
+  },
+  "slider": {
+   "Double-Tap": [
+    "Adjust Audio Unit Audio Source Parameter",
+    "Audio Source Parameter",
+    "Group Parameter",
+    "Open Effect"
+   ],
+   "Press": [
+    "Adjust Audio Unit Audio Source Parameter",
+    "Enable/Disable Effect",
+    "Switch Control Profile"
+   ],
+   "Release": [
+    "Adjust Audio Unit Audio Source Parameter",
+    "Adjust Effect Parameter",
+    "Enable/Disable Effect",
+    "Group Parameter"
+   ],
+   "Tap": [
+    "Adjust Audio Unit Audio Source Parameter",
+    "Adjust Effect Parameter",
+    "Audio Source Parameter"
+   ],
+   "Two-Finger Tap": [
+    "Enable/Disable Effect",
+    "Open Effect"
+   ],
+   "Value": [
+    "Adjust Audio Unit Audio Source Parameter",
+    "Adjust Effect Parameter",
+    "Audio Bus Parameter",
+    "Audio Source Parameter",
+    "Group Parameter",
+    "Master Volume",
+    "Send MIDI",
+    "Track Parameter"
+   ]
+  },
+  "steppeddial": {
+   "Double-Tap": [
+    "Open Audio Unit Audio Source",
+    "Open Effect"
+   ],
+   "Retrigger": [
+    "Send MIDI"
+   ],
+   "Select": [
+    "Send MIDI"
+   ],
+   "Select/Deselect": [
+    "Send MIDI"
+   ],
+   "Stepped Value": [
+    "Select Audio Unit Audio Source Preset",
+    "Select Effect Preset"
+   ]
+  },
+  "track": {
+   "Finish Record": [
+    "Audio Source Mute",
+    "Track Merge",
+    "Track Play/Stop",
+    "Trigger Widget"
+   ],
+   "Long Press": [
+    "Open Effect",
+    "Track Merge",
+    "Track Play/Stop"
+   ],
+   "Play": [
+    "Track Play/Stop"
+   ],
+   "Press": [
+    "Audio Source Mute",
+    "Track Merge",
+    "Track Play/Stop",
+    "Track Record/Stop"
+   ],
+   "Swipe Down": [
+    "Clear Track"
+   ],
+   "Swipe Left": [
+    "Track Solo"
+   ],
+   "Swipe Right": [
+    "Track Play/Stop"
+   ],
+   "Swipe Up": [
+    "Show Track Editor"
+   ],
+   "Two-Finger Tap": [
+    "Track Record/Stop"
+   ]
+  },
+  "xypad": {
+   "Double-Tap": [
+    "Open Effect"
+   ],
+   "Hold": [
+    "Adjust Effect Parameter"
+   ],
+   "Press": [
+    "Audio Bus Mute",
+    "Group Parameter"
+   ],
+   "Release": [
+    "Adjust Effect Parameter",
+    "Audio Bus Mute",
+    "Audio Bus Parameter",
+    "Group Parameter"
+   ],
+   "X-Value": [
+    "Adjust Effect Parameter"
+   ],
+   "Y-Value": [
+    "Adjust Effect Parameter",
+    "Audio Bus Parameter"
+   ]
+  }
+ }
+}

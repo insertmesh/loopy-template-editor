@@ -204,9 +204,9 @@ Everything is computed in one `make_plan` before the backup, so a refusal leaves
 
 - **delete:** every clip's `Track` + `Layer` + `AudioSegment`/`MIDISegment` + `TrackPlaybackSequenceTrack` (and its segments) row is removed. Refs to those rows are dropped from `Scene.tracks`, `Sequence.sequenceTracks` and anywhere else in SQLite. Refs to the old Group in source `targets`, `monitorThroughTargets`, `destinations` and `group` are cleared.
 - **move:** the clips stay. Their refs are appended to the destination Group's `tracks` (a `{"_type":"Set",…}` wrapper), and every Group ref to the old Group is re-pointed to `to`.
-- **both:** the old Group row and its `Project.groups` / `mixerChannelsOrder` refs are removed. `_no_dangling` over all SQLite objects must pass. Control-profile action Subjects aimed at the deleted rows are kept and counted in the report line `Profile orphan count: N action Subject(s) still point at deleted clip/colour objects …`.
+- **both:** the old Group row and its `Project.groups` / `mixerChannelsOrder` refs are removed. `_no_dangling` over all SQLite objects must pass. Action targets (widgets and project control profiles) aimed at anything the same save deletes are removed (`_prune_ghosts`), and `validate` requires that none is left. Targets that were already dead in the file stay.
 
-**Refusals:** a non-Group id; a Group also in the widget `deleted` list; a colour delete combined with a `mixer.order` strip-order rewrite; a duplicate Group; a bad mode; a missing, invalid or deleted `to`; and the non-empty dependents of the empty-colour-only path. The right-click dialog stages nothing on Cancel, so no Push, backup or file change happens.
+**Refusals:** a non-Group id; a Group also in the widget `deleted` list; a duplicate Group; a bad mode; a missing, invalid or deleted `to`; and the non-empty dependents of the empty-colour-only path. The right-click dialog stages nothing on Cancel, so no Push, backup or file change happens.
 
 ## 8. Rotary encoder widget
 

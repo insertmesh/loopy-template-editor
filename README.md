@@ -14,7 +14,7 @@ Personal project, work in progress. Not made by or connected to A Tasty Pixel.
 - Save back into the same file, or save as a new project.
 
 ## Safety
-- Only **Loopy Pro 2.0.5 (build 725)** files are accepted; other builds are refused.
+- Made for **Loopy Pro 2.0.5 (build 725)**. Projects of other versions open too: they are saved only into a new file when they are built as expected, otherwise they are view only.
 - Every save checks that the file was not changed meanwhile (SHA-256), writes a temp file, validates it and only then replaces the project. Before a save replaces a file, the unedited file is copied to `archive/<name>_<date>.lpproj` next to it (any folder; the 5 newest per project are kept). *Save new version* moves the old file there instead.
 - Still: keep your own copy of any project you care about.
 

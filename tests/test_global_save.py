@@ -13,7 +13,9 @@ import io
 import json
 import plistlib
 import re
+import select
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -308,6 +310,19 @@ try:
     except ValueError:
         gone = True                                  # not JSON: a 404 page
     ck("old /globals page and its save op are gone", gone)
+    # a refused request must still be answered when its body arrives late (a busy PC): unread data at close = "connection aborted"
+    for what, path, host, code in (("unknown path", "/api/nothing", "127.0.0.1", b"404"), ("foreign host", "/api/push", "elsewhere", b"403")):
+        c = socket.create_connection(("127.0.0.1", srvr.server_address[1]), 30)
+        try:
+            c.sendall(f"POST {path} HTTP/1.1\r\nHost: {host}\r\nX-TE: 1\r\nContent-Length: 2\r\n\r\n".encode())
+            early = select.select([c], [], [], 0.5)[0]        # the server must still be waiting for the body
+            c.sendall(b"{}")
+            answer = b"".join(iter(lambda: c.recv(65536), b""))
+        except OSError as ex:
+            early, answer = True, repr(ex).encode()
+        finally:
+            c.close()
+        ck(f"refused POST ({what}): the server reads the body, then answers {code.decode()}", not early and code in answer.split(b"\r\n")[0], str(answer[:120]))
     ck("the CSV dialog is in the page; the leave dialog, Apply, Save mappings and List view are not",
        all(x in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8") for x in ('id="csvDlg"', 'id="csvBtn"'))
        and not any(x in (HERE.parent / "editor" / "lib" / "ctrl_v2.html").read_text(encoding="utf-8") for x in ('id="leaveDlg"', 'id="applyBtn"', 'id="saveBtn"', 'id="listBtn"')))

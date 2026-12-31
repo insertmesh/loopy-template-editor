@@ -29,14 +29,11 @@ function teCopyWidgets(uids){
     "Controller mappings are not copied. "+(nDraft ? "⚠ "+nDraft+" unapplied action draft(s) were NOT copied (apply them first). " : "")+
     "Open any page → Ctrl+V (or right-click → Paste widget(s)).");
 }
-// "#10561,#10562" / "#3111:gain" / "Trigger Widget #n3": a token that names a copied item -> its copy
-function teRemapSubj(subj, map){
-  if (subj===undefined || subj===null || subj==="") return subj;
-  return String(subj).replace(/#(\w+)(?![\w])/g, (m, id)=> map[id] ? "#"+map[id] : m);
-}
+// "#10561,#10562" / "#3111:gain": a target that names a copied item -> its copy ("Press#8" is a cell, not object 8)
+const teRemapSubj = (subj, map)=>teTargetMap(subj, map);
 // parameters can name targets too (Track Merge "Source Track": "#10610"): same remap, every string inside
 function teRemapVals(v, map){
-  if (typeof v=="string") return v.indexOf("#")>=0 ? teRemapSubj(v, map) : v;
+  if (typeof v=="string") return teTargetMap(v, map);
   if (Array.isArray(v)) return v.map(x=>teRemapVals(x, map));
   if (v && typeof v=="object"){ const o = {}; for (const k in v) o[k] = teRemapVals(v[k], map); return o; }
   return v;
@@ -74,7 +71,7 @@ function tePasteWidgets(pref){
         options:it.options, titles:it.titles, count:it.count, index:it.index, style:it.style, value:it.value, on:false, toggle:it.toggle, feedback:it.feedback,
         group:it.group, content:"new, empty", filled:false, midiclip:it.midiclip, gestures:[], midi:[], flags:[],
         src:"copy of \""+(it.label||KINDNAME[it.kind]||"widget")+"\" from "+(D.pages[WCLIP.page]||{name:"?"}).name,
-        notes:["Copy of #"+(src||it.uid)+" (Ctrl+C / Ctrl+V). Gets its real ID when you save. Actions came along; controller mappings did not."]};
+        notes:["Copy of "+teItemName(it)+" (Ctrl+C / Ctrl+V). Gets its real ID when you save. Actions came along; controller mappings did not."]};
       if (isClip){ a.gid = it.gid; a.loop = it.loop===undefined ? true : it.loop; a.pageUid = tePageUid(cur) || undefined; nClip++; }
       E.added.push(a); ns.add(nid);
       const L = (c.acts||[]).map(b=>{ const cb = clone(b);
@@ -88,4 +85,36 @@ function tePasteWidgets(pref){
   toast("Pasted "+ns.size+" widget(s) on "+D.pages[cur].name,
     "At x "+fmt(ox)+" y "+fmt(oy)+". "+(nAct ? nAct+" action(s) included (applied, go out with the next Save). " : "")+
     (nClip ? nClip+" clip(s) in their colour group, empty (no audio). " : "")+"Controller mappings not copied. One Ctrl+Z undoes the paste.");
+}
+
+/* ---- Copy color / Paste color (TE-161), right-click only. Its own clipboard: apart from Ctrl+C / Ctrl+V and from the action clipboard.
+   widget -> widget: the widget color. clip -> clip: the Loopy Color. clip -> widget: the clip's visible color.
+   widget -> clip: only a Loopy Color with exactly that color value, else the clip stays. ---- */
+let CCLIP = null;   // {clip: copied from a clip, gid: its Loopy Color, color}
+function teCopyColor(uid){
+  const it = itemByUid(uid); if (!it) return;
+  CCLIP = {clip: it.kind=="track", gid: it.kind=="track" ? trackGid(it) : null, color: colorFor(it).toLowerCase()};
+  toast("Color copied");
+}
+function tePasteColor(uids){
+  if (!CCLIP) return;
+  const live = mxColours().map(String), exact = live.find(id=>String((mo(id)||{}).color || "").toLowerCase() === CCLIP.color);
+  const plan = [], miss = []; let same = 0;
+  uids.forEach(uid=>{
+    const it = itemByUid(uid); if (!it) return;
+    if (it.kind != "track"){ if (colorFor(it).toLowerCase() === CCLIP.color) same++; else plan.push([uid, {color: CCLIP.color}]); return; }
+    const own = trackGid(it);
+    if (!CCLIP.clip && own && String((mo(own)||{}).color || "").toLowerCase() === CCLIP.color){ same++; return; }   // already a Color of that value
+    const gid = CCLIP.clip && CCLIP.gid ? live.find(id=>id === String(CCLIP.gid)) : exact;
+    if (!gid) miss.push(uid); else if (String(own) === gid) same++; else plan.push([uid, {gid, group: mxName(gid)}]);
+  });
+  if (plan.length) commit(()=>plan.forEach(([uid, patch])=>setEdit(uid, patch)));
+  const left = same + miss.length;
+  toast(`Color pasted: ${plan.length} changed, ${left} not changed`,
+    (same ? `${same} already had it. ` : "") + (miss.length ? `${miss.length} clip(s): ${CCLIP.clip && CCLIP.gid ? "the copied Loopy Color was deleted" : "no Loopy Color has exactly this color"}. ` : "") + (plan.length ? "Ctrl+Z = undo." : ""));
+}
+function teColorMenu(it, M){
+  const add = (text, fn)=>{ const d = document.createElement("div"); d.textContent = text; if (fn) d.onclick = ()=>{ hideMenu(); fn(); }; else d.className = "off"; M.appendChild(d); };
+  add("Copy color", ()=>teCopyColor(it.uid));
+  add("Paste color", CCLIP ? ()=>{ if (!sel.has(it.uid)) sel = new Set([it.uid]); tePasteColor([...sel]); drawSel(); renderPanel(); } : null);
 }

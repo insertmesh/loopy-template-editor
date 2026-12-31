@@ -155,13 +155,15 @@ const teIdsOf = X=>teWith(X, ()=>new Set([].concat((E.added || []).map(a=>String
   Object.keys((E.mx || {}).add || {}).map(String))));
 function teDropRefs(X, ids){   // actions / hardware bindings that point at something that is gone
   if (!ids.length) return;
-  const re = new RegExp("(^|[^0-9A-Za-z_])(?:" + ids.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![0-9A-Za-z_])");
+  // a target names it, or (new3, np4: ids that are no plain number) it stands in a text by itself
+  const own = ids.filter(s=>!/^\d+$/.test(s)), re = own.length ? new RegExp("(^|[^0-9A-Za-z_])(?:" + own.map(s=>s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![0-9A-Za-z_])") : null;
+  const hit = v=>typeof v == "string" ? (re && re.test(v)) || teTargetIds(v).some(i=>ids.includes(i)) : !!v && typeof v == "object" && Object.values(v).some(hit);
   teWith(X, ()=>{
-    for (const u of Object.keys(E.actions || {})) (E.actions[u] || []).forEach(b=>{ b.a = (b.a || []).filter(a=>!re.test(String(a.subj || "") + " " + JSON.stringify(a.p || {}))); });
+    for (const u of Object.keys(E.actions || {})) (E.actions[u] || []).forEach(b=>{ b.a = (b.a || []).filter(a=>!hit(a.subj) && !hit(a.p)); });
     for (const m of [E.hw || {}, E.hwd || {}, E.drafts || {}]){
       for (const k of Object.keys(m)){ const v = m[k];
-        if (Array.isArray(v)) v.forEach(b=>{ if (b && Array.isArray(b.a)) b.a = b.a.filter(a=>!re.test(String(a.subj || "") + " " + JSON.stringify(a.p || {}))); });
-        else if (re.test(JSON.stringify(v))) delete m[k]; } }
+        if (Array.isArray(v)) v.forEach(b=>{ if (b && Array.isArray(b.a)) b.a = b.a.filter(a=>!hit(a.subj) && !hit(a.p)); });
+        else if (hit(v)) delete m[k]; } }
   });
 }
 function teRemoveData(X, c){
@@ -185,8 +187,7 @@ function teRemoveData(X, c){
       else mxRevertIn(uid); }
     else if (c.rev == "act"){ delete E.actions[uid]; }
     else if (c.cls == "fix"){   // 2026-12-15: an "On/off" or "leftover trigger IDs" entry removes only its own switch, never the move / rename of the same widget
-      if (c.fix == "orphans") delete E.orphans;
-      else { const x = E.edits[uid]; if (x){ if (c.fix == "toggle") delete x.toggle; else if (c.fix == "dial") delete x.dial; else delete x.feedback; if (!Object.keys(x).length) delete E.edits[uid]; } } }
+      { const x = E.edits[uid]; if (x){ if (c.fix == "toggle") delete x.toggle; else if (c.fix == "dial") delete x.dial; else delete x.feedback; if (!Object.keys(x).length) delete E.edits[uid]; } } }
     else if ((E.newPages || []).some(p=>p.uid === uid)){
       const idx = D.pages.findIndex(p=>p.uid === uid);
       E.newPages = E.newPages.filter(p=>p.uid !== uid);
@@ -220,20 +221,23 @@ function teRemovePlan(c){   // what goes with this entry: tried on a copy of the
    payload is built again. If the payload does not change, the entry is not carried by the save: it would be shown in the Changes
    list, counted, and never written. teCoverage() names every such entry, so the save window lists it BEFORE the save and the
    result lists it AFTER (a new kind of edit is caught without anyone remembering to add it to a list). */
+let teCovSent = null;   // lib/mixer_new_page.js: the new mixer things the payload of a state holds (no need to take each of them away to find out)
 function teCoverage(X){   // X = the state to check (default: the applied state, what a save writes); the result is remembered until the next edit
   const sig = X ? null : snap();
   if (sig && teDf.cov && teDf.cov.sig === sig) return teDf.cov.val;
   const out = [], A = X || teAP();
   let base;
   try { base = JSON.stringify(teWith(A, ()=>buildPushPayload())); } catch (err) { return out; }
+  let sent = null; try { sent = teCovSent && teWith(A, teCovSent); } catch (err) { sent = null; }
   teEntries(A).forEach(c=>{
+    if (sent && c.mx && c.cls === "new" && sent.has(String(c.uid))) return;
     try {
       const Y = teCloneState(A);
       teRemoveData(Y, c);
       if (JSON.stringify(teWith(Y, ()=>buildPushPayload())) !== base) return;
     } catch (err) { return; }
     out.push({what: strip(c.t), kind: "error", key: c.key,
-      why: c.fix == "toggle" ? "the Toggle checkbox alone cannot be written: a toggle is a Toggle action list (use Make Toggle in the widget sidebar (Hints), or add the actions); the button stays as it is"
+      why: c.fix == "toggle" ? "the Toggle checkbox alone cannot be written: a toggle is a Toggle action list (use Make it a Toggle (Problems tab, Worth a look), or add the actions); the button stays as it is"
          : c.mx ? "the editor cannot write this kind of mixer change yet"
          : "the editor has no way to write this kind of change yet; the file keeps what it has"});
   });
@@ -262,6 +266,43 @@ function teTime(ms){ if (!ms) return ""; const d = new Date(ms), z = n=>String(n
 const teKindWord = {new: "new", changed: "changed", gone: "no longer", other: "other"};
 /* v0.19 build G (TE-97): a click on a Changes entry keeps the side panel and goes to the changed item: its page, selected, shown in the sidebar.
    (Before, this function was named teGo like the top bar's navigation function (page_nav.js), which replaced it: a click then ran the navigation with an entry and closed the panel.) */
+/* TE-119: a mapping entry also selects its control, as a click on the photo would. This function runs INSIDE the Controllers page (its own names).
+   p = {device, trig (as the file writes it), prof} or {glob: path, trig} */
+function teCtrlSelect(p){
+  const g = p.glob ? GP.items.find(x => x.path === p.glob) : null, device = g ? g.device : p.device;
+  const di = DEVICES.findIndex(x => x.key === device); if (di < 0) return;
+  const msg = API.parseTrig(p.trig); if (!msg) return;
+  st.dev = di; const d = dev(), K = d.key;
+  const prof = g ? GLOB_ICON + g.name : p.prof;
+  if (prof && (g || profilesOf(K).includes(prof))){ st.prof[K] = prof; st.profWhy[K] = "chosen by hand"; }
+  const find = () => controls().find(c => matches({device: K, msg}, c));
+  /* the layer: the one shown now first, else the state with the fewest buttons on that shows the control */
+  const bank0 = st.bank[K].slice(), sec0 = Object.assign({}, st.sec[K] || {});
+  let states = [[]];
+  d.banks.forEach(b => { states = states.reduce((all, s) => all.concat(b.keys.map((k, i) => s.concat(i))), []); });
+  states.sort((a, b) => a.filter(Boolean).length - b.filter(Boolean).length);
+  let c = find();
+  for (let n = 0; !c && n < states.length; n++){
+    st.bank[K] = states[n].slice(); st.sec[K] = {};
+    d.banks.forEach((b, i) => { if (b.requires && states[n][i]) st.sec[K][i] = true; });
+    c = find();
+  }
+  if (!c){ st.bank[K] = bank0; st.sec[K] = sec0; renderAll(); return; }
+  st.sel.w.clear(); st.sel.c.clear(); lastSide = "c";
+  selectClick("c", c.id, false, false);
+  const el = [...document.querySelectorAll(".s[data-c]")].find(e => e.dataset.c === c.id);
+  if (el && el.scrollIntoView) el.scrollIntoView({block: "center", inline: "nearest"});
+}
+function teCtrlPickOf(c){ // the mapping a Changes entry is about, or null
+  const uid = String(c.uid);
+  if (c.rev == "glb"){ const g = (E.ctrlGlobals || {})[uid.slice(4)] || (E.ap && E.ap.ctrlGlobals || {})[uid.slice(4)], L = (g && g.edits) || [];
+    const e = L.find(x => x.remove) || L[0]; return e ? {glob: uid.slice(4), trig: e.trig} : null; }
+  if (c.rev != "hw") return null;
+  const k = uid.slice(4), e = (E.hw || {})[k] || (E.ap && E.ap.hw || {})[k]; if (!e || e.pop || e.link) return null;
+  const b = typeof HWB == "object" ? HWB[k.split("\u0000").slice(0, 3).join("\u0000")] : null;
+  const trig = e.ntrig || (e.set || e.new ? e.trig : b && b.trig), device = e.device || (b && b.device);
+  return trig && device ? {device, prof: e.prof || null, trig} : null;
+}
 function teChangeCtrl(c){   // entries about a controller: open the Controllers page on that controller (and the control, when the entry names one)
   const uid = String(c.uid), st = {};
   let dev = null, ctl = null, prof = null;
@@ -275,11 +316,12 @@ function teChangeCtrl(c){   // entries about a controller: open the Controllers 
   if (ctl) st.c = [ctl];
   window.CTRL_LAST = Object.assign({}, window.CTRL_LAST || {}, {devKey: null, profs: undefined, c: []}, st);
   if (typeof teGo == "function") teGo("ctrl");
+  const pick = teCtrlPickOf(c), fr = pick && typeof document.querySelector == "function" ? document.querySelector("#cv2 iframe") : null;
+  if (fr) fr.addEventListener("load", ()=>{ try { fr.contentWindow.eval("(" + teCtrlSelect + ")(" + JSON.stringify(pick) + ")"); } catch (e) { console.warn("select control:", e); } }, {once: true});
 }
 function teChangeGo(c, ev){
   if (c.rev == "num" || c.rev == "shp" || c.rev == "glb" || c.rev == "hw") return teChangeCtrl(c);
   if (c.mx){ if (c.strip) mxSelect(c.strip); else if (!mxOpen) mxToggle(true); return; }
-  if (c.cls == "fix" && c.fix == "orphans"){ if (mode != "setup") setMode("setup"); tab = "p"; renderPanel(); return; }
   const it = typeof itemByUid == "function" ? itemByUid(String(c.uid)) : null;
   if (it && c.cls != "del" && it.page != null && it.page >= 0 && it.page <= 98 && D.pages[it.page]) return goWidget(it.uid, c.cls == "act" ? "a" : "w");
   if (it && c.cls == "del" && it.page != null && it.page >= 0 && it.page <= 98 && D.pages[it.page]){   // a deleted widget: its page, nothing to select
@@ -430,10 +472,8 @@ async function teSaveOpen(mode){
   if (P0 && mode != "as") teSvPreviewBox(B.querySelector("#teskipbox"), P0); else if (P0) document.getElementById("teskipbox").remove();
 }
 async function teSaveGo(mode){
-  const gh = document.querySelector("#mbox input[name=ghosts]:checked"), ghosts = (gh && gh.value) || "remove";   // the choice made in the save window
   teApplyAll({quiet: true});   // anything not applied yet is applied now, so the payload below has everything
   let P; try { P = teBuildPayload(); } catch (err) { return teSvStopDialog("Could not collect the changes", String(err), {}, false); }
-  P.ghosts = ghosts;
   return doPush(P, mode);
 }
 openApply = function(){ return teSaveOpen("project"); };

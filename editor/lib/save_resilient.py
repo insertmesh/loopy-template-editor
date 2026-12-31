@@ -30,7 +30,7 @@ from lp_core import PushError, HardStop, Gone, NothingToWrite
 # kinds whose items are wired together by uid and must be written or skipped as one (a new row without the references
 # that hold it is a dead row; a reference to a row that was skipped would dangle)
 STRONG = {"create", "refs", "mx_add", "mx_refs", "mx_p"}
-OPTION_KEYS = ("ghosts", "version", "withClips", "pageOrder")
+OPTION_KEYS = ("ghosts", "version", "withClips", "pageOrder", "orphanAlone")
 
 
 class Item:
@@ -120,6 +120,10 @@ def split(p, payload):
         k = str(k)
         return added_label.get(k) or _obj_name(p, k)
 
+    # kind swaps come first: a change of a swapped object is only right together with its new kind (the bisection keeps this order)
+    for k, spec in (payload.get("retype") or {}).items():
+        what = "swap the clip kind of" if str(k).isdigit() and p.objs.get(int(k), ("",))[0] == "Track" else "swap the widget kind of"
+        add("retype", str(k), spec, f"{what} {_obj_name(p, k)}{_page_of(p, k)}")
     for k, e in (payload.get("edits") or {}).items():
         add("edits", str(k), e, f"{_edit_words(e)} of {label_of_key(k)}{_page_of(p, k)}")
     for k, entries in (payload.get("actions") or {}).items():
@@ -130,9 +134,6 @@ def split(p, payload):
         where = f" on page {pg + 1}" if isinstance(pg, int) and not isinstance(pg, bool) else ""
         add("added", str(uid), a, f'new {a.get("kind", "widget") if isinstance(a, dict) else "widget"} '
             f'"{(a.get("label") if isinstance(a, dict) else "") or ""}"{where}', [str(uid)] if uid is not None else [])
-    for k, spec in (payload.get("retype") or {}).items():
-        what = "swap loop / one-shot of" if isinstance(spec, dict) and "loop" in spec else "swap the widget kind of"
-        add("retype", str(k), spec, f"{what} {_obj_name(p, k)}{_page_of(p, k)}")
     for k in payload.get("deleted") or []:
         add("deleted", str(k), k, f"delete {_obj_name(p, k)}{_page_of(p, k)}")
     for k in payload.get("deletedScenes") or []:
@@ -142,7 +143,7 @@ def split(p, payload):
     if payload.get("orphanClips"):
         add("orphanClips", "orphanClips", True, "remove clips that sit on no page")
     if payload.get("orphanTriggers"):
-        add("orphanTriggers", "orphanTriggers", True, "remove leftover trigger IDs from the on-screen control profile")
+        add("orphanTriggers", "orphanTriggers", True, "remove leftover triggers of deleted widgets")
     mx = payload.get("mixer")
     dg = payload.get("deletedGroups")
     if dg is None and isinstance(mx, dict):
@@ -189,11 +190,11 @@ def split(p, payload):
             if not isinstance(patch, dict) or not patch:
                 add("mx_p", str(k), (k, None, patch), f"mixer change of {_obj_name(p, k)}")
                 continue
-            group = {kk: vv for kk, vv in patch.items() if kk in ("blobFrom", "dropResource")}
+            group = {kk: vv for kk, vv in patch.items() if kk in ("blobFrom", "dropResource", "lib")}
             if group:
                 add("mx_p", str(k), (k, None, group), f"swap the plugin of {_obj_name(p, k)}")
             for kk, vv in patch.items():
-                if kk not in ("blobFrom", "dropResource"):
+                if kk not in ("blobFrom", "dropResource", "lib"):
                     add("mx_p", str(k), (k, kk, vv), f"mixer {kk} of {_obj_name(p, k)}")
         if mx.get("order") is not None:
             add("mx_order", "order", mx["order"], "strip order in the mixer")
@@ -288,6 +289,38 @@ def _link(items, p=None):
 
     def union(a, b):
         parent[find(a)] = find(b)
+
+    # TE-163: a new effect and the new strip / slot list that holds it are one unit (the ids of mixer.add are plain numbers, which
+    # the word search above does not look for)
+    new_fx = {it.value[0]: it.idx for it in items if it.kind == "mx_add" and isinstance(it.value[1], dict) and it.value[1].get("t") == "Effect"}
+    for it in items:
+        if it.kind in ("create", "mx_add"):
+            spec = it.value[1] if it.kind == "mx_add" else it.value
+            lists = spec.get("lists") if isinstance(spec, dict) else None
+        elif it.kind == "mx_p" and it.value[1] in ("pre", "post"):
+            lists = {it.value[1]: it.value[2]}
+        else:
+            continue
+        for mk in ("pre", "post"):
+            for x in (lists or {}).get(mk) or []:
+                if str(x) in new_fx:
+                    parent[find(it.idx)] = find(new_fx[str(x)])
+
+    # TE-125: an AUv3 instrument and the MIDI strip of the same plugin instance are deleted together or not at all
+    if p is not None:
+        plugins = {}
+        for it in items:
+            if it.kind != "mx_del":
+                continue
+            try:
+                uid = p.objs[int(it.value[0])][1].get("audioUnitIdentifier")
+            except (TypeError, ValueError, KeyError):
+                continue
+            if uid:
+                plugins.setdefault(uid, []).append(it.idx)
+        for ids in plugins.values():
+            for i in ids[1:]:
+                union(i, ids[0])
 
     # An effect moved between strips (or between the pre and post list of one strip) is TWO list patches: one takes it out,
     # the other puts it in. Written alone, the first leaves it on no strip (stop S29, now a skip) and the second leaves it on

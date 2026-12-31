@@ -21,7 +21,9 @@
     const x = (E.mx || {}).add || {};
     let o = x[fid], n = 0;
     while (o && o.copyOf && n++ < 20){ if (o.lib) break; if (x[o.copyOf]) o = x[o.copyOf]; else return (PL.used[o.copyOf] || {}).key || null; }
+    if (o && o.dupOf && !o.lib && !o.copyOf) return (PL.used[o.dupOf] || {}).key || null;   // a copy of a strip of the file
     if (o) return o.lib || null;
+    const q = ((E.mx || {}).p || {})[fid]; if (q && q.lib) return q.lib;   // replaced by a library plugin, not saved yet
     return (PL.used[fid] || {}).key || null;
   }
   const audioStrips = () => mxOrder().filter(id => { const o = mo(id); return o && AUDIO_T.includes(o.t); });
@@ -44,7 +46,9 @@
   function identOf(id){                       // {type, identifier} of one instance, following copies back to their source
     const x = (E.mx || {}).add || {}; let o = x[id], n = 0;
     while (o && !o.lib && o.copyOf && n++ < 20){ if (x[o.copyOf]) o = x[o.copyOf]; else return PL.used[o.copyOf] || null; }
+    if (o && o.dupOf && !o.lib && !o.copyOf) return PL.used[o.dupOf] || null;
     if (o) return o.lib && LIB[o.lib] ? LIB[o.lib] : null;
+    const q = ((E.mx || {}).p || {})[id]; if (q && q.lib && LIB[q.lib]) return LIB[q.lib];
     return PL.used[id] || null;
   }
   const auType = ident => { const p = String(ident || "").replace(/^AudioUnit\./, "").split(":"); return p.length === 3 ? p[1] : ""; };
@@ -91,7 +95,6 @@
   function doAddFx(){
     const A = V.add, s = A.strip, key = V.sel && V.sel.key;
     if (!s || !chainOf(s, A.slot)) return say("Pick a strip and a slot first.");
-    if (isNewStrip(s)) return say("Effects on a new instrument need the instrument's real id: save the project first, then add the effect.");
     let fid, txt;
     if (A.mode === "share"){
       if (!A.src) return say("Pick the instance to share.");
@@ -170,7 +173,7 @@
     render();
   }
   function selChips(pred, label){ V.ms = {kind: "fx", keys: allChips().filter(pred).map(c => chipKey(...c))}; V.sel = null; hideCtx(); render(); toast(label + ": " + V.ms.keys.length + " selected", ""); }
-  function selStrips(pred, label){ V.ms = {kind: "strips", keys: audioStrips().filter(s => !isNewStrip(s) && pred(mo(s), s))}; V.sel = null; hideCtx(); render(); toast(label + ": " + V.ms.keys.length + " selected", ""); }
+  function selStrips(pred, label){ V.ms = {kind: "strips", keys: audioStrips().filter(s => pred(mo(s), s))}; V.sel = null; hideCtx(); render(); toast(label + ": " + V.ms.keys.length + " selected", ""); }
   // build 7: right-click Show / Hide. On an item that is part of the multi-selection it applies to all selected ones.
   function eyeItem(ckey, id){
     const inMs = V.ms.kind === "fx" ? !!ckey && V.ms.keys.includes(ckey) : V.ms.kind === "strips" && !ckey && V.ms.keys.includes(id);
@@ -203,7 +206,7 @@
     if (!go.length) return say("Nothing to move (already " + SL(to) + ").");
     commit(() => { const u = []; go.forEach(([f, s, k]) => { putList(s, k, chainOf(s, k).filter(x => x != f)); insertAt(s, to, f, null); u.push(s); }); batch("Move " + go.length + " effect(s) to " + SL(to), u); });
     V.ms = {kind: "fx", keys: go.map(([f, s]) => chipKey(f, s, to))}; toast("Moved " + go.length + " to " + SL(to), (L.length - go.length) ? (L.length - go.length) + " skipped (already there)" : "One undo step (Ctrl+Z)."); }
-  function batchAdd(){ const B = V.batch, ids = V.ms.keys.filter(s => chainOf(s, B.slot) && !isNewStrip(s));
+  function batchAdd(){ const B = V.batch, ids = V.ms.keys.filter(s => chainOf(s, B.slot));
     if (!B.key && B.mode !== "share") return say("Pick a plugin.");
     if (B.mode === "share" && !B.src) return say("Pick the instance to share.");
     if (!ids.length) return say("None of the selected strips has a " + SL(B.slot) + " list.");
@@ -304,7 +307,7 @@
       <table class="pllib"><tr><th></th><th>Plugin</th><th>Maker</th><th>State</th><th>Used in this file (refs index)</th></tr>${rows}</table>
       ${(V.type === "all" || V.type === "inst") && fileInst.length ? `<h4>🎹 Instruments in this file (copyable)</h4><table class="pllib">${fileInst.map(id => `<tr class="${V.sel && V.sel.copyOf == id ? "sel" : ""}" data-inst="${h(id)}"><td>🎹</td><td><b>${h(MO[id].name)}</b></td><td colspan="3">${swatch(id)} ${(PL.used[id] || {}).key ? "in the library" : (PL.used[id] || {}).known ? "plugin is in the library (this instance has its own settings)" : `<span class="mut">not in the library yet: a copy of ${h(MO[id].name)} is still possible</span>`}</td></tr>`).join("")}</table>` : ""}`;
   }
-  const stripOpts = (cur, filt) => `<option value="">— pick —</option>` + audioStrips().filter(s => !isNewStrip(s) && (!filt || filt(s))).map(s => `<option value="${h(s)}"${cur == s ? " selected" : ""}>${h(mxName(s))} (${h(TNAME[mo(s).t] || mo(s).t)})</option>`).join("");
+  const stripOpts = (cur, filt) => `<option value="">— pick —</option>` + audioStrips().filter(s => (!filt || filt(s))).map(s => `<option value="${h(s)}"${cur == s ? " selected" : ""}>${h(mxName(s))} (${h(TNAME[mo(s).t] || mo(s).t)})</option>`).join("");
   const colourOpts = cur => `<option value="">— none —</option>` + mxOrder().filter(id => (mo(id) || {}).t === "Group" && MO[id]).map(id => `<option value="${h(id)}"${cur == id ? " selected" : ""}>${h(mxName(id))} ${h(mo(id).color || "")}</option>`).join("");
   function posPicker(){ const A = V.add, L = A.strip ? chainOf(A.strip, A.slot) : null; if (!L) return "";
     const slotBtn = i => `<span class="plins${(A.pos == null ? L.length : A.pos) === i ? " on" : ""}" data-pos="${i}" title="Insert here">＋</span>`;

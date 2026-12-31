@@ -11,7 +11,7 @@ Three ways to save, one write path (`lp_push05.push`). All POSTs need the header
 Name preview for Save new version: `GET /api/save_version_preview`.
 
 ## Request payload (push, save_version, save_as)
-Everything the old `buildPushPayload()` sent (`edits, actions, added, deleted, create, refs, mixer, hw, ghosts, deletedScenes, deletedGroups, withClips, orphanClips, deletedClips`), plus `loadId`, plus these fields next to it. All new fields are optional.
+Everything the old `buildPushPayload()` sent (`edits, actions, added, deleted, create, refs, mixer, hw, deletedScenes, deletedGroups, withClips, orphanClips, deletedClips`), plus `loadId`, plus these fields next to it. All new fields are optional.
 
 | Field | Shape | Meaning |
 |---|---|---|
@@ -104,10 +104,13 @@ New: `archiveDir`, `archiveAlways: true`, `saveVersion` (the preview object abov
 - Plugin library: `POST /api/plugins/remove {key}` -> `{ok, token, name, plugins}` and `POST /api/plugins/restore {token}` -> `{ok, name, plugins}`. A captured entry and its own state file move to `<library>\_removed\<token>\`; a fixed entry is hidden through `library_meta.json` `removed`. Immediate, not part of any save; no project changes. The page refuses to remove an entry that a pending change still uses.
 
 ## Round 1 additions (2026-12-15)
-- **`orphanTriggers: true`** (payload): remove the on-screen (Internal) profile's bindings whose trigger id is a number that is no object. An id that an object still points at stays and is named in a warning. The result and the preview carry `notes` (e.g. "Removed 113 leftover trigger ID(s) (149 binding(s)) ...").
+- **`orphanTriggers: true`** (payload, sent by the page with every save): remove the on-screen (Internal) profile's bindings whose trigger id is a number that is no object. An id that an object still points at stays. A note says how many were removed. This alone is no change: with nothing else to write nothing is written, except into a new file (Save as / Save new version). Ghost actions are not touched by it.
 - **`create` entry with `like`:** `{type, uid, like: "auto" | <id>, json: {...always set}, soft: {...set only if the copied row has that key}, drop: [...], placeholder?: true}`. The new row starts as a copy of a row Loopy wrote (same type, listed in a Project list, complete for its type; "auto" = the most common key set of the project's own rows). Used for a new bus (`AudioBus`) and a hardware input placeholder (`HardwareAudioSource`; `placeholder: true` adds a plain note (not a warning) to the result). A project with no row of that type to copy skips the item with a plain message.
-- **`refs` op `place`** (only on `Project.mixerChannelsOrder`): the strip goes to the end of its own section (Keyboard / Core MIDI, MIDI colours, MIDI plugins, AUv3 instruments, hardware inputs, colours, buses, main output), whatever else is added in the same save.
+- **`refs` op `place`** (only on `Project.mixerChannelsOrder`): the strip goes to the end of its own section (Keyboard / Core MIDI, MIDI colours, MIDI plugins, AUv3 instruments, hardware inputs, colours, buses, main output), whatever else is added in the same save. A project without a stored order gets none: the entry is left out.
 - A new bus, input and their sends use `uid`s that start with `mx` (the page's provisional id with a letter prefix). `#mx<id>` inside an action Subject or a controller binding is turned into the real id, like any new widget.
+- **`create` entry with `copy`** (duplicate / paste of a mixer strip): `{type, uid, copy: {from: <id>, lib?, blobFrom?}, json, set, au?, lists}`. The new row is the source row byte for byte (keys the editor does not know stay), its effect / send / destination lists emptied; `set` holds the editor's values that differ (and the destinations). A plugin strip gets its own instance id and state file; entries with the same `au` share the id (an instrument and its MIDI strip). Sends and MIDI destinations are copied the same way (`json` = the fields that change).
+- **`lists`** (`{pre, post, sends, dest}`) on a `create` entry or a `mixer.add` strip: exactly these objects, set after every new object has its id. So a new bus, input, instrument or MIDI plugin is saved with its effects and sends in one save. `mixer.add` strips may also carry `set`.
+- **`mixer.sequence`** (only when a new strip does not stand at the end of its section): the strips as the mixer shows them; each new strip is moved behind its predecessor in `Project.mixerChannelsOrder`.
 - A non-clip in `deletedClips` is skipped and named; it stays untouched (it was a whole-save stop).
 - A Scene that `Project.scenes` does not list is searched when a widget is deleted: the widget is cut from that page's list too, nothing else on it changes.
 

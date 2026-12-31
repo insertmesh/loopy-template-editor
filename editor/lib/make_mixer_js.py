@@ -6,7 +6,9 @@ Output: 03_mockup/build/mixer_data.js  (one line: <script>window.LP_MIXER = {...
 Run:  py -3.15 -I make_mixer_js.py
 Field meanings + what is known/unknown: 03_mockup/mixer/MIXER_REFERENCE.md
 """
-import base64, collections, json, os, plistlib, sqlite3, tempfile, zipfile
+import base64, collections, json, os, plistlib, sqlite3, sys, tempfile, zipfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lp_names  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TE = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
@@ -119,8 +121,15 @@ def effect(d, res=None):
     return out
 
 
+def full_order(P, O):
+    """The strips of the project, left to right (lp_names.strip_order). Only for showing: the saved order in the file is
+    `orderFile` and changes only when the user moves or adds a strip."""
+    return [str(i) for i in lp_names.strip_order(P, lambda i: (O.get(str(i)) or {}).get("t"))]
+
+
 def main():
     R, seq, res = load()
+    labels = lp_names.no_name_labels(R)   # what has no name in the file
     P = next(d for t, d in R.values() if t == "Project")
     O = {}  # id -> compact mixer object
 
@@ -132,21 +141,23 @@ def main():
     track_ids = collections.defaultdict(list)
     for oid, (t, d) in R.items():
         if t == "Group":
-            o = {"t": "Group", "name": d.get("name") or f"Colour #{oid}", "color": hexcol(d.get("color")), **common(d),
+            o = {"t": "Group", "name": d.get("name") or labels.get(oid, "Color"), "color": hexcol(d.get("color")), **common(d),
                  "volume": d.get("volume"), "inputGain": d.get("inputGain"), "tracks": refs(d.get("tracks")),
                  "outCfg": d.get("outputConfigurations") or {}}
             # colour settings overrides (Clip Settings per colour, manual §18.1) — shown read-only
             skip = {"name", "color", "gain", "balance", "muted", "solo", "preFaderEffects", "postFaderEffects", "sends", "tracks",
                     "volume", "inputGain", "outputConfigurations", "previouslyPlayingTracks", "mutedBySolo"}
             o["settings"] = {k: v for k, v in d.items() if k not in skip and not isinstance(v, (dict, list))}
+            if oid in labels:
+                o["noName"] = True      # the page keeps the text right when the color value changes (obj_names.js)
             O[oid] = o
         elif t == "AudioBus":
-            O[oid] = {"t": "AudioBus", "name": d.get("title") or f"Bus #{oid}", **common(d), "outCfg": d.get("outputConfigurations") or {},
+            O[oid] = {"t": "AudioBus", "name": d.get("title") or labels.get(oid, "Bus without name"), **common(d), "outCfg": d.get("outputConfigurations") or {},
                       "dest": refs(d.get("outputBusDestinations"))}
         elif t == "MasterOutputChannel":
             O[oid] = {"t": "MasterOutputChannel", "name": "Master", **common(d), "tracksGain": d.get("tracksGain", 1)}
         elif t in ("HardwareAudioSource", "PluginAudioSource"):
-            O[oid] = {"t": t, "name": d.get("title") or d.get("moduleName") or ("Input" if t == "HardwareAudioSource" else "AUv3"),
+            O[oid] = {"t": t, "name": d.get("title") or d.get("moduleName") or labels.get(oid, "Input" if t == "HardwareAudioSource" else "AUv3"),
                       **common(d), "inputGain": d.get("inputGain"), "monitor": bool(d.get("monitor")),
                       "monitorThrough": refs(d.get("monitorThroughTargets")), "targets": refs(d.get("targets")),
                       "outputs": refs(d.get("outputBusDestinations")), "inCfg": d.get("inputConfigurations") or {},
@@ -154,7 +165,7 @@ def main():
                       "au": d.get("audioUnitIdentifier", ""), "module": d.get("moduleName", ""),
                       "comp": d.get("audioComponentDescription", "")}
         elif t in ("KeyboardMIDISource", "CoreMIDISource", "PluginMIDISource", "GroupMIDISource"):
-            nm = d.get("name") or d.get("moduleName") or ("On-screen keyboard" if t == "KeyboardMIDISource" else "")
+            nm = (d.get("title") if t == "PluginMIDISource" else None) or d.get("name") or d.get("moduleName") or labels.get(oid, "")
             o = {"t": t, "name": nm, "gain": d.get("gain", 1), "muted": bool(d.get("muted")), "solo": bool(d.get("solo")),
                  "dest": refs(d.get("destinations")), "hidden": bool(d.get("hidden")), "au": d.get("audioUnitIdentifier", "")}
             if t == "GroupMIDISource":
@@ -162,6 +173,9 @@ def main():
             O[oid] = o
         elif t in ("GroupMIDIDestination", "AudioUnitMIDIDestination", "PluginMIDIDestination"):
             O[oid] = {"t": t, "group": ref(d.get("group")), "target": d.get("targetIdentifier", ""),
+                      "ch": d.get("channel"), "tch": d.get("targetChannel"), "enabled": d.get("enabled", True)}
+        elif t == "CoreMIDIDestination":      # an output port of a MIDI device
+            O[oid] = {"t": t, "name": d.get("title") or "MIDI device without name", "target": "",
                       "ch": d.get("channel"), "tch": d.get("targetChannel"), "enabled": d.get("enabled", True)}
         elif t == "AudioBusSend":
             O[oid] = {"t": t, "bus": ref(d.get("bus")), "pos": d.get("position"), "amount": d.get("amount", 0)}
@@ -177,10 +191,12 @@ def main():
     for o in O.values():
         if o["t"] == "GroupMIDISource":
             o["name"] = O.get(o["group"], {}).get("name", "?")
+            if O.get(o["group"], {}).get("noName"):
+                o["noName"] = True
         if o["t"] in ("AudioUnitMIDIDestination", "PluginMIDIDestination"):
             o["targetName"] = au_name.get(o["target"]) or next((x["name"] for x in O.values() if x.get("au") == o["target"]), "") \
                 or "AUv3 not in project (" + o["target"][:9] + "…)"
-    order = refs(P.get("mixerChannelsOrder"))
+    order = full_order(P, O)
     # effect owners (an Effect id can sit in several strips = shared instance)
     owners = collections.defaultdict(list)
     for oid, o in O.items():
@@ -196,7 +212,7 @@ def main():
         if o["t"] == "Effect" and not o["builtin"] and not o.get("noinfo"):
             auv3.setdefault(o["comp"], o["name"])
     data = {"source": "Project.sqlite of 01_planning/samples/LP8x5_v0.5_export.lpproj (read-only)",
-            "sequence": seq, "order": order, "sections": SECTIONS, "secOf": SEC_OF, "objects": O,
+            "sequence": seq, "order": order, "orderFile": refs(P["mixerChannelsOrder"]) if "mixerChannelsOrder" in P else None, "sections": SECTIONS, "secOf": SEC_OF, "objects": O,
             "projectEffects": refs(P.get("effects")), "builtinEffects": BUILTIN,
             "auv3Effects": [{"comp": k, "name": v} for k, v in sorted(auv3.items(), key=lambda kv: kv[1].lower())],
             "auv3Instruments": sorted({(o["comp"], o["module"]) for o in O.values() if o["t"] == "PluginAudioSource"}),

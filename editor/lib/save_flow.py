@@ -134,6 +134,11 @@ def plan_next_version(path):
     return r
 
 
+def keeps_old(p):
+    """Save new version of a project from another Loopy build: the old file is never moved or changed (v0.20.007 TE-143)."""
+    return p.saves != "all"
+
+
 # ------------------------------------------------------------------ small file helpers
 def remove_path(p):
     p = Path(p)
@@ -281,12 +286,13 @@ def package_top_of(path):
     with zipfile.ZipFile(path) as z:
         top = lp_core._package_top([n for n in z.namelist() if not lp_core.JUNK.search(n)])
     if not top:
-        raise PushError(f"{Path(path).name} has no X.lpproj/ top folder. Nothing replaced.")
+        raise PushError(f"{Path(path).name} has no single top folder with a project. Nothing replaced.")
     return top
 
 
-def wrap_zip(tmp_zip, out, top):
-    """A Files-app style zip: every entry of the normal .lpproj zip under `top`/ (so unzipping gives top/ on the iPad)."""
+def wrap_zip(tmp_zip, out, top, source=None):
+    """A Files-app style zip: every entry of the normal .lpproj zip under `top`/ (so unzipping gives top/ on the iPad).
+    `source`: the zip that is replaced; what lies beside its project folder is taken along unchanged."""
     with zipfile.ZipFile(tmp_zip) as a, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as b:
         for i in a.infolist():
             if i.filename.endswith("/"):
@@ -295,6 +301,11 @@ def wrap_zip(tmp_zip, out, top):
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
             b.writestr(zi, a.read(i))
+        if source is not None:
+            with zipfile.ZipFile(source) as s:
+                for i in s.infolist():
+                    if not i.filename.startswith(top + "/") and not lp_core.JUNK.search(i.filename):
+                        b.writestr(i, s.read(i))
     problems = verify_wrapped(out, tmp_zip, top)
     if problems:
         raise PushError("The re-packed Files zip does not read back: " + "; ".join(problems[:5]) + ". Nothing replaced.")
@@ -308,6 +319,7 @@ def verify_wrapped(wrapped, tmp_zip, top):
         names = [n for n in w.namelist() if not n.endswith("/")]
         if lp_core._package_top(names) != top:
             problems.append("top folder wrong")
+        names = [n for n in names if n.startswith(top + "/")]
         want = {i.filename: a.read(i) for i in a.infolist() if not i.filename.endswith("/")}
         got = {n[len(top) + 1:]: w.read(n) for n in names}
         if got != want:
@@ -383,7 +395,7 @@ def swap_folder(path, tmp_zip, stamp):
 
 def commit_over(path, kind, tmp_zip, stamp):
     """Put the validated normal zip `tmp_zip` in place of the source `path` (the temp zip is consumed or left to the caller).
-    zip, or a Files zip not named .zip -> a normal .lpproj zip; Files zip named .zip -> same packaging (top folder X.lpproj/);
+    zip, or a Files zip not named .zip -> a normal .lpproj zip; Files zip named .zip -> same packaging (same top folder);
     package folder -> folder swap. Returns (new kind, note or None). Raises PushError; the old project then stays."""
     path = Path(path)
     try:
@@ -393,7 +405,7 @@ def commit_over(path, kind, tmp_zip, stamp):
             top = package_top_of(path)
             wrapped = path.with_name(f".te_push_{stamp}.zip.tmp")
             try:
-                wrap_zip(tmp_zip, wrapped, top)
+                wrap_zip(tmp_zip, wrapped, top, path)
                 os.replace(wrapped, path)
             finally:
                 remove_path(wrapped)

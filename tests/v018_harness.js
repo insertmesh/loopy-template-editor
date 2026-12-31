@@ -31,7 +31,7 @@ const load = () => loadPage({fetch: fetchImpl, storage: {"te.globals.unloaded": 
   ck("0.1 the generated page runs without a startup error", pg.errs.length === 0, pg.errs.join(" | "));
   const n = R("D.pages.length");
   ck("0.2 the project has at least 4 saved pages", n >= 4 && R("D.pages.every(p=>!p.isNew && p.sid!=null)"), String(n));
-  const stageDel = (i) => { R(`commit(()=>{ const p = D.pages[${i}]; E.deletedScenes = (E.deletedScenes||[]).concat([{sid: String(p.sid), name: p.name, clips: 0, widgets: 0}]); })`); R("teApplyAll({quiet: true})"); };
+  const stageDel = (i) => { R(`commit(()=>{ const p = D.pages[${i}]; E.deletedScenes = (E.deletedScenes||[]).concat([{sid: String(p.sid), name: p.name, clips: 0, widgets: 0}]); })`); pg.answer(); R("teApplyAll({quiet: true})"); };
   const delRow = () => J("changes().filter(c=>String(c.uid).indexOf('__ds')===0).map(c=>c.s)").join(" || ");
 
   /* 1. deleting page index 1 (before the mapping on page index 2): warns and names the profile(s) */

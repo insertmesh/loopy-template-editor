@@ -42,11 +42,13 @@ const IMG = "/ctrl2/img/";
 const GEST = {"press":"Press","double-tap":"Double press","hold":"Long press","turn / range":"Turn"};
 const GPREFIX = {"Press":"","Double press":"d:","Long press":"h:","Turn":""};
 const KIND_ICON = {track:"◉",button:"▢",slider:"▮",steppeddial:"◔",dial:"◔",knob:"◔",buttongrid:"▦",xypad:"✛",clipslicer:"✂",text:"T",cell:"▫",slice:"▫"};
-const KIND_NAME = {track:"Clip / track",button:"Button",slider:"Slider",steppeddial:"Stepped dial",dial:"Dial",knob:"Dial",buttongrid:"Button grid",xypad:"XY pad",clipslicer:"Clip slicer",text:"Text",cell:"Grid cell",slice:"Slice"};
+const KIND_NAME = {track:"Clip",button:"Button",slider:"Slider",steppeddial:"Stepped dial",dial:"Dial",knob:"Dial",buttongrid:"Button grid",xypad:"XY pad",clipslicer:"Clip slicer",text:"Text",tutorial:"Info",cell:"Grid cell",slice:"Slice"};
 const RANGE_W = new Set(["slider","steppeddial","dial","knob"]);
 const NOTE = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
 const noteName = n=>NOTE[n%12]+(Math.floor(n/12)-1);
-const kname = k=>KIND_NAME[String(k||"").toLowerCase()]||k||"widget";
+const kindWord = k=>KIND_NAME[String(k||"").toLowerCase()]||k||"widget";
+const kname = (k, id)=>{ const it = id != null && typeof itemById !== "undefined" ? itemById[id] : null;   // one clip: which of the four kinds
+  return it && it.kind === "track" ? (it.midiclip ? "MIDI" : "Audio") + " " + (it.loop === false ? "one-shot" : "loop") : kindWord(k); };
 
 /* a bank = {name, kind?: "shift"|"bank", requires?: <button id of another bank>, ids: pattern | members: [control ids], keys: [{id?, label, numOffset?, ch?, ownOnly?, own?: {control id: {type?, number?, channel?}}}]}.
    requires: the bank only leaves state 0 while that button is on. ownOnly (key 1 and up): the controls have ONLY their own numbers in that state;
@@ -513,11 +515,11 @@ const ctrlById = id=>controls().find(c=>c.id===id);
 const fnById = id=>fnKeys().find(f=>f.id===id);
 
 /* ---------- plain-language names ---------- */
-function tLabel(T){ const n = T.label || "unnamed "+kname(T.parentKind||T.kind).toLowerCase(); return T.cell!=null? n+" · "+T.cellLabel : n; }
+function tLabel(T){ const n = T.label || "unnamed "+kname(T.parentKind||T.kind, T.id).toLowerCase(); return T.cell!=null? n+" · "+T.cellLabel : n; }
 function tName(t){
   if (!t) return "invalid target";
   if (t.gone) return t.posText? "invalid target ("+t.posText+" is not in this project)" : "invalid target (widget deleted)";
-  let n = t.name || t.label || "unnamed "+kname(t.type).toLowerCase();
+  let n = t.name || t.label || "unnamed "+kname(t.type, t.id).toLowerCase();
   if (t.cell!=null) n += " · "+((allT[t.id+"."+t.cell]||{}).cellLabel ?? "cell "+(t.cell+1));
   else if (cellsOf[t.id]) n += " (whole widget)";
   return n;
@@ -736,7 +738,7 @@ function renderPage(){
     if (st.sel.w.has(T.key)) cls.push("msel");
     if (st.arm && ((st.arm.side==="w"&&st.arm.ids.has(T.key))||(st.arm.side==="c"&&st.arm.more.has(T.key)))) cls.push("armed");
     const lb = T.cell!=null? T.cellLabel : (T.label||"unnamed");
-    html += `<div class="${cls.join(" ")}" data-w="${T.key}" style="left:${x*cell}px;top:${y*cell}px;width:${w*cell-2}px;height:${h*cell-2}px" title="${esc(tLabel(T))} · ${esc(kname(T.kind))}">
+    html += `<div class="${cls.join(" ")}" data-w="${T.key}" style="left:${x*cell}px;top:${y*cell}px;width:${w*cell-2}px;height:${h*cell-2}px" title="${esc(tLabel(T))} · ${esc(kname(T.kind, T.id))}">
       ${wsvg(T)}<span class="cb" style="background:${esc(T.color||"#555")}"></span><span class="lb">${esc(lb)}</span><span class="k">${KIND_ICON[T.kind]||""}</span>${ws.warn.length?'<span class="dot"></span>':""}${ws.nProf>1?`<span class="mcount${ws.kind==="gl-both"?" both":""}" title="Mapped from ${ws.nProf} viewed profiles">${ws.nProf}</span>`:""}${autoW[T.key]?`<span class="badge">${autoW[T.key]}</span>`:""}${groupOf("w",T.key)?'<span class="gmark">⛓</span>':""}</div>`;
   });
   el.innerHTML = html;
@@ -857,7 +859,7 @@ function actionCard(b, a, opts={}){
   const ts=a.targets||[], bi=binds.indexOf(b);
   if (st.edit && st.edit.b===b) return editCard(b,a);
   const tt = ts.length? ts.map(t=>t.gone? `<span class="bad">invalid target</span> <span class="m">${t.posText? esc(t.posText)+" is not in this project – re-map or remove this" : "the widget was deleted – remove or re-map this"}</span>`
-      : `${esc(tName(t))} <span class="m">${t.type?esc(kname(t.type))+" · ":""}${t.page==null?"not on a page":esc(pageName(t.page))}</span>`).join("<br>")
+      : `${esc(tName(t))} <span class="m">${t.type?esc(kname(t.type, t.id))+" · ":""}${t.page==null?"not on a page":esc(pageName(t.page))}</span>`).join("<br>")
     : (b.glob && G_ACTS[a.id] && !(a._g && a._g.ro)? '<span class="m">'+esc(a.subj||"")+'</span>' : b.glob? '<span class="m">'+esc(a.subj||"")+' · the editor cannot change this kind of action: it stays as it is</span>' : '<span class="m">acts on the whole project (no widget)</span>');
   const ro = !!(a._g && a._g.ro);
   const words = API.words ? API.words(a) : "";   // the line a folded action shows in the Actions tab; the settings it covers get no raw chip
@@ -1324,7 +1326,7 @@ function renderNewShapeSide(id){
 }
 function renderWidgetSide(key){
   const T=allT[key], ws=widgetState(T), sd=$("side");
-  let h=`<h3>${esc(tLabel(T))}</h3><div class="kv"><div>Kind</div><div>${esc(kname(T.kind))}${T.cell!=null?" of "+esc(kname(T.parentKind)):""}</div><div>Page</div><div>${esc(T.page.n+" "+T.page.name)}</div>${groupOf("w",key)?`<div>Group</div><div>⛓ ${esc(groupOf("w",key).name)}</div>`:""}</div>`;
+  let h=`<h3>${esc(tLabel(T))}</h3><div class="kv"><div>Kind</div><div>${esc(kname(T.kind, T.id))}${T.cell!=null?" of "+esc(kname(T.parentKind)):""}</div><div>Page</div><div>${esc(T.page.n+" "+T.page.name)}</div>${groupOf("w",key)?`<div>Group</div><div>⛓ ${esc(groupOf("w",key).name)}</div>`:""}</div>`;
   if (T.cell!=null) h+=`<div class="note">Each ${T.kind==="slice"?"slice":"cell"} counts as its own target here. How Loopy stores a mapping to one cell is not known yet (your file only maps whole widgets) – probe.${T.kind==="slice"?" 8 slices = assumed.":""}</div>`;
   ws.warn.forEach(w=>h+=`<div class="warnl">${esc(w)}</div>`);
   h+=`<h4>On-screen actions</h4>`+((T.gestures||[]).length? T.gestures.map(g=>`<div class="card">${esc(g)}</div>`).join("") : '<div class="hint">none</div>');

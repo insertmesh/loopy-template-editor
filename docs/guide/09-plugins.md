@@ -86,7 +86,7 @@ A copy always starts from the plugin's **saved** state (for example a Loopy pres
 - **AUv3 instrument:** select it (Library or "Instruments in this file"), choose **Plays into colour**, click **Add instrument**. You get a new instrument strip with its own copy of the plugin state.
 - **MIDI plugin** (for example Scaler 3): choose what it **Drives** (an instrument or a colour), pick the target, click **Add MIDI plugin**. It can drive an instrument you just added.
 
-> **Effects on a new instrument:** save once first. The new instrument gets its real ID at the save; after that you can add effects to it and save again.
+> **Effects on a new instrument:** add them right away; the instrument and its effects are written in the same save.
 
 ## Copies or shared?
 
@@ -109,7 +109,7 @@ It writes only the library files in the editor's `plugins` folder, never a proje
 
 ## Related
 
-- Swap one plugin for another everywhere: [Find & replace, type Plugin](10-find-replace-and-bulk-tools.md#replace-for-plugin).
+- Swap one plugin for another everywhere: [Find & replace, type Plugin](10-find-replace-and-bulk-tools.md#plugins).
 - Effect buttons in the layout, sends and routing: [Mixer](06-mixer.md).
 - Technical notes: [plugin library format](../file-format/plugin-library.md), [presets](../file-format/presets.md).
 
