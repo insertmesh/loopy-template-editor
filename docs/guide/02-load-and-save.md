@@ -25,11 +25,10 @@ When you open a project that is not from build 725, the editor compares how it i
 | Top bar | What it means | What you can do |
 |---|---|---|
 | **build 725 ✓** | Loopy Pro 2.0.5 | Everything |
-| **build … · saves as a new file** | Built as expected. New things the editor does not know (object types, settings, actions) are listed; they stay in the file exactly as they are | Edit everything, then **Save new version** or **Save as new project**. **Save project** is off |
+| **build … ✓** (not 725) | Built as expected. New things the editor does not know (object types, settings, actions) are listed; they stay in the file exactly as they are | Everything. **Save project** puts the old file into the archive folder first |
 | **build … · view only** | Something the editor needs is missing or built differently | Look at it. Nothing can be saved |
 
-- The file you opened is never changed, moved or put into the archive folder.
-- The new file is still a project of that Loopy version, so the next save makes a new file again (`Rig_v0.51`, `Rig_v0.52` …). Delete the ones you don't need yourself.
+- The saved file is still a project of that Loopy version.
 - If a change would damage something the editor does not know, that change is left out and listed, or the save stops.
 
 ## Edit, apply, save: one sequence on every page
@@ -54,7 +53,7 @@ Click a line in the Changes list: the right panel stays open, the editor goes to
 The **✕** on a line in the Changes list removes that change. If later changes depend on it (for example a page you made and then renamed, or a widget that got actions), the editor first lists which changes go with it. **Ctrl+Z** brings everything back.
 
 ### If the page closes or crashes
-The editor keeps your working edits, the applied changes and their times in this browser, per project file (an automatic backup). After a reload or crash they come back by themselves. Only when the project file has changed in the meantime does the editor ask first (**Restore** / **Discard**). After a successful save everything starts clean from the saved file.
+The editor keeps your working edits, the applied changes and their times as an automatic backup, per project file: in this browser and in a file on your PC (`%LOCALAPPDATA%\LoopyTemplateEditor\backups`). After a reload or crash, or when the browser's storage is empty, they come back by themselves. Only when the project file has changed in the meantime does the editor ask first (**Restore**, **Discard the backup** or **Decide later**); a change that no longer fits the file stays listed in Changes, where you can remove it. **Restore auto-backup** in the top bar also lists older states. If a backup cannot be written, the editor says **Backup not written**.
 
 A session saved with the old **Save session** button is offered once for the project you open (**Load it** / **Not now** / **Delete it**). If you say "Not now" it stays in this browser and the Changes tab shows **Old saved session…**.
 
@@ -77,13 +76,13 @@ New pages, colours, clips, widgets and plugins get their real id when you save. 
 If nothing at all has changed, **Save project** only says "Nothing to write".
 
 ### What the editor checks on every save
-1. **Build check:** the file is build 725, or a project of another Loopy version that is built as expected and is saved into a new file.
-2. **Stale check:** the file is exactly the one the editor loaded. If someone (or a sync app) changed it meanwhile, the whole save is stopped and the editor offers **Reload**. Your changes stay in the page and in the automatic browser backup.
+1. **Build check:** the file is build 725, or a project of another Loopy version that is built as expected.
+2. **Stale check:** the file is exactly the one the editor loaded. If someone (or a sync app, or another tab) changed it meanwhile, the whole save is stopped and the editor offers **Reload**. Your changes stay in the page and in the automatic backup.
 3. **Archive copy** of the current file.
 4. **Write** into a temporary file.
 5. **Validate** the temporary file. Only if every check passes does it replace your project. If anything fails, your project stays untouched.
 
-**What stops a whole save** (nothing is written, your changes stay): the file changed on disk since you loaded it, a project of another Loopy version that is view only (or that would be overwritten), and the checks that protect the file itself (a new row that would miss keys Loopy needs, a plugin state that cannot be copied, a page's widget list in an unknown layout, deleting the last page, a colour that is still used, an empty new controller profile, and the final validation of the finished file). Everything else only costs the one item.
+**What stops a whole save** (nothing is written, your changes stay): the file changed on disk since you loaded it, a project of another Loopy version that is view only (or that would be overwritten), and a result that fails its own check. A single change that cannot be written is left out instead: everything else is saved, the change is named with the reason and stays in **Changes**.
 
 ### The archive folder
 Every save of a project makes one copy of the unedited file in `archive\` next to it, named `<name>_<date>_<time>`. The editor keeps the 5 newest per project (versions of one project share the 5). Older `<name>_vX.Y` files in that folder are never deleted automatically.

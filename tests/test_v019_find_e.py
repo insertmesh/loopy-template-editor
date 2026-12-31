@@ -1,7 +1,7 @@
 r"""v0.19 build E: Find & replace, plugin replace (TE-104 Replace: line with 3 choices, parameter table, shared instance; TE-105 'parameter not known yet').
 Run: py -3 -I -X utf8 test_v019_find_e.py [project with instruments]. Page side: v019_find_e_harness.js (node, real page, stub DOM).
 Writer side: a merge, a plugin swap and two instrument swaps staged in the page, saved through the real writer on temp copies, read back,
-and the saved files opened again in the page. The instrument project (default TEMPLATES\Base\Editor_Base.lpproj, or the argument, or env TE_BASE_PROJECT)
+and the saved files opened again in the page. The instrument project (the argument, or the kept reference project in env TE_BASE_PROJECT)
 is needed for the instrument part; without it that part is skipped. Temp copies only."""
 import json
 import os
@@ -20,7 +20,7 @@ import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 
 SOURCE = HERE / "samples" / "TE_Demo.lpproj"
-cands = [sys.argv[1] if len(sys.argv) > 1 else None, os.environ.get("TE_BASE_PROJECT"), HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj"]
+cands = [sys.argv[1] if len(sys.argv) > 1 else None, os.environ.get("TE_BASE_PROJECT"), HERE / "samples" / "reference.lpproj"]
 BASE = next((Path(c) for c in cands if c and Path(c).exists()), None)
 if BASE:                                                    # the instrument scenarios are written for the plugins of Editor_Base
     import plugin_lib

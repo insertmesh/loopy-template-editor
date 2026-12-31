@@ -24,7 +24,7 @@ import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 
 SOURCE = HERE / "samples" / "TE_Demo.lpproj"
-BASE = os.environ.get("TE_BASE_PROJECT") or str(HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj")
+BASE = os.environ.get("TE_BASE_PROJECT") or str(HERE / "samples" / "reference.lpproj")
 EXTRA = sys.argv[1:] + [x for x in [os.environ.get("TE_MIDI_PROJECT")] if x]
 fails, total = [], 0
 

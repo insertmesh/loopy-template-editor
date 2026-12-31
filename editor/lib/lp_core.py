@@ -29,6 +29,9 @@ import lp_names  # noqa: E402  (v0.19 TE-94: names, never object numbers)
 import structure_check  # noqa: E402  (v0.20.007 TE-143: projects of other Loopy versions)
 
 SUPPORTED_BUILD = "725"            # Loopy Pro 2.0.5 (build 725): the build the format is known from; other builds: see read_project / may_save
+# True: a project of another build that passes the structure check may be overwritten too (the old file goes to the archive first,
+# as for 725). False: such a project is only ever saved into a new file.
+OVERWRITE_NEWER_BUILDS = True
 PROFILE = "Control Profile.lpcontrolprofile/Internal.Internal.controllerprofile"
 WIDGET_TYPES = {"ButtonWidget": "button", "SliderWidget": "slider", "SteppedDialWidget": "steppeddial",
                 "ButtonGridWidget": "buttongrid", "XYPadWidget": "xypad", "ClipSlicerWidget": "clipslicer",
@@ -42,9 +45,13 @@ class PushError(Exception):
 
 
 class HardStop(PushError):
-    """A check whose failure means writing could damage the project file (STOP_ERRORS.md category A, or "Keep stop"):
-    the whole save stops, nothing is written. Every other PushError only costs the one item that raised it (the save
-    skips that item and writes the rest; see save_resilient.py)."""
+    """A check whose failure means the item's own write could damage the project file (STOP_ERRORS.md category A, or "Keep
+    stop"): that item is never written. The save leaves the whole item out, keeps the row it would have touched byte for byte
+    and writes the rest, like for every other PushError (see save_resilient.py)."""
+
+
+class WholeStop(HardStop):
+    """The written file would be damaged as a whole, whatever item is left out: nothing is written."""
 
 
 class Gone(PushError):
@@ -209,7 +216,7 @@ def read_project(path):
         p.check = structure_check.run(p.zip, p.token["sha256"])
         if not p.check["ok"]:                                        # view-only: the readers get what could be read; no save accepts this project
             p.zip = structure_check.view_copy(p.zip, _import_folder() / f"{p.name}.{p.token['sha256'][:16]}.view.lpproj")
-    p.saves = "all" if p.check is None else "new" if p.check["ok"] else "none"
+    p.saves = "all" if p.check is None else "none" if not p.check["ok"] else "all" if OVERWRITE_NEWER_BUILDS else "new"
     with zipfile.ZipFile(p.zip) as z:
         p.names = z.namelist()
         sqlite_bytes = z.read("Project.sqlite")
@@ -229,14 +236,15 @@ def read_project(path):
 
 
 def may_save(p, new_file):
-    """The build check of every save. Build 725: always. Another build that passed the structure check: only into a new file.
+    """The build check of every save. Build 725: always. Another build that passed the structure check: only into a new file
+    (OVERWRITE_NEWER_BUILDS: any save).
     Another build that did not pass: never. Raises PushError, or returns the line for the result."""
-    if p.saves == "all":
+    if p.saves == "all" and p.check is None:
         return f"Build check: Loopy Pro build {p.build} - supported"
     if p.saves == "none":
         raise PushError(f"Build check failed: this project comes from Loopy Pro build {p.build} and is built differently ("
                         + "; ".join(p.check["failures"][:3]) + (" …" if len(p.check["failures"]) > 3 else "") + "). It is view-only. Nothing written.")
-    if not new_file:
+    if not new_file and p.saves != "all":
         raise PushError(f"Build check failed: this project comes from Loopy Pro build {p.build}; it can only be saved into a new file "
                         "(Save new version or Save as new project). Nothing written.")
     u = p.check["unknown"]

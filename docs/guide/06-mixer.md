@@ -25,11 +25,11 @@ Good to know:
 
 | Control | Drag | Double-click |
 |---|---|---|
-| Fader | up / down (hold **Shift** for fine steps) | back to 0 dB |
+| Fader | up / down (hold **Shift** for fine steps) | back to 0 dB (also: right-click the fader, **Reset to 0 dB**; a line marks 0 dB) |
 | Balance | left / right (**Shift** = fine) | centre |
 | Send dial | up / down (**Shift** = fine) | switches between 0 % and 100 % |
 
-For exact numbers, click the strip name: the **Mixer** tab on the right shows number fields for gain, balance, mute and solo. For hardware and plugin inputs it also has **Monitor on**; this is saved with the project. (**Mute position = Input** is not saved yet.)
+For exact numbers, click the strip name: the **Mixer** tab on the right shows number fields for gain, balance, mute and solo. Gain and volume fields are in dB (-60 or lower = silent, **−∞**; at most +24), each with a slider below it; right-click the slider for **Reset to 0 dB**. Hardware and plugin inputs also have **Input gain** and **Monitor on**; these are saved with the project. (**Mute position = Input** is not saved yet.)
 
 ## Effects
 
@@ -42,7 +42,7 @@ For exact numbers, click the strip name: the **Mixer** tab on the right shows nu
 
 A link mark with a number (🔗N) means one effect is shared by N strips: on/off and every setting apply everywhere. Letters after a name (A, B…) tell instances apart.
 
-**Plugin letters.** Like Loopy, the editor gives each separate copy of the same plugin a letter: **A, B, C…**. This works for effects, AUv3 instruments and MIDI plugins. A plugin that exists only once has no letter. A shared use (one instance on several strips) is one copy, so it shows the same letter everywhere. The letters are the same in the mixer, the Chains view, the action target lists, the plugin parameter lists, Find & replace, the plugin swap windows, the controller mapping targets and the Changes list. In the pickers an effect also shows where it sits: the colour, bus, input or main output, pre- or post-fader, and **shared by N** when several strips use it. The letters are only for display: the file and the action targets keep the stored ids. The file itself stores no letter. The editor numbers the copies in the order of their ids in the file; Loopy may number them differently (not confirmed on the iPad).
+**Letters after names.** Like Loopy, the editor shows a letter, **A, B, C…**, after names that belong together: separate copies of the same effect, AUv3 instruments or MIDI plugins made by the same plugin, and hardware inputs that use the same input channels (also when their names differ). One that is alone in its group has no letter. A shared use (one instance on several strips) is one copy, so it shows the same letter everywhere. The letters are the same in the mixer, the Chains view, the action target lists, the plugin parameter lists, Find & replace, the plugin swap windows, the controller mapping targets and the Changes list. In the pickers an effect also shows where it sits: the colour, bus, input or main output, pre- or post-fader, and **shared by N** when several strips use it. The letters are only for display: the file and the action targets keep the stored ids. The file itself stores no letter, and the **Name** field shows the name as stored, without it. The editor letters them in the order they were created.
 
 **A swapped plugin** (the **Plugin** list of an effect, or [Find & replace](10-find-replace-and-bulk-tools.md)) is shown under its new name everywhere as soon as it is swapped, before you save. **Ctrl+Z**, or removing its line in the Changes list, brings the old one back.
 
@@ -60,7 +60,8 @@ Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
 ## Sends, destinations, sources
 
 - **＋ in the Sends row:** send this strip to a bus, or **＋ New bus…**.
-- Right-click a send to rename it, move it to another slot, copy/paste the send order of a strip, set the **Send position**, or **🗑 Delete send**.
+- Right-click a send to rename it, move it to another slot, **Copy send** (or **Copy sends** for several selected), copy/paste the send order of a strip, set the **Send position**, or **🗑 Delete send**.
+- **Copy all sends** and **Paste sends** are in the menu of a strip, of a send and of the Sends row. The **Mixer** tab has the same two as buttons, **Copy sends** (the selected sends, or all sends of the selected strip) and **Paste sends**. **Paste sends** (also with several strips selected) adds the copied sends, with level and position, after the ones a strip has. A send to a bus the strip already sends to takes the copied settings and stays where it is. A bus gets no send to itself. Effects stay as they are.
 - **Send moves** (top bar of the mixer) decides what happens to actions when you reorder sends: **A · actions keep slot number** or **B · actions follow the bus**.
 - **＋ in Destinations** picks where a strip plays to (main output, a colour, a bus).
 - **＋ in Sources** picks what a colour records from (an input, or another colour to resample).
@@ -69,6 +70,7 @@ Click **＋** at the end of a Pre-fader FX or Post-fader FX row:
 
 ![Right-click menu of a strip](../images/mixer/strip-menu.png)
 
+- **Select:** a click anywhere on a strip selects it, also on its fader, balance, mute, solo or another of its controls, which do their job as well. The mixer does not scroll on a click; a strip you jump to from somewhere else is scrolled into view when it is out of sight.
 - **Reorder:** drag a strip name onto another strip in the same section, or use **◀ Move left / Move right ▶**.
 - **Right-click a strip name** for: select, move, add a clip (colours), show/hide its button (inputs, instruments), delete, copy/paste send order.
 - **Main output** can't be deleted.
@@ -92,7 +94,7 @@ Right-click → **Delete**. Save removes it from the project, together with its 
 ### Copy strips
 Right-click the name of a hardware input, AUv3 instrument, MIDI plugin or bus. With several strips selected, the entries work on all of them.
 
-- **Duplicate…** asks for the number of copies and places them right after the original ("SlimBass 2", "SlimBass 3").
+- **Duplicate…** asks for the number of copies and places them right after the original. A copied bus gets a letter in its name ("Rev B", "Rev C"); a copied hardware input, instrument, MIDI plugin or effect keeps its name, and the letters the editor and Loopy show tell the copies apart.
 - **Copy strip** and **Paste strip** do the same in two steps. **Paste strip** is also in **＋ Add ▾**.
 - **Paste effects and sends** replaces the effects and sends of the strips you paste on. A send to a bus the strip already sends to stays the same send, so actions on it keep working. If something else uses an effect or send that goes, the editor asks first.
 
@@ -149,6 +151,6 @@ Every hardware input, AUv3 instrument, effect and MIDI plugin has an **eye** but
 
 ## Not known yet
 
-Some values have never been checked against Loopy. The Mixer tab lists them under **NOT KNOWN YET [U]**: the exact fader range (shown −60 … +12 dB), the send position numbers, whether new effects need a full plugin state, and what Loopy does with clips of a deleted colour. Check such changes on the iPad.
+Some values have never been checked against Loopy. The Mixer tab lists them under **NOT KNOWN YET [U]**: the exact fader range (shown −60 … +24 dB), the send position numbers, whether new effects need a full plugin state, and what Loopy does with clips of a deleted colour. Check such changes on the iPad.
 
 Next: [Controllers](07-controllers.md)

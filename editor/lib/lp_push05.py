@@ -49,7 +49,7 @@ import lp_plist
 import lp_names
 import lp_targets
 import mx_delete
-from lp_core import PushError, HardStop, Gone, NothingToWrite, ref, refs, WIDGET_TYPES
+from lp_core import PushError, HardStop, WholeStop, Gone, NothingToWrite, ref, refs, WIDGET_TYPES
 import hw_set  # 21_controller_remap R3
 RE_RETRIG = re.compile(r"^(?:[a-z]:)?[89abc][0-9a-f][0-7][0-9a-f](?:[0-7][0-9a-f])?(?:#[0-9a-f]+)?$")   # v0.19 build F: a controller trigger as the page writes it
 import profile_ops  # 21_controller_remap R4
@@ -361,15 +361,15 @@ def _clip_rows(tid, O):
 # mixer model reads) + the T04 sample (which keys each type actually has). Loopy omits false/zero values,
 # so a missing key is ADDED rather than refused. Everything else is refused, so nothing is dropped silently.
 MX_PATCH_TYPES = {
-    "Group":               {"gain", "balance", "muted", "solo", "name", "pre", "post", "color"},   # 2026-12-15: colour of a colour group
+    "Group":               {"gain", "balance", "muted", "solo", "name", "pre", "post", "color", "volume"},   # 2026-12-15: colour of a colour group
     "AudioBus":            {"gain", "balance", "muted", "solo", "name", "pre", "post"},
-    "MasterOutputChannel": {"gain", "balance", "muted", "solo", "pre", "post"},
+    "MasterOutputChannel": {"gain", "balance", "muted", "solo", "pre", "post", "tracksGain"},
     "HardwareAudioSource": {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor",
-                            "inputConf", "mutedAuto"},   # 2026-11-22 dummy iPad-mic inputs (shape: #11208)
-    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "pre", "post", "hidden", "monitor", "blobFrom", "lib"},   # blobFrom / lib: the instrument itself is swapped (Find & replace)
+                            "inputConf", "mutedAuto", "inputGain"},   # 2026-11-22 dummy iPad-mic inputs (shape: #11208)
+    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor", "blobFrom", "lib", "inputGain"},   # blobFrom / lib: the instrument itself is swapped (Find & replace)
     "KeyboardMIDISource":  {"gain", "muted", "solo", "hidden"},
     "CoreMIDISource":      {"gain", "muted", "solo", "name", "hidden"},
-    "PluginMIDISource":    {"gain", "muted", "solo", "hidden", "blobFrom", "lib"},
+    "PluginMIDISource":    {"gain", "muted", "solo", "name", "hidden", "blobFrom", "lib"},
     "GroupMIDISource":     {"gain", "muted", "solo", "hidden"},
     "AudioBusSend":        {"amount", "pos", "bus"},
     "Effect":              {"on", "hidden", "blobFrom", "dropResource", "lib"},
@@ -377,13 +377,15 @@ MX_PATCH_TYPES = {
 MX_FILE_KEY = {"gain": "gain", "balance": "balance", "muted": "muted", "solo": "solo", "on": "enabled",
                "amount": "amount", "pos": "position", "bus": "bus",
                "pre": "preFaderEffects", "post": "postFaderEffects", "hidden": "hidden",
-               "monitor": "monitor", "inputConf": "inputConfigurations", "mutedAuto": "mutedAutomatically", "color": "color"}   # 2026-11-22 stage 06 routing: input monitoring on/off
-MX_RANGE = {"gain": (0.0, 16.0), "balance": (-1.0, 1.0), "amount": (0.0, 1.0)}
+               "monitor": "monitor", "inputConf": "inputConfigurations", "mutedAuto": "mutedAutomatically", "color": "color",
+               "volume": "volume", "inputGain": "inputGain", "tracksGain": "tracksGain"}   # 2026-11-22 stage 06 routing: input monitoring on/off
+MX_GAINS = ("gain", "volume", "inputGain", "tracksGain")   # linear factors: 0 = silent, 15.8489 = +24 dB
+MX_RANGE = {**{k: (0.0, 16.0) for k in MX_GAINS}, "balance": (-1.0, 1.0), "amount": (0.0, 1.0)}
 
 
 def _name_key(typ, d):
-    """The file key a strip's display name lives in (Group/MIDI: name; bus / hardware input: title)."""
-    if typ in ("AudioBus", "HardwareAudioSource"):
+    """The file key a strip's display name lives in (Group/MIDI device: name; bus / hardware input / AUv3 instrument / MIDI plugin: title)."""
+    if typ in ("AudioBus", "HardwareAudioSource", "PluginAudioSource", "PluginMIDISource"):
         return "title"
     return "name" if "name" in d else ("title" if "title" in d else "name")
 
@@ -747,10 +749,62 @@ def _map_vals(v, mapping):
     return v
 
 
+RE_PAGE_UID = re.compile(r"(?:mx|new|np|pg|col)\d+q?")   # the page's ids of things that have no number yet
+
+
+def _drop_dead_new(p, payload):
+    """Actions and bindings that point at a NEW thing which is not in this payload at all (it was deleted again before the save)
+    are treated like those pointing at a deleted existing thing: the target goes, an action with no target left goes, and every
+    one of them is named. -> (payload, [a line per action that changed]).
+    A uid the whole payload does create (payload["newUids"]) but this plan does not is left alone: that item was skipped, and
+    what needs it is skipped with it and stays pending."""
+    add = (payload.get("mixer") or {}).get("add") if isinstance(payload.get("mixer"), dict) else None
+    known = {str(u) for u in (payload.get("newUids") or [])} | {str(k) for k in (add or {})}
+    known |= {str(x.get("uid")) for k in ("create", "added") for x in (payload.get(k) or []) if isinstance(x, dict)}
+    dead = lambda t: any(u not in known for u in _uid_tokens(t))
+    lines = []
+
+    def fix(a, who):
+        if not isinstance(a, dict):
+            return a
+        if dead([a.get("p"), a.get("x")]):
+            lines.append(f"{who}: {a.get('act') or 'action'} removed, it uses something new that was deleted again")
+            return None
+        sub = a.get("subj")
+        if not dead(sub):
+            return a
+        left = ",".join(piece for piece, _, i, _ in lp_targets.parse(sub) if i and not (RE_PAGE_UID.fullmatch(i) and i not in known))
+        lines.append(f"{who}: {a.get('act') or 'action'} " + ("has one target less" if left else "removed")
+                     + ", it pointed at something new that was deleted again")
+        return dict(a, subj=left) if left else None
+
+    out = dict(payload)
+    actions = {}
+    for key, entries in (payload.get("actions") or {}).items():
+        who = "actions of " + (save_resilient._obj_name(p, key) if str(key).isdigit() else "a new widget")
+        if isinstance(entries, list):
+            entries = [dict(e, a=[y for y in (fix(a, who) for a in e.get("a") or []) if y is not None]) if isinstance(e, dict) else e
+                       for e in entries]
+        actions[key] = entries
+    if actions:
+        out["actions"] = actions
+    hw = []
+    for e in payload.get("hw") or []:
+        if isinstance(e, dict) and isinstance(e.get("actions"), list):
+            e = dict(e, actions=[y for y in (fix(a, "controller mapping") for a in e["actions"]) if y is not None])
+        elif isinstance(e, dict) and dead(e.get("subj")):
+            x = fix({"subj": e.get("subj"), "act": "controller mapping"}, "controller mapping")
+            e = dict(e, subj=x["subj"]) if x else dict(e, **{"del": True})
+        hw.append(e)
+    if hw:
+        out["hw"] = hw
+    return out, lines
+
+
 def _uid_tokens(v):
     """Every '#<editor uid>' (new3, np4, pg1, new3q) left inside a value = a new object's uid that was not mapped."""
     if isinstance(v, str):
-        return [u for u in lp_targets.uids(v) if re.fullmatch(r"(?:new|np|pg)\d+q?", u)]
+        return [u for u in lp_targets.uids(v) if RE_PAGE_UID.fullmatch(u)]
     if isinstance(v, list):
         return [t for x in v for t in _uid_tokens(x)]
     if isinstance(v, dict):
@@ -998,6 +1052,8 @@ def restore(v, refv, path, act, tm):
             return float(v)
         if t is int and float(v).is_integer():
             return int(v)
+        if t is None and path in ("Parameters/Constant", "Parameters/Constant Alternate"):   # no example in this project: Loopy stores a decimal number
+            return float(v)
         return int(v) if isinstance(v, int) else float(v)
     if isinstance(v, list):
         out = []
@@ -1010,6 +1066,15 @@ def restore(v, refv, path, act, tm):
             raise PushError(f"action {act!r} has parameters the editor could not read; refusing to write it")
         return {k: restore(x, refv.get(k) if isinstance(refv, dict) else None, path + "/" + k, act, tm) for k, x in v.items()}
     raise PushError(f"unsupported value {v!r} in action {act!r}")
+
+
+# actions whose value is a volume or gain in dB (action_options_page.js: teValKind)
+DB_ACTIONS = ("Master Volume", "Adjust Metronome Volume")
+DB_PARAMETER_ACTIONS = ("Track Parameter", "Group Parameter", "Audio Source Parameter", "Audio Bus Parameter")
+
+
+def _db_action(act, params):
+    return act in DB_ACTIONS or (act in DB_PARAMETER_ACTIONS and params.get("Parameter") in (None, "Volume", "Gain", "Input Gain"))
 
 
 def build_action(a, entry_b, orig, tm):
@@ -1032,7 +1097,10 @@ def build_action(a, entry_b, orig, tm):
             break
     d = mx_delete.clean(copy.deepcopy(src)) if src else {}
     d["Identifier"] = act
-    d["Parameters"] = restore(a.get("p") or {}, (src or {}).get("Parameters"), "Parameters", act, tm)
+    params = dict(a.get("p") or {})
+    if _db_action(act, params):   # silent: the page has no -Infinity, it sends null
+        params.update({k: float("-inf") for k in ("Constant", "Constant Alternate") if k in params and params[k] is None})
+    d["Parameters"] = restore(params, (src or {}).get("Parameters"), "Parameters", act, tm)
     subj = a.get("subj")
     if subj:
         d["Subject"] = str(subj)
@@ -2121,7 +2189,14 @@ def make_plan(p, payload):
     """TE_NEW_FX_IN_ACTIONS: an action or controller binding may target a NEW effect of this same save by its
     provisional id ("#<id>"). The real id is only known once the mixer part is planned, so the plan is built once to
     learn it, the targets are rewritten, and the plan is built again."""
-    pl = _make_plan(p, payload)
+    payload, dead_lines = _drop_dead_new(p, payload)
+    try:
+        pl = _make_plan(p, payload)
+    except NothingToWrite as ex:
+        if getattr(ex, "pl", None) is not None:
+            ex.pl.notes.extend(dead_lines)
+        raise
+    pl.notes.extend(dead_lines)
     add = (payload.get("mixer") or {}).get("add") or {}
     fx = {k: v for k, v in pl.mx_added.items() if (add.get(k) or {}).get("t") == "Effect"}
     used = {k: v for k, v in (payload.items()) if k in ("actions", "hw")}
@@ -2129,8 +2204,9 @@ def make_plan(p, payload):
     if mapped == used:
         return pl
     pl = _make_plan(p, dict(payload, **mapped))
+    pl.notes.extend(dead_lines)
     if any(pl.mx_added.get(k) != v for k, v in fx.items()):
-        raise HardStop("mixer: the new effects did not get the same ids twice. Nothing written.")
+        raise WholeStop("mixer: the new effects did not get the same ids twice. Nothing written.")
     return pl
 
 
@@ -2443,7 +2519,9 @@ def _make_plan(p, payload):
                 pl.lines.append(_snap_line(f"#{nid} {typ} {c.get('uid') or ''}".strip(), old_f, frj["_value"]))
         if c.get("copy") is None:
             raw = json.dumps(js, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        json.loads(raw)
+        row = json.loads(raw)
+        if typ == "HardwareAudioSource" and row.get("monitor") is True and row.get("monitorWithSpeakerOutput") is not True:
+            raw = _set_field(raw, "monitorWithSpeakerOutput", "true")   # without it Loopy shows the monitoring as off
         pl.sql_new[nid] = (typ, raw)
         if typ in COPY_STRIPS:
             if c.get("lists"):
@@ -2927,7 +3005,7 @@ def _make_plan(p, payload):
                         acts.append(build_action(a, e.get("b"), orig, tm))
                     for a in acts:      # G1 guard: a target must be a real id (#123, #123:param)
                         for tok in [x.strip() for x in str(a.get("Subject") or "").split(",")]:
-                            if tok.startswith("#") and not re.match(r"^#\d+(?::|$)", tok):
+                            if (tok.startswith("#") and not re.match(r"^#\d+(?::|$)", tok)) or _uid_tokens(tok):
                                 raise HardStop(f"#{oid}: the action target {tok!r} is not a real target - a new "
                                                 "object's uid has to be mapped to its id first. Nothing written.")
                     b_idx = e.get("b")
@@ -3238,6 +3316,8 @@ def _make_plan(p, payload):
             else:
                 fk = _file_key(typ, O[oid][1], mk)
                 new = _set_field(new, fk, _patch_text(typ, O[oid][1], mk, value, O))
+                if mk == "monitor" and value is True and typ == "HardwareAudioSource":   # switched on: Loopy also wants this key
+                    new = _set_field(new, "monitorWithSpeakerOutput", "true")
                 parts.append(f"{mk} {O[oid][1].get(fk)!r} → {value!r}")
         if new != cur:
             if oid in pl.sql_new:
@@ -3777,6 +3857,7 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
             pl, skipped = pl2, skipped2
             steps = [x for x in steps if not x.startswith(("Write ", "Controller profiles", "Delete colours"))]
             steps.append(f"One item made the finished file fail its check and was left out ({first[:120]}); the rest was checked again as a whole")
+            tmp_out.unlink(missing_ok=True)   # else the writer keeps a copy of the failed attempt in _backups beside the project
             _write_temp(src, tmp_out, work, pl, steps)
             problems = validate(src, tmp_out, p, pl)
         if problems:
@@ -4303,7 +4384,7 @@ def validate(src, new, p, pl):
                     continue      # consumed by blobFrom
                 fk = _file_key(typ, p.objs[oid][1], mk)
                 got = d.get(fk)
-                if mk in ("gain", "balance", "amount"):
+                if mk in MX_GAINS + ("balance", "amount"):
                     ok = isinstance(got, (int, float)) and not isinstance(got, bool) and abs(float(got) - float(value)) < 1e-6
                 elif mk in ("muted", "solo", "on", "hidden"):
                     ok = got is bool(value)

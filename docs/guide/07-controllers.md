@@ -61,7 +61,7 @@ You change only the **Active profile**. The other profiles you tick in **View pr
 1. Click the control.
 2. In the panel, click **＋ Assign press → widget or action** (the text follows the gesture).
 3. Click the widget on the page, or search for it in the panel.
-4. Choose the **Widget action** (buttons: Press, Release, Long Press, Hold, Double-Tap, Toggle; sliders and dials: Value).
+4. Choose the **Widget action** (buttons: Press, Release, Long Press, Press/Release, Double-Tap, Toggle; sliders and dials: Value).
 
 **Map tool (faster for many):** choose **⇄ Map**, click a control, then its widget (or the other way round). Shift+click several, then press **Map N** (or Enter).
 

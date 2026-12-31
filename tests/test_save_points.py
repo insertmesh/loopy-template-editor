@@ -168,7 +168,7 @@ try:
     print("4. Trim to the newest 2")
     w = fresh(SONG, "trim")
     r = push(w, {"savepoints": {"keep": 2, "remove": 3}})
-    ck("a wrong count is refused, nothing written", not r["ok"] and "confirmation" in r.get("error", "") and sha(w) == song_sha, r.get("error", "")[:80])
+    ck("a wrong count is left out and named, nothing written", r["ok"] and r.get("nothing") and "confirmation" in str(r.get("skipped")) and sha(w) == song_sha, str(r)[:200])
     r = push(w, {"savepoints": {"keep": 2, "remove": 2}})
     c, b = content(w), stored(w)
     ck("the 2 newest are kept, byte-identical", r["ok"] and [x["id"] for x in points(w)] == IDS[2:] and

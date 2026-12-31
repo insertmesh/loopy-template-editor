@@ -39,6 +39,7 @@ In Setup the screen has four parts:
 - **Click** a widget to select it. The right panel shows its name, colour, position and size.
 - **Shift+click** or **Ctrl+click** adds more widgets to the selection.
 - **Drag a box** on empty space to select everything inside it.
+- **Selection type** (top bar, next to Redo) switches between **Select** and **Marquee select**. With **Marquee select** on, a drag draws the box also when it starts on a widget or on a resize corner, so nothing moves; a click without a drag still selects. Shift and Ctrl work as usual.
 
 ## Move and resize
 

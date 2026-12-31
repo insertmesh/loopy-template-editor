@@ -63,15 +63,15 @@ const teMx = {back: null};
   ["cv2", "plroot"].forEach(id => { const e = document.getElementById(id); if (e && window.MutationObserver) new MutationObserver(teMxSync).observe(e, {attributes: true, attributeFilter: ["style", "class"]}); });
   teMxSync();
 })();
-/* ---- v0.20.007 (TE-143): a project of another Loopy version. TE.saves: "all" = build 725, nothing changes here; "new" = every save makes a new file;
+/* ---- v0.20.007 (TE-143): a project of another Loopy version. TE.saves: "all" = every save (another build: only the list of the check is added); "new" = every save makes a new file;
    "none" = view only. The server refuses the same things by itself (lp_core.may_save). A click on the file name lists what the check found. */
 (function(){
-  if (!TE.saves || TE.saves == "all") return;
+  if (!TE.saves || (TE.saves == "all" && !TE.check)) return;
   const $ = id => document.getElementById(id), view = TE.saves == "none", K = TE.check || {}, bad = K.failures || [], extra = K.unknown || [];
   const off = (id, title) => { const b = $(id); if (b){ b.disabled = true; b.title = title; } };
-  off("apply", view ? "View only" : "Not for this Loopy version: use Save new version or Save as new project");
+  if (TE.saves != "all") off("apply", view ? "View only" : "Not for this Loopy version: use Save new version or Save as new project");
   if (view) ["tesavever", "btnsaveas", "board"].forEach(id => off(id, "View only"));
-  else if ($("tesavever")) $("tesavever").title = "Save as the next version: the new file opens, the current file is not changed";
+  else if (TE.saves == "new" && $("tesavever")) $("tesavever").title = "Save as the next version: the new file opens, the current file is not changed";
   const chip = $("tefile");
   if (chip){
     chip.style.cursor = "pointer"; chip.title = "Build check";

@@ -16,7 +16,7 @@ An action is what Loopy does when you touch a widget: play a clip, mute a colour
 
 ## Gestures and actions
 
-Each widget reacts to **gestures**: Press, Release, Hold, Toggle, Double-Tap, a slider's Value… Each gesture runs a list of **actions**, top to bottom.
+Each widget reacts to **gestures**: Press, Release, Press/Release, Toggle, Double-Tap, a slider's Value… Each gesture runs a list of **actions**, top to bottom.
 
 - The chips under **Gestures** are the gestures that already have actions. The small number is how many.
 - **＋ gesture…** adds a gesture. The list first shows the gestures the Loopy manual names for this widget type. Gestures marked **⚠** are untested for this widget type, or the exact name Loopy writes is not known yet.
@@ -26,11 +26,11 @@ Typical gestures per widget:
 
 | Widget | Gestures |
 |---|---|
-| Button, Text | Press, Release, Hold, Toggle, Double-Tap, Long Press, Two-Finger Tap, swipes |
+| Button, Text | Press, Release, Press/Release, Toggle, Double-Tap, Long Press, Two-Finger Tap, swipes |
 | Slider, dial, rotary encoder | Value, Press, Release, Double-Tap, Two-Finger Tap |
 | Stepped dial | Select (one per step), Press, Release, Double-Tap, Two-Finger Tap, Retrigger |
-| Button grid, clip slicer | Press, Release, Hold, per cell |
-| XY pad | X-Value, Y-Value, Press, Release, Hold |
+| Button grid, clip slicer | Press, Release, Press/Release, per cell |
+| XY pad | X-Value, Y-Value, Press, Release, Press/Release |
 | Clip | Press, Two-Finger Tap, Long Press, swipes; plus follow actions (Begin Record, Finish Record, Play, Stop…) |
 
 ## Add an action
@@ -58,7 +58,7 @@ The **Target** list shows only what fits the action, for example **Specific clip
 ### Options
 - Options with a field are written to the file. Choices are shown in words, sends by their name (**Send → MON A**).
 - **Type** or **Action** of an action: every action with a mode shows its mode as words, taken from that action (for example a mute action: toggle, unmute, mute, or Mute on/off; solo: toggle, solo, unsolo). The file still gets the same number as before. A mode with no known words stays a number.
-- **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (offered only for the gestures Toggle and Long Press, and marked with a warning sign if an action has it with another gesture, because Loopy ticks none of its three options then). Solo, play, record and on/off actions: toggle, the one, the other, or the on/off of that action (**Solo on/off**, **Play/stop**, **Record on/off**, **On/off**). A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
+- **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (like every other on/off choice below, offered only for the gestures Toggle and Press/Release; an action that already has it with another gesture keeps it, is marked with a warning sign and is listed in the Problems tab). Solo, play, record and on/off actions: toggle, the one, the other, or the on/off of that action (**Solo on/off**, **Play/stop**, **Record on/off**, **On/off**). A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
 - A field called **… (code)** or **… (number)** holds a number whose meaning is not known.
 - **Only on the iPad:** lists settings Loopy has but the editor can't read yet. What the file holds stays as it is. If you really need one, look under **Raw values in the file** at the bottom of the card. That line is there only when a stored value has no name in the fields above, and lists only those values.
 - Don't guess values you don't understand. Leave them as Loopy wrote them.
@@ -110,6 +110,10 @@ Under **… → runs these actions**, next to Collapse all / Expand all:
 
 Each button is **one** **Ctrl+Z** step. Copies are independent of the originals, so changing one never changes the other. In an empty group only **Paste all** is available. The old **Delete all actions** button under the group is gone: **Remove all** does it per gesture, and the multi-widget view keeps **Delete all actions on these N**.
 
+## Volume, gain and balance values
+
+Volume and gain values are in dB, from -60 to +24. -60 or lower is silent and shown as **−∞** (you can type `-inf`); a higher value than 24 becomes 24. A **Change by** value is a plain step in dB. Every dB field has a slider below it with a line at 0 dB; right-click the slider for **Reset to 0 dB**. Balance is shown as **L100 … C … R100** (type `L40`, `C` or `R40`).
+
 ## Draft → Apply to draft → Save
 
 Action edits first sit in a **✎ Draft** for that widget (purple bar at the top). From there they follow the same sequence as every other edit:
@@ -139,6 +143,7 @@ Pasted actions are drafts: apply them. Gestures the target widget doesn't have a
 
 Select several widgets (Shift+click or drag a box). The Actions tab then shows **N widgets selected** with:
 - one **Gesture** picker for all of them,
+- **＋ gesture…** next to it: adds the chosen gesture, with its default action, to every selected widget that can have it and does not have it yet; a gesture that fits only some of them says **valid on N of M**,
 - every action with its target and options; a field that differs shows **mixed (N)** and **— keep each —**,
 - **＋ Add action to all N**, **Delete all actions on these N**, **Find & replace in these N…**, **Apply drafts → these N**.
 - **Change kind for all…** on each shared action: every widget that has it gets the new kind (for example Mute → Mute/Unmute Bus). The list is the same as the single-widget action list. **Timing** is kept; the **target** is kept when the new kind can take it, otherwise it becomes the new kind's default; options the new kind does not have (and direction codes such as "Type", which mean something else in another kind) are dropped. The toast and the **Changes** list say what was kept and dropped, by name.
@@ -156,7 +161,7 @@ Both are drafts, work on widgets of all pages, and are one **Ctrl+Z** step each.
 
 ## Problems tab
 
-The **Problems** tab lists three kinds of entries. Only **ghost** is a problem: its count is the number in the tab title, for example **Problems (3)**. The other two sit under **Worth a look** and are not counted anywhere.
+The **Problems** tab lists four kinds of entries. Only **ghost** is a problem: its count is the number in the tab title, for example **Problems (3)**. The others sit under **Worth a look** and are not counted anywhere.
 
 ![Problems tab](../images/actions/problems-tab.png)
 
@@ -165,10 +170,11 @@ The **Problems** tab lists three kinds of entries. Only **ghost** is a problem: 
 | ghost | an action points at something that was deleted | **Replace with…** or **Remove** |
 | no action (Worth a look) | touching the widget does nothing | **Delete these widgets** |
 | no on/off state (Worth a look) | a mute/solo button cannot show whether it is on | **Turn feedback on** or **Make it a Toggle** |
+| no on/off gesture (Worth a look) | an "on/off" action (**Mute on/off**, **Solo on/off**…) sits on a gesture other than Toggle or Press/Release | nothing: change the action or the gesture yourself |
 
-Each kind is a block that folds open and shut, with its count, one line on what it means, a **dots** box and **Fix all…**.
+Each kind is a block that folds open and shut, with its count, one line on what it means, a **dots** box and, except for no on/off gesture, **Fix all…**.
 
-- The **dots** box switches that kind's dots on the page. It never changes the list. The three boxes are remembered; at first, ghost is on and the other two are off.
+- The **dots** box switches that kind's dots on the page. It never changes the list. The boxes are remembered; at first, ghost is on and the others are off.
 - **Only on this page** (top of the tab) lists only the entries of the page you are looking at, and follows when you change pages. The count in the tab title stays the whole project's.
 - Selecting a flagged widget shows the same entries with quick fixes in its sidebar. **💬 Park as comment** keeps a note (an editor note, never written into the project).
 

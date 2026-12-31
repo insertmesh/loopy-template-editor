@@ -24,7 +24,7 @@ try {
 
   /* ===================== TE-96, rebuilt by TE-118: one problem kind, two "Worth a look" kinds ===================== */
   const c0 = J("probCounts()");
-  ck("1.1 there are exactly three kinds: ghost, no action, no on/off state", Object.keys(c0).join(",") === "ghost,noaction,nostate", c0);
+  ck("1.1 there are exactly four kinds: ghost, no action, no on/off state, no on/off gesture", Object.keys(c0).join(",") === "ghost,noaction,nostate,onoff", c0);
   ck("1.2 the Problems count is only ghost", J("probTotal()") === c0.ghost, [J("probTotal()"), c0]);
   R("tab='p'; renderPanel()");
   ck("1.3 the tab title shows that count", tabBtn() === "Problems (" + J("probTotal()") + ")", tabBtn());
@@ -41,7 +41,7 @@ try {
   ck("2.3 all three boxes are stored", stored.ghost === 0 && stored.noaction === 1 && stored.nostate === 0, stored);
   const pg2 = load({"te_flagvis_v06": JSON.stringify({dupsame: 1, noaction: 1, copies: 1, ghost: 0, target: 1})});
   const v2 = pg2.J("FLAGVIS");
-  ck("2.4 an old stored setting loads: its three kinds are taken, removed kinds are ignored", pg2.errs.length === 0 && v2.ghost === 0 && v2.noaction === 1 && Object.keys(v2).length === 3, v2);
+  ck("2.4 an old stored setting loads: its kinds are taken, removed kinds are ignored", pg2.errs.length === 0 && v2.ghost === 0 && v2.noaction === 1 && Object.keys(v2).length === 4, v2);
   R('FLAGVIS.noaction=0; FLAGVIS.ghost=1; saveVis()');
   const uidG = J(`(()=>{ for (let i=0;i<D.pages.length;i++){ const it=itemsOf(i).find(x=>draftOf(x.uid).length && !x.deleted); if (it) return it.uid; } return null; })()`);
   if (uidG) {

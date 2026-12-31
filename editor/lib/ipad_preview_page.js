@@ -21,7 +21,7 @@ function tePreviewBoxes(ids, zw, zh){
   const esc_ = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   return '<div class="pvb" style="display:grid;width:100%;height:100%;grid-template-columns:repeat(' + cols + ',1fr);grid-template-rows:repeat(' + rows + ',1fr);gap:2px;padding:2px;box-sizing:border-box;font-size:' + fs.toFixed(1) + 'px">' +
     ids.map(id => { const L = (typeof fxLetter == "function" ? fxLetter(id) : "").trim();   /* the same letter as the Plugins page (one function: fxLetter) */
-      return '<span class="pvi" title="' + esc_(mxName(id) + (L ? " " + L : "")) + '"><span class="pvt">' + esc_(mxName(id)) + '</span>' + (L ? '<span class="pvl">&nbsp;' + esc_(L) + '</span>' : "") + '</span>'; }).join("") + '</div>';
+      return '<span class="pvi" title="' + esc_(mxStored(id) + (L ? " " + L : "")) + '"><span class="pvt">' + esc_(mxStored(id)) + '</span>' + (L ? '<span class="pvl">&nbsp;' + esc_(L) + '</span>' : "") + '</span>'; }).join("") + '</div>';
 }
 function tePreviewLayout(st, cv, items){
   const pad = 16, noteH = 24, W = Math.max(60, st.clientWidth - pad * 2), H = Math.max(60, st.clientHeight - pad * 2 - noteH), ratio = TE_IPAD.w / TE_IPAD.h;

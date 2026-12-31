@@ -137,7 +137,7 @@
     let id; const name = src.copyOf ? MO[src.copyOf].name : (LIB[src.lib] || {}).name;
     commit(() => {
       const d = D.kind === "group" ? mxNew({t: "GroupMIDIDestination", group: D.target, target: "", ch: null, tch: null, enabled: true})
-        : mxNew({t: "PluginMIDIDestination", group: null, targetId: D.target, target: (mo(D.target) || {}).au || "", targetName: mxName(D.target), ch: null, tch: null, enabled: true});
+        : mxNew({t: "PluginMIDIDestination", group: null, targetId: D.target, target: (mo(D.target) || {}).au || "", targetName: mxStored(D.target), ch: null, tch: null, enabled: true});
       id = mxNew({t: "PluginMIDISource", name, gain: 1, muted: false, solo: false, dest: [d], hidden: false, au: "", lib: src.lib, copyOf: src.copyOf});
       placeStrip(id, "PluginMIDISource");
     });
@@ -192,10 +192,13 @@
     ctx(ev, sname(s), [
       ["Select all colours", () => selStrips(o => o.t === "Group", "Colours")], ["Select all inputs", () => selStrips(o => o.t === "HardwareAudioSource", "Inputs")],
       ["Select all instruments", () => selStrips(o => o.t === "PluginAudioSource", "Instruments")], ["Select all buses", () => selStrips(o => o.t === "AudioBus", "Buses")],
-      ["Select every audio strip", () => selStrips(() => true, "All strips")]].concat(eyeItem(null, s))); }
-  function ctx(ev, title, items){ const c = $("plctx"); c.innerHTML = `<div class="h">${title}</div>` + items.map((it, i) => it[0] === "—" ? "<hr>" : `<div data-i="${i}">${it[0]}</div>`).join("");
+      ["Select every audio strip", () => selStrips(() => true, "All strips")]].concat(eyeItem(null, s)).concat(sendMenuItems(s))); }
+  function sendMenuItems(s){   // the sends of this strip; a selection of strips that holds it: paste onto all of them
+    const several = V.ms.kind === "strips" && V.ms.keys.length > 1 && V.ms.keys.includes(s), L = teSendItems(several ? V.ms.keys : [s], several);
+    return L.length ? [["—"]].concat(L.map(it => [it[0], it[1], it[2]])) : []; }
+  function ctx(ev, title, items){ const c = $("plctx"); c.innerHTML = `<div class="h">${title}</div>` + items.map((it, i) => it[0] === "—" ? "<hr>" : `<div data-i="${i}"${it[2] === "off" ? ' class="off" style="opacity:.4"' : ""}>${it[0]}</div>`).join("");
     c.style.left = Math.min(ev.clientX, innerWidth - 280) + "px"; c.style.top = Math.min(ev.clientY, innerHeight - 40 - items.length * 26) + "px"; c.style.display = "block";
-    c.querySelectorAll("[data-i]").forEach(d => d.onclick = () => { hideCtx(); items[+d.dataset.i][1](); }); }
+    c.querySelectorAll("[data-i]").forEach(d => d.onclick = () => { const f = items[+d.dataset.i][1]; if (!f) return; hideCtx(); f(); }); }
   function hideCtx(){ const c = $("plctx"); if (c) c.style.display = "none"; }
 
   /* ---------- batch operations: ONE commit + one grouped Changes row each ---------- */

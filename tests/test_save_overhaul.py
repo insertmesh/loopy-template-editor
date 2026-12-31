@@ -188,13 +188,15 @@ try:
     ck("60 edits with 3 bad ones: the 3 are skipped, 57 written", len(skipped) == 3 and len(pl.sql_changed) == len(allw) - 3, "%d skipped" % len(skipped))
     ck("... found with few plans (bisection, not one plan per item)", len(calls) <= 40, "%d plans" % len(calls))
 
-    # what still STOPS the save as a whole
+    # what was a stop of the whole save and now leaves out only its own item (v0.21); what still stops the whole save
     w = fresh("r1d.lpproj")
     p0 = lp_core.read_project(w)
     r = push(w, base_payload(create=[{"type": "Scene", "uid": "s1", "json": {"title": "incomplete page"}}]))
-    ck("a new row that would miss required keys is a HardStop (file could be damaged): whole save stops", r.get("ok") is False and r.get("hard") is True and sha(w) == sha(SOURCE), r.get("error", "")[:100])
+    ck("a new row that would miss required keys is left out and named; nothing else to write", r.get("ok") is True and r.get("nothing") is True and len(r.get("skipped", [])) == 1 and sha(w) == sha(SOURCE), json.dumps(r)[:200])
     r = push(w, base_payload(edits={str(pick(p0)[1][0]): {"label": "x"}}, create=[{"type": "Scene", "uid": "s1", "json": {"title": "incomplete page"}}]))
-    ck("... and the good edit next to it is not written either (stop = nothing written)", r.get("ok") is False and sha(w) == sha(SOURCE))
+    ck("... and the good edit next to it is written", r.get("ok") is True and len(r.get("skipped", [])) == 1 and sha(w) != sha(SOURCE), json.dumps(r)[:200])
+    w = fresh("r1e.lpproj")
+    p0 = lp_core.read_project(w)
     tok = dict(p0.token)
     tok["size"] += 1
     try:
@@ -349,7 +351,7 @@ try:
 
     # ------------------------------------------------------------------ R4 / R5 (page code + storage rules)
     print("R4/R5) page: rebuilt from the file after a save; a stopped save keeps the edits; auto-backup")
-    ck("page: a successful save reloads the page from the new file and stores the result for the dialog", "setTimeout(()=>location.reload(), 350)" in page and 'te_last_save_v1' in page)
+    ck("page: a successful save reloads the page from the new file and stores the result for the dialog", "location.reload()), 350)" in page and 'te_last_save_v1' in page)
     ck("page: the result dialog lists 'NOT written' separately from what was written", "NOT written" in page and "What was written" in page and "Ignored, already gone" in page)
     ck("page: Save project / Save new version / Save as new project go through the same doPush, result and stop dialogs", 'teSaveOpen("as")' in page and "teSvFinish(Object.assign({}, r, {mode: mode}), true, pageSkipped)" in page and "return doPush(P, mode);" in page)
     ck("page: a stopped save / network error / dead server keeps the pending list and backs it up",
@@ -358,7 +360,7 @@ try:
     js = (HERE.parent / "editor" / "lib" / "save_overhaul_page.js").read_text(encoding="utf-8")
     ck("page: the manual session key is never written by the auto-backup code", not re.search(r'setItem\(\s*["\']te_mock_v05_draft', js) and "removeItem" not in js)
     ck("page: the backup is tied to the project file path and cleared after a successful save",
-       "m[TE.path] = {at: Date.now()" in js and "function teBkClear" in js and "if (fullPayload){ teBkClear();" in js)
+       "m[TE.path] = rec" in js and "function teBkClear" in js and "teBkClear(); if (newPath" in js and "teLeftState(teAP()" in js)
     ck("page: auto-backup runs while editing (debounced) and before a reload / save", "setTimeout(()=>{" in js and "teBkSoon()" in js and 'addEventListener("beforeunload"' in js)
     ck("page: a backup is offered back after a reload, with Restore / Discard", "Unsaved edits found" in js and "tebkyes" in js and "tebkdel" in js)
     ck("page: Load session and Restore drop entries already in the file or pointing at gone things", "function teSvSanitize" in js and "renderChanges = function(P)" in page and "teSvBkButton" in js and "teOldSessionAsk" in page and "teSvLoadSession" not in js)
@@ -430,7 +432,7 @@ try:
         r = post({"loadId": 1, "edits": {}, "actions": {}, "added": [], "deleted": []})
         ck("server: a page older than the last read -> stopped, kept = true", r.get("ok") is False and r.get("kept") is True and r.get("reload") is True)
         r = post({"loadId": 7, "edits": {}, "actions": {}, "added": [], "deleted": [], "create": [{"type": "Scene", "uid": "s", "json": {"title": "x"}}], "refs": []})
-        ck("server: a HardStop answers ok = false, kept = true, nothing written", r.get("ok") is False and r.get("kept") is True and sha(kproj) == h2, json.dumps(r)[:200])
+        ck("server: an item that cannot be written is named; alone it writes nothing", r.get("ok") is True and r.get("nothing") is True and len(r.get("skipped", [])) == 1 and sha(kproj) == h2, json.dumps(r)[:200])
         # controller numbers: bad entry skipped + listed; the rest follows the project save; a stopped save writes no numbers
         mp = "Akai MPD232"
         nums = [{"device": mp, "controls": [{"id": "pad_1", "type": "note", "number": 36, "channel": 10}, {"id": "pad_2", "type": "note", "number": 200, "channel": 10}], "offsets": None}]

@@ -1,6 +1,6 @@
 r"""Runs every test_*.py in this folder, several at a time, one line per file.
 
-Run:  py -3 -I -X utf8 run_all.py [--jobs 4] [--timeout 900] [name ...]
+Run:  py -3 -I -X utf8 run_all.py [--jobs N, default: one per processor, 4 to 8] [--timeout 900] [name ...]
       name = only the files whose name contains it. TE_BASE_PROJECT etc. are passed on to the tests.
 Exit code 1 if any file fails.
 A test says what it did not run in a line starting "skipped:" (from a page harness: "INFO skipped:"), one per group of checks, with the reason.
@@ -18,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # the longest files start first, so that none of them is left running alone at the end
-SLOW = ("test_v020_7_any_project.py", "test_v020_5_find.py", "test_v020_7_targets.py", "test_v020_8_find.py", "test_v020_8_retype.py",
+SLOW = ("test_v020_7_any_project.py", "test_v021_pending.py", "test_v020_5_find.py", "test_v020_7_targets.py", "test_v020_8_find.py", "test_v020_8_retype.py",
         "test_v020_7_versions.py", "test_v020_8_find_demo.py", "test_save_flow.py", "test_v020_8_libswap.py", "test_v019.py",
         "test_te125.py", "test_save_audit.py", "test_v020_problems.py", "test_v020_delete_1.py", "test_v020_delete_2.py", "test_round1.py",
         "test_save_overhaul.py")
@@ -55,7 +55,7 @@ def run_one(path, limit):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*")
-    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--jobs", type=int, default=max(4, min(8, os.cpu_count() or 4)))
     ap.add_argument("--timeout", type=int, default=900, help="seconds for one file")
     a = ap.parse_args()
     files = [f for f in sorted(HERE.glob("test_*.py")) if not a.names or any(n in f.name for n in a.names)]

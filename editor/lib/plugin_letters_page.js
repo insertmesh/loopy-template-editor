@@ -23,7 +23,7 @@ const PL_BASE = {};   // id -> the name the file gives a MIDI source (letters ar
   mxSyncTargets = function(){
     _sync.apply(this, arguments);
     (RT.effects || []).forEach(e=>{ e.owner = plWhere(e.id); });
-    (RT.sources || []).forEach(x=>{ const o = mo(x.id); if (o && o.t === "PluginAudioSource"){ x.name = mxName(x.id) + fxLetter(x.id); ACT.names["#" + x.id] = "Source: " + x.name; } });
+    (RT.sources || []).forEach(x=>{ const o = mo(x.id); if (o && o.t === "PluginAudioSource"){ x.name = mxName(x.id); ACT.names["#" + x.id] = "Source: " + x.name; } });
     (RT.midiSources || []).forEach(x=>{ const o = mo(x.id); if (!o || o.t !== "PluginMIDISource") return;
       if (!(x.id in PL_BASE)) PL_BASE[x.id] = {name: x.name, subj: ACT.names["#" + x.id]};
       const b = PL_BASE[x.id], L = fxLetter(x.id), now = o.name !== (MO[x.id] || {}).name ? o.name : b.name;   // swapped in the draft: the new plugin

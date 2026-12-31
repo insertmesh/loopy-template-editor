@@ -33,8 +33,8 @@ let h = html(1, "Press");
 ck("2a the option list reads toggle / unmute / mute (1 = unmute, 2 = mute) and Type 1 is the selected one", labels(h).slice(0, 3).join("|") === "toggle|unmute|mute" && /<option value="1" selected>unmute/.test(h), labels(h).join("|") + " " + h.slice(0, 300));
 ck("2b the folded-line words: 0 Toggle mute, 1 Unmute, 2 Mute, 3 Mute on/off", [0, 1, 2, 3].map(c => F(`teDirWord(teDirOf({act:"Mute",p:{Type:${c}}}, MUTE))`)).join("|") === "Toggle mute|Unmute|Mute|Mute on/off");
 ck("2c the catalog lists the values in the stored order", mute.parameters.some(q => JSON.stringify(q.values) === JSON.stringify(["toggle", "unmute", "mute"])));
-ck("2d Type 3 is offered for Toggle and Long Press only", labels(html(0, "Toggle")).some(x => /Mute on\/off/.test(x)) && labels(html(0, "Long Press")).some(x => /Mute on\/off/.test(x))
-   && !labels(html(0, "Press")).some(x => /Mute on\/off/.test(x)) && !labels(html(0, "Release")).some(x => /Mute on\/off/.test(x)));
+ck("2d Type 3 is offered for Toggle and Press/Release only", labels(html(0, "Toggle")).some(x => /Mute on\/off/.test(x)) && labels(html(0, "Hold")).some(x => /Mute on\/off/.test(x))
+   && ["Long Press", "Press", "Release"].every(g => !labels(html(0, g)).some(x => /Mute on\/off/.test(x))));
 h = html(3, "Press");
 ck("2e Type 3 stored with another gesture is kept, shown with the warning mark and the tooltip", labels(h).some(x => /^⚠ Mute on\/off/.test(x)) && /title="Loopy shows no option ticked for this gesture"/.test(h) && /<option value="3" selected>/.test(h), h.slice(0, 400));
 h = html(3, "Toggle");

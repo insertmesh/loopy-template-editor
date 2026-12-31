@@ -164,6 +164,9 @@ def catalog():
     return _catalog
 
 
+catalog()   # read when the program starts, never a newer file than the running code
+
+
 # ------------------------------------------------------------------ values
 def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)

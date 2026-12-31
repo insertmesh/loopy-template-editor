@@ -13,7 +13,7 @@ function page(storage){
   const g = load({dom: true, fetch: okFetch, storage});
   g.R(`globalThis.T = {
     strips: t => mxOrder().filter(i => mo(i) && mo(i).t === t && !isDelMx(i)),
-    name: i => mxName(i), low: i => mxName(i).toLowerCase(),
+    name: i => mxStored(i), low: i => mxStored(i).toLowerCase(),
     ordered: L => mxOrder().filter(i => L.includes(i)),
     n: i => ((mo(i).pre || []).length + (mo(i).post || []).length) * 100 + (mo(i).sends || []).length,
     most: (t, k) => T.strips(t).filter(i => MO[i]).sort((a, b) => T.n(b) - T.n(a)).slice(0, k),
@@ -30,16 +30,16 @@ function write(g, name, data){
   const r = g.J("T.payload()");
   ck(name + ": the safety net names nothing that would be left out", r.missed.length === 0, r.missed.join(" | "));
   ck(name + ": no reference in the payload points at something that is not sent", g.J(`T.broken(${JSON.stringify(r.P)})`).length === 0, g.J(`T.broken(${JSON.stringify(r.P)})`).join(" | "));
-  fs.writeFileSync(path.join(outDir, name + ".json"), JSON.stringify(Object.assign({payload: r.P, order: g.J("mxOrder().map(i => [mo(i).t, mxName(i)])")}, data)));
+  fs.writeFileSync(path.join(outDir, name + ".json"), JSON.stringify(Object.assign({payload: r.P, order: g.J("mxOrder().map(i => [mo(i).t, mxStored(i)])")}, data)));
   return r.P;
 }
-const pairs = (g, orig, made) => made.map((m, i) => ({name: g.J(`mxName(${JSON.stringify(m)})`), from: orig[Math.floor(i / (made.length / orig.length))]}));
+const pairs = (g, orig, made) => made.map((m, i) => ({name: g.J(`mxStored(${JSON.stringify(m)})`), from: orig[Math.floor(i / (made.length / orig.length))]}));
 const J = JSON.stringify;
 
 /* reopened: the page of the saved file shows the new strips with their effects and sends */
 if (process.argv[5] === "readback"){
   const g = page(), want = JSON.parse(fs.readFileSync(path.join(outDir, "readback.json"), "utf8"));
-  const bad = want.filter(w => !g.J(`mxOrder().some(i => mxName(i) === ${JSON.stringify(w.name)} && (mo(i).pre || []).length + (mo(i).post || []).length === ${w.fx} && (mo(i).sends || []).length === ${w.sends})`));
+  const bad = want.filter(w => !g.J(`mxOrder().some(i => mxStored(i) === ${JSON.stringify(w.name)} && (mo(i).pre || []).length + (mo(i).post || []).length === ${w.fx} && (mo(i).sends || []).length === ${w.sends})`));
   ck("reopened: the page shows every new strip with its effects and sends", want.length > 0 && bad.length === 0, JSON.stringify(bad));
   process.exit(0);
 }
@@ -54,10 +54,10 @@ function inputs(g){
   else {
     const before = g.R("JSON.stringify(E)"), made = g.J(`teDuplicate(${J(orig)}, 4, false)`);
     ck("inputs: 4 copies of each were made", made.length === orig.length * 4, made.length);
-    const names = g.J(`${J(made)}.map(i => mxName(i))`);
-    ck("inputs: the names count up from the original's", orig.every((o, i) => { const base = g.J(`mxName(${J(o)})`).replace(/ \d+$/, ""); return names.slice(i * 4, i * 4 + 4).every(n => n.startsWith(base + " ")); }), names.join(", "));
-    const all = g.J("mxOrder().map(i => mxName(i).toLowerCase())");
-    ck("inputs: no new name is in use twice (capitals ignored)", names.every(n => all.filter(x => x === n.toLowerCase()).length === 1), names.join(", "));
+    const names = g.J(`${J(made)}.map(i => mxStored(i))`);
+    ck("inputs: every copy keeps its original's stored name", orig.every((o, i) => names.slice(i * 4, i * 4 + 4).every(n => n === g.J(`mxStored(${J(o)})`))), names.join(", "));
+    const shown = g.J("mxOrder().map(i => mxName(i).toLowerCase())"), mine = g.J(`${J(made)}.filter(i => teLetterGroup(i)).map(i => mxName(i).toLowerCase())`);   // inputs with stored channels are lettered
+    ck("inputs: on screen no copy is named like another strip (capitals ignored)", mine.every(n => shown.filter(x => x === n).length === 1), mine.join(", "));
     ck("inputs: the copies stand right after their original, in number order", orig.every((o, i) => { const L = g.J("mxOrder()").map(String), at = L.indexOf(String(o)); return J(L.slice(at + 1, at + 5)) === J(made.slice(i * 4, i * 4 + 4)); }));
     ck("inputs: every copy has as many effects and sends as its original", made.every((m, i) => g.J(`T.n(${J(m)})`) === g.J(`T.n(${J(orig[Math.floor(i / 4)])})`)));
     const after = g.R("JSON.stringify(E)");
@@ -116,13 +116,13 @@ function inputs(g){
     ck("paste: effects and sends as copied", J(made.map(m => g.J(`T.n(${J(m)})`))) === J(nSends));
     g.R(`commit(() => mxPut(${J(again[0])}, {name: "Renamed Copy"}))`);
     const dup = g.J(`teDuplicate([${J(again[0])}], 1, false)`);
-    ck("copy of a new strip: it is named after it", g.J(`mxName(${J(dup[0])})`) === "Renamed Copy 2", g.J(`mxName(${J(dup[0])})`));
+    ck("copy of a new strip: it is named after it", g.J(`mxStored(${J(dup[0])})`) === "Renamed Copy", g.J(`mxStored(${J(dup[0])})`));
     g.R(`mxDelete(${J(made[made.length - 1])})`);
     g.R(`teCopyStrips([${J(dup[0])}]); mxDelete(${J(dup[0])}); `);
     const late = g.J("tePasteStrips()");
     ck("copy, delete the copied strip, paste: a strip appears", late.length === 1 && !!g.J(`mo(${J(late[0])}) || null`));
     const keep = g.J(`T.strips("HardwareAudioSource").filter(i => !MO[i])`);
-    write(g, "paste", {strips: keep.map(m => ({name: g.J(`mxName(${J(m)})`), from: m === late[0] || g.J(`/^Renamed/.test(mxName(${J(m)}))`) ? a : null})), orig,
+    write(g, "paste", {strips: keep.map(m => ({name: g.J(`mxStored(${J(m)})`), from: m === late[0] || g.J(`/^Renamed/.test(mxStored(${J(m)}))`) ? a : null})), orig,
       edited: {from: a, gain: 0.5, balance: 0.25, amount: send ? 0.375 : null}});
   }
 }
@@ -134,7 +134,7 @@ function inputs(g){
     g.R(`teCopyStrips([${J(src)}, ${J(ins[1])}])`);
     ck("paste effects and sends: not offered for two copied strips", g.J(`teCanPasteFx(${J(targets)})`) === false);
     g.R(`teCopyStrips([${J(src)}])`);
-    const keep = g.J(`${J(targets)}.map(i => [mxName(i), mo(i).gain, mo(i).balance, mo(i).muted])`);
+    const keep = g.J(`${J(targets)}.map(i => [mxStored(i), mo(i).gain, mo(i).balance, mo(i).muted])`);
     const oldSends = g.J(`${J(targets)}.map(i => (mo(i).sends || []).map(x => [x, mo(x).bus]))`), want = g.J(`(mo(${J(src)}).sends || []).map(x => [mo(x).bus, mo(x).amount, mo(x).pos])`);
     const before = g.R("JSON.stringify(E)");
     ck("paste effects and sends: done on the selected strips", g.J(`tePasteFx(${J(targets)})`) === targets.length);
@@ -149,7 +149,7 @@ function inputs(g){
     ck("paste effects and sends: one Ctrl+Z undoes it", g.R("JSON.stringify(E.mx || null)") === JSON.stringify(JSON.parse(before).mx || null) || !(g.J("T.payload().P.create") || []).length);
     g.R("redo()");
     ck("paste effects and sends: redo brings it back", g.R("JSON.stringify(E)") === after);
-    ck("paste effects and sends: everything else on the targets stays", J(g.J(`${J(targets)}.map(i => [mxName(i), mo(i).gain, mo(i).balance, mo(i).muted])`)) === J(keep));
+    ck("paste effects and sends: everything else on the targets stays", J(g.J(`${J(targets)}.map(i => [mxStored(i), mo(i).gain, mo(i).balance, mo(i).muted])`)) === J(keep));
     write(g, "pastefx", {strips: [], fx: {from: src, to: targets}});
   }
 }
@@ -171,10 +171,10 @@ function inputs(g){
     g.R(`mxAddSend(${J(inp)}, ${J(bus)}, true)`);
     if (midi) hand.push(g.J(`(() => { let id; commit(() => { const d = mxNew({t: "GroupMIDIDestination", group: mxColours()[0], target: "", ch: null, tch: null, enabled: true});
       id = mxNew({t: "PluginMIDISource", name: MO[${J(midi)}].name, gain: 1, muted: false, solo: false, dest: [d], au: "", copyOf: ${J(midi)}}); mxOrderEdit().push(id); }); return id; })()`));
-    write(g, "byhand", {strips: [], hand: hand.map(h => ({name: g.J(`mxName(${J(h)})`), t: g.J(`mo(${J(h)}).t`), fx: g.J(`(mo(${J(h)}).pre || []).length + (mo(${J(h)}).post || []).length`), sends: g.J(`(mo(${J(h)}).sends || []).length`)}))});
+    write(g, "byhand", {strips: [], hand: hand.map(h => ({name: g.J(`mxStored(${J(h)})`), t: g.J(`mo(${J(h)}).t`), fx: g.J(`(mo(${J(h)}).pre || []).length + (mo(${J(h)}).post || []).length`), sends: g.J(`(mo(${J(h)}).sends || []).length`)}))});
     const made = g.J(`teDuplicate(${J(hand)}, 1, false)`);
     ck("copies of new strips: one each", made.length === hand.length, made.length);
-    write(g, "byhand2", {strips: [], hand: hand.concat(made).map(h => ({name: g.J(`mxName(${J(h)})`), t: g.J(`mo(${J(h)}).t`), fx: g.J(`(mo(${J(h)}).pre || []).length + (mo(${J(h)}).post || []).length`), sends: g.J(`(mo(${J(h)}).sends || []).length`)}))});
+    write(g, "byhand2", {strips: [], hand: hand.concat(made).map(h => ({name: g.J(`mxStored(${J(h)})`), t: g.J(`mo(${J(h)}).t`), fx: g.J(`(mo(${J(h)}).pre || []).length + (mo(${J(h)}).post || []).length`), sends: g.J(`(mo(${J(h)}).sends || []).length`)}))});
   } else console.log("SKIP no effect on an input or bus in this project");
 }
 /* ---- 7: the menus and the window ---- */

@@ -8,7 +8,7 @@ How the editor protects your files, what it can't do, and what to do when someth
 
 ## Safety rules
 
-- **Made for Loopy Pro 2.0.5 (build 725).** A project of another Loopy version is checked when you open it. If it is built as expected, it is only ever saved into a new file; if not, it is view only. The file you opened is never changed ([Load and save](02-load-and-save.md#projects-of-another-loopy-version)).
+- **Made for Loopy Pro 2.0.5 (build 725).** A project of another Loopy version is checked when you open it. If it is built as expected, you can edit and save it, and the old file goes to the archive folder first; if not, it is view only ([Load and save](02-load-and-save.md#projects-of-another-loopy-version)).
 - **Nothing is written until you save.** Every change stays in the browser until **Apply to draft** and a save; an automatic backup keeps it through a reload or crash.
 - **Every save is checked.** The editor writes a temporary file, checks it (zip intact, database intact, only the intended things changed, nothing points at a deleted object) and only then replaces your project. If any check fails, your file stays as it was.
 - **No silent overwrite.** If the file changed since you loaded it, the save is refused. **Save project** asks "Do you want to overwrite the file…?" first. **Save as new project** never overwrites an existing file.
@@ -20,11 +20,10 @@ How the editor protects your files, what it can't do, and what to do when someth
 
 | What you see | Why | What to do |
 |---|---|---|
-| **Save project** is off, the top bar says **saves as a new file** | The project comes from another Loopy version | Use **Save new version** or **Save as new project** |
 | The top bar says **view only** | The project comes from another Loopy version and is built differently | Click the file name in the top bar to see what is different. You can look at the project, but not save it |
 | A zip **holds 2 Loopy projects** (or more) | The editor can't know which one you mean | Unzip it and open one of them |
-| Save stopped, **Reload** offered | The file changed after you loaded it (another program, a sync app, or the iPad) | Click **Reload**. Your pending changes were backed up automatically: click **Restore** when the editor offers them |
-| Some items are listed under **NOT written** | The editor left out what it could not write safely (the reason is next to each item); everything else was written | Read the reason, fix the cause if it is yours, and redo that item. If the finished file failed its own check because of one item, only that item is left out |
+| Save stopped, **Reload** offered | The file changed after you loaded it (another program, a sync app, another tab or the iPad) | Click **Reload**. Your pending changes were backed up automatically: click **Restore** when the editor offers them |
+| Some items are listed under **NOT written** | The editor left out what it could not write safely (the reason is next to each item); everything else was written | Read the reason, fix the cause if it is yours, and save again (the item stays in **Changes**). If the finished file failed its own check because of one item, only that item is left out |
 | "Not a valid project" on the iPad | Opened from a cloud folder before it was downloaded | In the Files app, tap the file once to download it, then open it ([iPad page](12-ipad.md)) |
 | A project from the iPad looks like a folder or an empty file | It is a package folder or Files-app zip that Loopy saved | Open it with **Load…** as it is; it saves like any other file ([Load and save](02-load-and-save.md#projects-saved-on-the-ipad)) |
 | No save points in Loopy after the editor | Loopy quirk | Make one save point by hand in Loopy; then all kept ones show |

@@ -13,7 +13,7 @@ const made = false;
 const zone = () => { R(`setMode("preview")`); R(`tePreviewLayout(document.getElementById("stage"), document.getElementById("canvas"), itemsOf(cur))`); return R(`document.getElementById("ipadscr").innerHTML`); };
 const html = zone();
 const ids = J(`tePreviewVisible()`);
-const rows = ids.map(id => ({id, t: J(`mo(${JSON.stringify(id)}).t`), L: J(`fxLetter(${JSON.stringify(id)})`).trim(), name: J(`mxName(${JSON.stringify(id)})`)}));
+const rows = ids.map(id => ({id, t: J(`mo(${JSON.stringify(id)}).t`), L: J(`fxLetter(${JSON.stringify(id)})`).trim(), name: J(`mxStored(${JSON.stringify(id)})`)}));
 const lettered = rows.filter(r => r.L);
 ck("at least one visible plugin box has a letter (several copies exist)", lettered.length > 0, JSON.stringify(rows.slice(0, 5)) + " made=" + made);
 ck("every lettered plugin box shows its letter as its own element", lettered.every(r => html.includes('<span class="pvl">&nbsp;' + r.L + '</span>')));

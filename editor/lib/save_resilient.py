@@ -13,11 +13,12 @@ touches no file. That makes the most robust way to survive a bad item also the s
      from scratch from the surviving units, so a skipped item leaves NO half-written piece anywhere;
   4. a unit that needs another unit which was skipped (an action on a new widget that was skipped, a reference to a new
      colour that was skipped) is skipped too, with that reason;
-  5. a HardStop (lp_core.HardStop = STOP_ERRORS.md category A / "Keep stop": writing could damage the file) is never
-     skipped around: it stops the whole save, exactly as before.
+  5. a HardStop (writing that item could damage the row it touches) is skipped like any other bad item: the plan is built
+     again without it, so the row stays as it is. Only a lp_core.WholeStop (the file as a whole) stops the whole save.
 
 The caller (lp_push05.push / preview) gets the final Plan of the surviving units plus the list of everything that was
-left out, each as {"what": plain-English item, "why": plain-English reason, "kind": "error" | "dependent" | "gone"}.
+left out, each as {"what": plain-English item, "why": plain-English reason, "kind": "error" | "dependent" | "gone",
+"items": which parts of the payload that was (item_ref), so that the page can keep exactly those pending}.
 Nothing is ever dropped silently.
 """
 import copy
@@ -25,7 +26,7 @@ import json
 import re
 
 import lp_core
-from lp_core import PushError, HardStop, Gone, NothingToWrite
+from lp_core import PushError, WholeStop, Gone, NothingToWrite
 
 # kinds whose items are wired together by uid and must be written or skipped as one (a new row without the references
 # that hold it is a dead row; a reference to a row that was skipped would dangle)
@@ -267,6 +268,10 @@ def _link(items, p=None):
             definers[u] = it
     texts = {it.idx: (it.key if it.kind == "actions" else "") + " " + json.dumps(it.value, ensure_ascii=False, default=str) for it in items}
     toks = {u: re.compile(r'(?<![\w])' + re.escape(u) + r'(?![\w])') for u in definers if not u.lstrip("-").isdigit()}
+    # new effects have plain numbers as ids (no real object has them): an action / binding that targets "#<that number>" needs it
+    for it in items:
+        if it.kind == "mx_add":
+            toks.update({u: re.compile("#" + re.escape(u) + r"(?![\w])") for u in it.defines if u.isdigit()})
     deps = {it.idx: set() for it in items}
     for it in items:
         for u, rx in toks.items():
@@ -404,6 +409,21 @@ def units_of(items, p=None):
     return units, need
 
 
+def item_ref(it):
+    """[kind, key, ...] of one item, as the page builds it from its own payload (teLeftKeys in save_overhaul_page.js)."""
+    k, v = it.kind, it.value
+    if k in ("edits", "actions", "retype", "added", "create", "deleted", "deletedScenes", "deletedClips", "deletedGroups", "mx_del", "mx_add"):
+        return [k, str(it.key)]
+    if k == "mx_p":
+        return [k, str(v[0]), v[1] or "lib"]
+    if k == "refs":
+        r = v.get("ref") if isinstance(v, dict) else None
+        return [k, str(r[1]) if isinstance(r, list) and len(r) == 2 else ""]
+    if k in ("hw", "mx_refs"):
+        return [k, v]
+    return [k]
+
+
 def _unit_label(u):
     first = next((i for i in u if i.kind in ("added", "create", "mx_add")), u[0])
     extra = len(u) - 1
@@ -421,6 +441,7 @@ def plan(p, payload, make_plan=None, check=None):
         import lp_push05
         make_plan = lp_push05.make_plan
     options, items = split(p, payload)
+    options["newUids"] = sorted({u for i in items for u in i.defines})   # what the whole payload would create
     units, need = units_of(items, p)
     skipped, bad = [], {}
     accepted = []
@@ -438,7 +459,7 @@ def plan(p, payload, make_plan=None, check=None):
             if empty is not None:
                 empty.empty = True
             return empty, None
-        except HardStop:
+        except WholeStop:
             raise
         except PushError as ex:
             return None, ex
@@ -449,7 +470,7 @@ def plan(p, payload, make_plan=None, check=None):
         u = units[n]
         bad[n] = ex
         skipped.append({"what": _unit_label(u), "why": _clean_reason(ex),
-                        "kind": "gone" if isinstance(ex, Gone) else "error"})
+                        "kind": "gone" if isinstance(ex, Gone) else "error", "items": [item_ref(i) for i in u]})
 
     def blocked(n):
         return next((d for d in sorted(need[n]) if d in bad), None)
@@ -462,7 +483,7 @@ def plan(p, payload, make_plan=None, check=None):
                 live.append(n)
             else:
                 bad[n] = None
-                skipped.append({"what": _unit_label(units[n]), "kind": "dependent",
+                skipped.append({"what": _unit_label(units[n]), "kind": "dependent", "items": [item_ref(i) for i in units[n]],
                                 "why": f"it needs {_unit_label(units[d])}, which was not written"})
         if not live:
             return

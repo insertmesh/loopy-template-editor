@@ -41,7 +41,7 @@ def _gesture(msg, trig):
 
 def _action_words(a):
     w = decode_actions.mute_word(a.get("id"), a.get("params"))
-    return (a.get("id") or "") + (" · " + a["wa"] if a.get("wa") else "") + (" · " + w if w else "")
+    return (a.get("id") or "") + (" · " + decode_actions.gesture_word(a["wa"]) if a.get("wa") else "") + (" · " + w if w else "")
 
 
 def _midi(msg):

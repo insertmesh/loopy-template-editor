@@ -1,7 +1,7 @@
 """Builds the three data blobs the editor page embeds, straight from a .lpproj:
  LP_DATA (layout), LP_ACTIONS (actions + targets), LP_MIXER (mixer). Uses the mockup's tested builders
  (copied into this folder) with the project path switched; nothing is written next to the project."""
-import importlib.util, json, os, sys, tempfile
+import json, os, sys, tempfile, types
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -9,10 +9,17 @@ sys.path.insert(0, str(HERE))
 import lp_core, lp_names, decode_actions  # noqa: E402
 
 
+# the two builders (a fresh module each time: they keep their paths in globals) and the data they read, as they were when the
+# program started - never a newer file than the rest of the running code
+_CODE = {n: compile((HERE / (n + ".py")).read_bytes(), str(HERE / (n + ".py")), "exec") for n in ("make_actions_js", "make_mixer_js")}
+_CATALOG = json.loads((HERE / "actions_catalog.json").read_text(encoding="utf-8"))
+_KNOWN = json.loads((HERE / "loopy_known.json").read_text(encoding="utf-8"))
+
+
 def _load(name):
-    spec = importlib.util.spec_from_file_location(name, HERE / (name + ".py"))
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
+    m = types.ModuleType(name)
+    m.__file__ = str(HERE / (name + ".py"))
+    exec(_CODE[name], m.__dict__)
     return m
 
 
@@ -42,7 +49,7 @@ def build_all(path):
             decode_actions.main(p.zip, csvp)   # 23_save_points: p.zip = the readable zip (also for iPad packages)
         ma = _load("make_actions_js")
         ma.LPPROJ, ma.CSV, ma.OUT = str(p.zip), csvp, os.path.join(tmpd, "actions.js")
-        ma.RESEARCH = str(HERE / "actions_catalog.json")
+        ma.RESEARCH_DATA, ma.KNOWN_DATA = _CATALOG, _KNOWN
         with contextlib.redirect_stdout(io.StringIO()):
             ma.main()
         actions = Path(ma.OUT).read_text(encoding="utf-8").strip()

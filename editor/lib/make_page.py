@@ -445,14 +445,7 @@ function frOpen(uids){
   sync();
 }
 function frMenuScope(it){ return (mode=="setup" && sel.size>1 && sel.has(it.uid)) ? [...sel].map(String) : null; }
-/* entry point 1: top bar, left of "Push to project" */
-(function(){ const ap = document.getElementById("apply"); if (!ap) return;
-  const b = document.createElement("button"); b.className = "tb"; b.id = "frbtn";
-  b.title = "Find and replace targets, plugins, names, MIDI and controller bindings (Ctrl+H)";
-  b.textContent = "Find & replace";
-  b.onclick = ()=>frOpen(null);
-  window.teToolsAdd(b, 10);
-})();
+/* entry point 1: the top bar button */
 { const t = document.getElementById("frtop"); if (t) t.onclick = ()=>frOpen(null); }   // TE-122: the same popup from the top bar, before Tools
 /* Ctrl+H from anywhere (capture: never reaches the canvas shortcuts) */
 addEventListener("keydown", e=>{
@@ -494,7 +487,7 @@ rep('function buildPushPayload(){ // exactly what POST /api/push gets (plus load
 const MX_PATCH_TYPES = {   // must mirror lp_push05.MX_PATCH_TYPES
   Group:["gain","balance","muted","solo","name","pre","post"],
   AudioBus:["gain","balance","muted","solo","name","pre","post"],
-  MasterOutputChannel:["gain","balance","muted","solo","pre","post"],
+  MasterOutputChannel:["gain","balance","muted","solo","pre","post","tracksGain"],
   HardwareAudioSource:["gain","balance","muted","solo","name","pre","post"],
   PluginAudioSource:["gain","balance","muted","solo","pre","post"],
   KeyboardMIDISource:["gain","muted","solo"],
@@ -1036,7 +1029,7 @@ document.getElementById("btnload").onclick = async ()=>{
 };
 document.getElementById("btnsaveas").onclick = async ()=>{
   let P; try { P = buildPushPayload(); } catch(e){ teError("Could not collect the pending edits: "+e); return; }
-  P.loadId = TE.loadId;
+  P.loadId = TE.loadId; P.base = TE.base;
   toast("Save as new project", "A Windows save dialog is opening. The new file is made by the same Push: backup, stale check, write and validate.");
   let r; try { r = await tePost("/api/save_as", P); } catch(e){ teError("Editor server not reachable: "+e); return; }
   if (r.ok) location.reload();
@@ -1521,7 +1514,7 @@ rep('const MX = window.LP_MIXER, MO = MX.objects;', r'''const MX = window.LP_MIX
 const MIXER_HIDDEN = (window.LP_DATA && window.LP_DATA.mixerHidden) || {};
 Object.keys(MIXER_HIDDEN).forEach(i=>{ if (MO[i]) MO[i].hidden = MIXER_HIDDEN[i]; });''')
 rep('  HardwareAudioSource:["gain","balance","muted","solo","name","pre","post"],',
-    '  HardwareAudioSource:["gain","balance","muted","solo","name","pre","post","hidden","monitor"],')
+    '  HardwareAudioSource:["gain","balance","muted","solo","name","pre","post","hidden","monitor","inputGain"],')
 rep('  PluginAudioSource:["gain","balance","muted","solo","pre","post"],',
     '  PluginAudioSource:["gain","balance","muted","solo","pre","post","hidden","monitor"],')
 rep('  KeyboardMIDISource:["gain","muted","solo"],', '  KeyboardMIDISource:["gain","muted","solo","hidden"],')
@@ -1536,10 +1529,10 @@ rep('MXKEY.blobFrom = "plugin";   // 06.2 slice 3: a plugin swap is its own oper
     'MXKEY.blobFrom = "plugin";   // 06.2 slice 3: a plugin swap is its own operation, never a raw field patch\n'
     'MXKEY.hidden = "hidden";      // 2026-11-21: Show / Hide button in layout')
 # Find & replace: a strip's plugin replaced by a library entry travels as {lib}; name / comp / module are only what the views read
-rep('"pre","post","hidden","monitor","blobFrom"],', '"pre","post","hidden","monitor","blobFrom","lib"],')
+rep('"pre","post","hidden","monitor","blobFrom"],', '"pre","post","hidden","monitor","blobFrom","lib","inputGain"],')
 rep('  PluginMIDISource:["gain","muted","solo","hidden","blobFrom"],', '  PluginMIDISource:["gain","muted","solo","hidden","blobFrom","lib"],')
 rep('  Effect:["on","hidden","blobFrom","dropResource"]};', '  Effect:["on","hidden","blobFrom","dropResource","lib"]};')
-rep('for (const k in p){ if (imp[k]) continue; if (ok.indexOf(k)<0)', 'for (const k in p){ if (imp[k] || (p.lib && MX_LIB_VIEW.indexOf(k)>=0)) continue; if (ok.indexOf(k)<0)')
+rep('for (const k in p){ if (imp[k]) continue; if (ok.indexOf(k)<0)', 'for (const k in p){ const own = k === "name" && p.module !== undefined && p.name !== p.module;   // renamed after a library swap: the typed title is written\n    if (imp[k] || (p.lib && !own && MX_LIB_VIEW.indexOf(k)>=0)) continue; if (ok.indexOf(k)<0)')
 rep('function mxPatchPayload(id, A){', 'const MX_LIB_VIEW = ["name","comp","module","params","builtin"];\nfunction mxPatchPayload(id, A){')
 rep('  if (k=="blobFrom") return esc(mxName(v));',
     '  if (k=="blobFrom") return esc(mxName(v));\n  if (k=="hidden") return v?"hidden":"shown";')
@@ -2020,7 +2013,7 @@ rep("""    if ("feedback" in e) parts.push("feedback "+(e.feedback?"on":"off"));
     if ("toggle" in e){ const has = (E.actions[uid] || baseActs(uid) || []).some(g=>g.g=="Toggle" && (g.a||[]).length);
       if (!!e.toggle !== has) out.push({uid, page:b.page, cls:"fix", fix:"toggle", t:`Toggle switch · ${teItemName(b)}`, s:"toggle "+(e.toggle?"on":"off")}); } }""")
 # the colour of an existing colour group is a writable mixer field now (lp_push05.MX_PATCH_TYPES, Group.color)
-rep('Group:["gain","balance","muted","solo","name","pre","post"],', 'Group:["gain","balance","muted","solo","name","pre","post","color"],')
+rep('Group:["gain","balance","muted","solo","name","pre","post"],', 'Group:["gain","balance","muted","solo","name","pre","post","color","volume"],')
 # a colour made with the palette's + button or the mixer is a NEW COLOUR like the one from "New colour...": a Group row the save writes
 cut_between('function mxAddColour(name, color, quiet){', 'function mxAddBus(name, quiet){', """function mxAddColour(name, color, quiet){   // 2026-12-15: the same thing as "New colour...": E.newColours (written as a Group row), not a mixer object the writer cannot create
   const used = mxColours().map(c=>mo(c).name), n = mxColours().length+1;
@@ -2068,10 +2061,15 @@ rep('\n</script>\n</body', '\n' + (_lib / 'ipad_preview_page.js').read_text(enco
 
 # ---- round 1, item 6: ONE letter function (fxLetter) for effects, AUv3 instruments and MIDI plugins + "where it sits" in the pickers (lib/plugin_letters_page.js)
 rep('''function fxLetter(fid){ const f=mo(fid); if(!f) return ""; const sameName = allFx().filter(x=>fxName(x)==f.name).sort((a,b)=>+a-+b); return sameName.length>1 ? " "+String.fromCharCode(65+sameName.indexOf(fid)) : ""; }''',
-    '''function fxLetter(fid){   // " A" / " B" ...: separate copies of the same plugin get letters (effects, AUv3 instruments, MIDI plugins), a shared use is one id = one letter, a plugin that exists once has none. Display only.
+    '''function teLetterGroup(id){   // the strips Loopy letters together: hardware inputs on the same channels, plugin strips of the same plugin component ("" = never lettered)
+  const o = mo(id); if (!o) return "";
+  if (o.t=="HardwareAudioSource"){ const c = ("inputConf" in o) ? o.inputConf : o.inCfg, k = Object.keys(c || {}).sort(); return k.length ? JSON.stringify(k.map(d=>[d, c[d]])) : ""; }
+  if (o.t=="PluginAudioSource" || o.t=="PluginMIDISource") return o.comp ? "c:"+o.comp : "n:"+mxStored(id);
+  return ""; }
+function fxLetter(fid){   // " A" / " B" ...: the letter Loopy adds on screen. Effects: separate copies of the same plugin, a shared use is one id = one letter. Strips: see teLetterGroup. A single one has none. Display only.
   const f = mo(fid); if (!f) return "";
-  const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==f.name)
-    : (f.t=="PluginAudioSource" || f.t=="PluginMIDISource") ? mxStrips(f.t).filter(x=>mxName(x)==mxName(fid)) : [];
+  const g = f.t=="Effect" ? "" : teLetterGroup(fid);
+  const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==f.name) : g ? mxStrips(f.t).filter(x=>teLetterGroup(x)===g) : [];
   if (peers.length<2) return "";
   const i = peers.slice().sort((a,b)=>+a-+b).indexOf(fid); if (i<0) return "";
   return " " + (i<26 ? String.fromCharCode(65+i) : String.fromCharCode(64+Math.floor(i/26)) + String.fromCharCode(65+i%26)); }''')
@@ -2187,7 +2185,10 @@ for _i in ("undo", "redo", "teapply", "tecancel", "chgbtn", "teovl", "tebkbtn", 
 assert not _blk.strip(), "top bar: leftover " + _blk.strip()[:80]
 _p = _parts
 _new = ('\n    <div id="tbr1">' + _p["brand"] + _p["mode"] + _p["btnload"] + _p["recent"] + _p["tefile"] + _p["where"] + _p["clipchip"] + _p["teovl"] + _p["tebkbtn"] + _p["tesavebtn"] + '</div>'
-        '\n    <div id="tbr2"><div class="tbg" id="tbl">' + _p["undo"] + _p["redo"] + '<button class="tb" id="tewidgets" title="Widget page">Widgets</button><button class="tb" id="temixtop" title="Mixer">\U0001F39A Mixer</button>' +
+        '\n    <div id="tbr2"><div class="tbg" id="tbl">' + _p["undo"] + _p["redo"] +
+    '<button class="tb" id="seltype"><span class="sti on" data-st="select" title="Select"><svg viewBox="0 0 16 16"><path d="M4 1.5v11l2.8-2.6 1.7 4 2-.9-1.7-3.9h3.8z" fill="currentColor"/></svg></span>'
+    '<span class="sti" data-st="marquee" title="Marquee select"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2"/></svg></span> Selection type</button>'
+    '<button class="tb" id="tewidgets" title="Widget page">Widgets</button><button class="tb" id="temixtop" title="Mixer">\U0001F39A Mixer</button>' +
         '<button class="tb" id="frtop" title="Find and replace targets, plugins, names, MIDI and controller bindings (Ctrl+H)">Find &amp; replace</button>' +
         '<div id="tools"><button class="tb" id="toolsbtn">Tools \u25be</button><div id="toolsmenu">' + _p["board"].replace('id="board"', 'id="board" data-rank="30"') + _p["csvact"].replace('id="csvact"', 'id="csvact" data-rank="40"') + '</div></div></div>'
         '<div class="tbg" id="tbr"><div class="tbg">' + _p["chgbtn"] + _p["teapply"] + _p["tecancel"] + '</div><div class="tbg" id="tbsave">' + _p["apply"] + _p["tesavever"] + _p["btnsaveas"] + '</div></div></div>\n  ')
@@ -2283,7 +2284,7 @@ rep('t = `Effect ${b.name}${fxLetter(id)}', 't = `Effect ${mo(id).name}${fxLette
 rep('Object.keys(MO).filter(i=>MO[i].t=="Effect" && !MO[i].noinfo && i!=id)', 'Object.keys(MO).filter(i=>MO[i].t=="Effect" && !MO[i].noinfo && i!=id && teOrigin(i)==i)')
 rep('const cur = (MO[id]||{}).comp, seen', 'const cur = (mo(id)||{}).comp, seen')
 # MIDI destinations store the target plugin's name: follow a swap of that strip (the target itself stays)
-rep("function teOrigin(id){", """function teDestName(o){ if (o.t=="CoreMIDIDestination") return o.name; if (o.t=="GroupMIDIDestination" && !o.group) return "MIDI color"; const s = Object.keys(MO).find(i=>MO[i].au === o.target && teOrigin(i) !== i); return s ? mxName(s) : o.targetName || mxAuName(o.target); }
+rep("function teOrigin(id){", """function teDestName(o){ if (o.t=="CoreMIDIDestination") return o.name; if (o.t=="GroupMIDIDestination" && !o.group) return "MIDI color"; const a = mxStrips("PluginAudioSource").find(i=>mo(i).au === o.target); if (a && fxLetter(a)) return mxName(a); const s = Object.keys(MO).find(i=>MO[i].au === o.target && teOrigin(i) !== i); return s ? mxName(s) : o.targetName || mxAuName(o.target); }
 function teOrigin(id){""")
 rep('"AUv3 "+(dd.targetName||mxAuName(dd.target))', '(dd.t=="CoreMIDIDestination" ? "" : "AUv3 ")+teDestName(dd)')
 rep('"AUv3 "+(o.targetName||mxAuName(o.target))', '(o.t=="CoreMIDIDestination" ? "" : "AUv3 ")+teDestName(o)')
@@ -2340,7 +2341,7 @@ def write_page(path, text):
 rep('track:"Track / clip"};', 'track:"Track / clip"};\nconst teRawKind = k=>k=="tutorial" ? KINDNAME.tutorial : k;')
 rep(':esc(it.kind)}</div>`;', ':esc(teRawKind(it.kind))}</div>`;')
 rep('${esc(it.kind)}</span>', '${esc(teRawKind(it.kind))}</span>')
-rep('it.label||it.kind}: ${b.g}', 'it.label||teRawKind(it.kind)}: ${b.g}', 4)
+rep('it.label||it.kind}: ${b.g}', 'it.label||teRawKind(it.kind)}: ${gWord(b.g)}', 4)
 rep('(it.label||it.kind) : u;', '(it.label||teRawKind(it.kind)) : u;')
 rep("'new ' + a.kind + ' \"'", "'new ' + teRawKind(a.kind) + ' \"'", 3)
 
@@ -2380,6 +2381,10 @@ rep('<div class="sprow">Mode: ', '<div class="sprow"${SP.clip.at!==undefined?\' 
 # Copy color / Paste color in the right-click menu (lib/copy_widgets.js)
 rep('d.onclick=()=>{hideMenu();f();};M.appendChild(d);});\n  } else {', 'd.onclick=()=>{hideMenu();f();};M.appendChild(d);});\n    teColorMenu(it, M);\n  } else {')
 rep('\n</script>\n</body', '\n' + (_lib / 'card_shared_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- TE-176: an AUv3 instrument / MIDI plugin strip that was renamed is written (lp_push05.MX_PATCH_TYPES)
+rep('  PluginAudioSource:["gain",', '  PluginAudioSource:["name","gain",')
+rep('  PluginMIDISource:["gain",', '  PluginMIDISource:["name","gain",')
 
 # ---- TE-163: duplicate / copy / paste whole mixer strips (lib/strip_copy_page.js; last: it wraps the finished menus)
 rep('\n</script>\n</body', '\n' + (_lib / 'strip_copy_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')

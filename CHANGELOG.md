@@ -4,6 +4,41 @@ Format: Keep a Changelog (keepachangelog.com). Versions: vX.YY, pushes between v
 
 ## [Unreleased]
 
+## [v0.22] - 2026-12-31
+
+### Added
+- With several widgets selected, "＋ gesture…" adds a gesture to all of them at once.
+- Pending changes are also backed up in a file on the PC, so they come back after the browser's storage was emptied, in another browser or on another port. Older states can be restored with "Restore auto-backup". A failed backup write is shown and never blocks editing or saving.
+- Mixer: "Input gain" for hardware inputs and instruments.
+- Mixer: copy one send, several sends or all sends of a strip and paste them onto one or several strips. "Copy all sends" and "Paste sends" are also in the menu of a send and of the Sends row, and the Mixer tab has "Copy sends" and "Paste sends" buttons.
+- A "Selection type" button in the top bar switches between "Select" and "Marquee select", so that a selection box can also start on a widget.
+- Every dB field has a slider below the number box, with a line at 0 dB; right-click the slider for "Reset to 0 dB".
+- Mixer: a line marks 0 dB on the faders, and right-click on a fader offers "Reset to 0 dB".
+- Problems tab: "on/off" actions on a gesture without on and off are listed.
+
+### Changed
+- Projects of other Loopy Pro versions that are built as expected can be overwritten with "Save project"; the old file goes to the archive folder first, as for Loopy Pro 2.0.5.
+- All volume and gain fields are in dB from -60 to +24. -60 or lower is silent and shown as −∞; -inf can be typed. The fader now goes up to +24 dB.
+- Balance in actions is shown as L100 … C … R100.
+- "Mute on/off", "Solo on/off" and the other "on/off" choices are offered only for the gestures Toggle and Press/Release.
+- The gesture "Hold" is now called "Press/Release", as in Loopy Pro. The project file is not changed by this.
+- Copies of buses get a letter instead of a number. Copies of hardware inputs, instruments, MIDI plugins and effects keep their name.
+- Hardware inputs show the letter Loopy Pro adds when several use the same input channels. Instruments and MIDI plugins are lettered when they use the same plugin, also when their names differ.
+- "Find & replace" is no longer repeated in the Tools menu; it stays in the top bar.
+- Mixer: a click on a fader, balance, mute, solo or another control of a strip also selects the strip.
+- Mixer: selecting a strip no longer scrolls it to the middle. The mixer scrolls only to show a strip that is out of sight.
+- The loop / one-shot icon of clips is smaller and sits in the lower left corner.
+- A change that cannot be written no longer stops the save. Everything else is saved, and the change is named and stays in Changes.
+- A change that no longer fits a file that changed in the meantime stays listed in Changes.
+
+### Fixed
+- A second tab or a reload no longer makes an open page impossible to save. A page is only refused when the file really changed.
+- After an update of the editor, a server that is still running keeps working with the version it started with.
+- Actions aimed at something new that was deleted again are handled like actions aimed at something deleted from the file.
+- Mixer: the colour's volume and the clips gain are saved.
+- Mixer: a renamed AUv3 instrument or MIDI plugin is saved.
+- Mixer: monitoring that was switched on for a hardware input is also on in Loopy Pro.
+
 ## [v0.20] - 2026-12-31
 
 ### Added

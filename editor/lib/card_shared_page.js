@@ -85,7 +85,9 @@ function teMultiOptions(grp){
   const labels = [], tmpl = {};
   wide.forEach(f => f.specs.forEach((s, j) => { if (!(s.label in tmpl)){ tmpl[s.label] = f.rows[j]; labels.push(s.label); } }));
   const rowOf = (f, l) => { const j = f.specs.findIndex(s => s.label == l); return j < 0 ? "" : f.rows[j]; };
-  const h = labels.map(l => teMixHtml(tmpl[l], own.map(f => rowOf(f, l)))).join("");
+  let h = labels.map(l => teMixHtml(tmpl[l], own.map(f => rowOf(f, l)))).join("");
+  // "... on/off" stored on a gesture without on and off: shown when every action holds it, never offered to the others
+  if (!acts.every(a => teOnOffBad(a, mSelG))) h = h.replace(/<option value="3"[^>]*>⚠[^<]*<\/option>/g, "");
   const unk = [...new Set([].concat(...own.map(f => f.unknown)))];
   return h || unk.length ? `<div class="opts">` + h + (unk.length ? `<div class="hint ounk" title="Loopy has these settings, but where and how it stores them in the file is not known yet. What the file holds stays as it is.">Only on the iPad: ${esc(unk.join(" · "))}</div>` : "") + `</div>` : "";
 }

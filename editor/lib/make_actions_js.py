@@ -272,13 +272,13 @@ def main():
             if hit:
                 m["name"] = "AUv3: " + hit["name"]
                 names[m["subj"]] = m["name"]
-    research = json.load(open(RESEARCH, encoding="utf-8")) if os.path.exists(RESEARCH) else None
+    research = globals().get("RESEARCH_DATA") or (json.load(open(RESEARCH, encoding="utf-8")) if os.path.exists(RESEARCH) else None)
     data = {"source": "02_prototype/actions_LP8x5_v0.5_export.csv + Project.sqlite of LP8x5_v0.5_export.lpproj (read-only)",
             "targets": T, "research": research,
             "byObj": by_obj, "page": page_actions, "catalog": catalog,
             "gesturesByKind": {k: dict(v.most_common()) for k, v in gest_by_kind.items()},
             "timings": ["Sequential", "Simultaneous", "Next Trigger"],
-            "names": names, "known": json.load(open(KNOWN, encoding="utf-8")),
+            "names": names, "known": (globals().get("KNOWN_DATA") or json.load(open(KNOWN, encoding="utf-8"))),
             "notInProject": sorted({k for k in by_obj if k not in objs and k.isdigit()}, key=int)}
     line = "<script>window.LP_ACTIONS = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";</script>"
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:

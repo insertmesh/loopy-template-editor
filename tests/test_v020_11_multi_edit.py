@@ -92,7 +92,7 @@ try:
     for js in ("card_shared_page.js", "copy_widgets.js", "action_options_page.js", "find_replace_page.js"):
         ck("node --check " + js, subprocess.run([node, "--check", str(LIB / js)], capture_output=True).returncode == 0)
     page = (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text(encoding="utf-8")
-    ck("the top bar button and Ctrl+H open Find & replace without a list (so it takes the selection)", "frtop" in page and page.count("frOpen(null)") >= 3)
+    ck("the top bar button and Ctrl+H open Find & replace without a list (so it takes the selection)", "frtop" in page and page.count("frOpen(null)") >= 2)
     es.RECENT_FILE = tmp / "recent.json"
     run(node, SOURCE, "demo", tmp)
     if BIG and Path(BIG).exists():

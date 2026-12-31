@@ -18,7 +18,7 @@ import editor_server as es  # noqa: E402
 import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 
-cands = [sys.argv[1] if len(sys.argv) > 1 else None, os.environ.get("TE_BASE_PROJECT"), HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj"]
+cands = [sys.argv[1] if len(sys.argv) > 1 else None, os.environ.get("TE_BASE_PROJECT"), HERE / "samples" / "reference.lpproj"]
 BASE = next((Path(c) for c in cands if c and Path(c).exists()), None)
 if BASE is None:
     print("skipped: Editor_Base not found (set TE_BASE_PROJECT)")

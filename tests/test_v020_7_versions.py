@@ -4,7 +4,7 @@ Run: py -3 -I -X utf8 test_v020_7_versions.py [project.lpproj]      default sour
 real ones with Build 760 and invented extras.
 
 A  every real build 725 project passes the check without a finding, and is not checked when it is opened
-B  build 760 + extras: opens, lists the extras, saves only into a new file; only the wanted change differs, every unknown part is identical
+B  build 760 + extras, with lp_core.OVERWRITE_NEWER_BUILDS off (on: test_v021_builds.py): opens, lists the extras, saves only into a new file; only the wanted change differs, every unknown part is identical
 C  another structure (many kinds): view only, can still be shown, every save address is refused, the file is unchanged
 D  what a save may not do to unknown parts: lose them, or delete something they use
 E  packing: one top folder of any name opens; two or none are refused
@@ -31,6 +31,8 @@ import lp_push05  # noqa: E402
 import plugin_lib  # noqa: E402
 import structure_check as SC  # noqa: E402
 import editor_server as es  # noqa: E402
+
+lp_core.OVERWRITE_NEWER_BUILDS = False
 
 SOURCES = [Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "samples" / "TE_Demo.lpproj"]
 if os.environ.get("TE_BASE_PROJECT"):

@@ -70,7 +70,7 @@ All write endpoints require the header `X-TE: 1`, a `Host` of `127.0.0.1` or `lo
 
 ## The write path
 Every save goes through `lp_push05.push`. Any failure leaves the project file untouched.
-1. **Build check:** a project of another build than `725` must pass `structure_check.py` and is written only into a new file; otherwise the save is refused.
+1. **Build check:** a project of another build than `725` must pass `structure_check.py` (`OVERWRITE_NEWER_BUILDS` in `lp_core.py` set to `False` limits it to new files); otherwise the save is refused.
 2. **Stale check:** `Info.plist` saved-date, size and SHA-256 must match what the page loaded. The hash decides, because cloud sync tools touch timestamps. A stale file is refused and the page offers **Reload**.
 3. **Plan:** all edits are computed first. Refusals happen here, before any backup.
 4. **Archive** (`save_flow.archive_copy`; rule of 2026-12-14, replaces the RELEASE-only rule): before a Save project replaces a file, **every** project in **any** folder gets one copy of the unedited file in `<its folder>\archive\<stem>_<YYYY-MM-DD_HHMMSS><suffix>` (a package folder is archived as a folder, a Files zip as a zip). The copy is verified by SHA-256 against what the save read; if it cannot be made the save stops before writing. A name clash in the same second gets `-2`, `-3`; nothing is overwritten. Dates appear only in these names. It is made only when there is something valid to write (no copy for "nothing to write", and none is left behind when validation or the final replace fails).

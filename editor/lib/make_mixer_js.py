@@ -168,6 +168,8 @@ def main():
             nm = (d.get("title") if t == "PluginMIDISource" else None) or d.get("name") or d.get("moduleName") or labels.get(oid, "")
             o = {"t": t, "name": nm, "gain": d.get("gain", 1), "muted": bool(d.get("muted")), "solo": bool(d.get("solo")),
                  "dest": refs(d.get("destinations")), "hidden": bool(d.get("hidden")), "au": d.get("audioUnitIdentifier", "")}
+            if t == "PluginMIDISource":
+                o["comp"] = d.get("audioComponentDescription", "")      # the plugin: strips of one plugin are lettered together
             if t == "GroupMIDISource":
                 o["group"] = ref(d.get("group"))
             O[oid] = o

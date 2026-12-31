@@ -425,9 +425,9 @@ function frTargetsOf(a){
       if (a.act == "Send MIDI") return T("mididest", L(o.t == "Group" ? frColName(id) : mxName(id), {cols:o.t == "Group" ? [id] : []}));
       if (o.t == "Group") return T("colorgroup", L(mxName(id), {cols:[id]}));
       if (o.t == "AudioBus" || o.t == "MasterOutputChannel") return T("bus", L(mxName(id)));
-      if (o.t == "HardwareAudioSource") return T("input", L(mxName(id), {cols:frStripCols(id)}));
-      if (o.t == "PluginAudioSource") return T("instrument", L(mxName(id), {cols:frStripCols(id), label:mxName(id) + fxLetter(id)}));
-      if (o.t == "PluginMIDISource") return T("midiplugin", L(mxName(id), {cols:frStripCols(id), label:mxName(id) + fxLetter(id)}));
+      if (o.t == "HardwareAudioSource") return T("input", L(mxStored(id), {cols:frStripCols(id), label:mxName(id)}));
+      if (o.t == "PluginAudioSource") return T("instrument", L(mxStored(id), {cols:frStripCols(id), label:mxName(id)}));
+      if (o.t == "PluginMIDISource") return T("midiplugin", L(mxStored(id), {cols:frStripCols(id), label:mxName(id)}));
       if (o.t == "Effect"){ const own = [...new Set(fxOwners(id).map(x=>String(x[0])))];
         return T("effect", L(fxName(id), {label:fxName(id) + fxLetter(id), strips:own, cols:[...new Set([].concat(...own.map(frStripCols)))]})); }
       if (o.t == "KeyboardMIDISource") return T("keyboard", L(mxName(id)));
@@ -505,10 +505,10 @@ function frRowOk(r){
   if (!frWidgetOk(r.uid)) return false;
   if (T == "widget") return true;
   const actOk = a=>!f.act || frColorWord(aName(a)) === f.act;
-  if (T == "gesture") return frNameOk([String(r.g).split("#")[0]], "gsel") && r.acts.some(x=>actOk(x.a) && x.tl.some(frTgOk));
+  if (T == "gesture") return frNameOk([gWord(String(r.g).split("#")[0])], "gsel") && r.acts.some(x=>actOk(x.a) && x.tl.some(frTgOk));
   if (T == "target" && !actOk(r.a)) return false;
   if (T == "action" && !(frNameOk([frColorWord(aName(r.a))], "act2") && frNameOk(frParamWords(r), "apar"))) return false;
-  if (f.ges && String(r.g).split("#")[0] !== f.ges) return false;
+  if (f.ges && gWord(String(r.g).split("#")[0]) !== f.ges) return false;
   r.m = r.tl.filter(frTgOk);
   return r.m.length > 0 && frValOk(r);
 }
@@ -565,7 +565,7 @@ function frSuggest(k){                                                // the val
     if (k == "act2") return uniq(rows.map(r=>frColorWord(aName(r.a))));
     if (k == "apar") return uniq([].concat(...rows.map(frParamWords)));
     if (k == "act") return uniq([].concat(...rows.map(r=>r.acts ? r.acts.filter(x=>x.tl.some(frTgOk)).map(x=>frColorWord(aName(x.a))) : [frColorWord(aName(r.a))])));
-    if (k == "gsel" || k == "ges") return uniq(rows.map(r=>String(r.g).split("#")[0]));
+    if (k == "gsel" || k == "ges") return uniq(rows.map(r=>gWord(String(r.g).split("#")[0])));
     const T = frHitTargets(rows);
     if (k == "tname") return uniq(T.filter(t=>t.kind != "none" && !t.noName).map(t=>t.name));
     if (k == "par") return uniq(T.filter(t=>t.par && t.kind != "send").map(t=>frParWord(t.par)));
@@ -723,20 +723,22 @@ const FR_CONFLICT = [["replace", "Replace them"], ["add", "Add after them"], ["l
 function frGestureChoices(){
   const have = [], cur = new Set(frTicked().map(x=>String(x.r.g).split("#")[0]));
   frTicked().forEach(x=>{ const it = itemByUid(x.r.uid); if (it) manualFor(it).forEach(g=>{ const b = String(g).split("#")[0]; if (have.indexOf(b) < 0) have.push(b); }); });
-  return have.filter(g=>!(cur.size == 1 && cur.has(g))).sort();
+  return have.filter(g=>!(cur.size == 1 && cur.has(g))).sort((a, b)=>gWord(a) < gWord(b) ? -1 : 1);
 }
 function frGesturePlan(){                                             // {by:{row: {neu, why, key, n}}, n, conflicts}
   const out = {by:{}, n:0, conflicts:0}, to = String(FR.repl || ""); if (!to) return out;
   frTicked().forEach(({r, i})=>{
     const it = itemByUid(r.uid), base = String(r.g).split("#")[0], cell = String(r.g).split("#")[1];
     if (base == to) return out.by[i] = {why:"stays as it is"};
-    if (![...manualFor(it)].some(g=>String(g).split("#")[0] == to)) return out.by[i] = {why:frKW(frKK(it)) + ": no " + to};
+    if (![...manualFor(it)].some(g=>String(g).split("#")[0] == to)) return out.by[i] = {why:frKW(frKK(it)) + ": no " + gWord(to)};
     let key = to;
     if (CELL_GESTURE[it.kind] == to){ if (cell === undefined) return out.by[i] = {why:"needs a cell"}; key = to + "#" + cell; }
+    const odd = draftOf(r.uid).filter(b=>b.g === r.g).flatMap(b=>b.a).map(a=>teOnOffBad(a, key)).find(Boolean);   // "... on/off" needs a gesture with on and off
+    if (odd) return out.by[i] = {why:"no " + frColorWord(odd) + " on " + gWord(to)};
     const has = draftOf(r.uid).filter(b=>b.g === key).reduce((n, b)=>n + b.a.length, 0);
     if (has) out.conflicts++;
-    if (has && !FR.gmode) return out.by[i] = {why:"has " + to};
-    if (has && FR.gmode == "leave") return out.by[i] = {why:"left: has " + to};
+    if (has && !FR.gmode) return out.by[i] = {why:"has " + gWord(to)};
+    if (has && FR.gmode == "leave") return out.by[i] = {why:"left: has " + gWord(to)};
     out.by[i] = {neu:gLabel(it, key) + (has ? (FR.gmode == "replace" ? " · replaces " : " · after ") + has : ""), key:key};
     out.n++; });
   return out;
@@ -785,7 +787,7 @@ function frPlan(){   // {by:{row index: {neu, why, a}}, n: ticked rows that chan
   } else if (T == "gesture"){
     const P = frGesturePlan(); out.by = P.by; out.n = P.n; out.conflicts = P.conflicts;
     out.ok = P.n > 0 && (!P.conflicts || !!FR.gmode);
-    if (P.n){ L.forEach(({r, i})=>{ if (P.by[i] && P.by[i].key) olds.add(String(r.g).split("#")[0]); }); say("gestures", FR.repl, "gesture"); }
+    if (P.n){ L.forEach(({r, i})=>{ if (P.by[i] && P.by[i].key) olds.add(gWord(String(r.g).split("#")[0])); }); say("gestures", gWord(FR.repl), "gesture"); }
   } else if (T == "action" && level == "action"){
     const P = frActPlan(); out.by = P.by; out.n = P.n; out.ok = P.n > 0;
     if (out.n){ P.olds.forEach(x=>olds.add(x)); say("actions", P.name, "action"); }
@@ -978,7 +980,7 @@ function frRepHTML(){
   }
   if (T == "gesture"){
     const L = frGestureChoices();
-    h += K + (L.length ? frSelH("frpr", L.map(g=>[g, g]), FR.repl) : none("no other gesture"));
+    h += K + (L.length ? frSelH("frpr", L.map(g=>[g, gWord(g)]), FR.repl) : none("no other gesture"));
     if (FR.repl && frGesturePlan().conflicts) h += '<div class="row" style="justify-content:flex-start;gap:12px;flex-wrap:wrap;margin:6px 0 0">'
       + FR_CONFLICT.map(m=>'<label><input type="radio" name="frgm" value="' + m[0] + '"' + (FR.gmode == m[0] ? " checked" : "") + '> ' + m[1] + '</label>').join("") + '</div>';
   } else if (T == "widget"){
@@ -1465,7 +1467,7 @@ function frColName(id){ return String(mxName(id)); }
 function frEpName(subj){
   const s = String(subj), g = s.match(/^Group #(\d+)$/), p = s.match(/^Plugin:#([^,]+),0,0$/);
   if (g && mo(g[1])) return frColName(g[1]);
-  const id = p ? frPlugStrip(p[1]) : null; if (id) return mxName(id) + fxLetter(id);       // the draft's name, so a swapped plugin shows its new one
+  const id = p ? frPlugStrip(p[1]) : null; if (id) return mxName(id);       // the draft's name, so a swapped plugin shows its new one
   const m = (RT.midiOut || []).find(x=>x.subj == subj); let n = m ? m.name : (ACT.names || {})[subj];
   if (!n){ const e = s.match(/^[A-Za-z]+:[^:]*::(.*)$/); n = e ? e[1] : (g ? "deleted Color" : p ? "plugin not in the project" : s); }
   return String(n).replace(/^MIDI out:\s*/, "");
@@ -1490,7 +1492,7 @@ function frMidList(rows){                                             // [{key, 
     add("MIDI Colors", frColName(id), isNewMx(id) ? null : "Group #" + id, dv, isNewMx(id) ? "new: save first" : "", isNewMx(id) ? id : ""); });
   [["PluginAudioSource", "Instruments"], ["PluginMIDISource", "MIDI plugins"]].forEach(([t, grp])=>{ frStripIds(t).forEach(i=>{ const au = mo(i).au || "";
     if (au && bySubj("Plugin:#" + au + ",0,0")) return;               // an instrument that is also a MIDI plugin is one destination
-    const name = mxName(i) + fxLetter(i);
+    const name = mxName(i);
     add(grp, name, au ? "Plugin:#" + au + ",0,0" : null, devs.filter(d=>d === name), au ? "" : "new: save first", au ? "" : i); }); });
   const port = (subj, name)=>{ if (!bySubj(subj)) add(devs.indexOf(name) >= 0 ? "Controllers" : "Ports", name, subj, devs.filter(d=>d === name)); };
   (RT.midiPorts || []).forEach(p=>port(p.subj, p.name));
@@ -1895,8 +1897,8 @@ function frNewAction(a, r2, g){                                       // {na, lo
   let keepX = false;
   if (d1 && d1.key){                                                  // the direction
     used.add(d1.key);
-    const code = d1.code == null ? 0 : d1.code, key = d2 && (d2.key || "Type"), fo = d2 && d2.d && d2.d.follow;
-    if (d2 && (code !== 3 || !fo || fo.indexOf(String(g).split("#")[0]) >= 0)){ if (d1.code != null) p[key] = d1.code; }
+    const code = d1.code == null ? 0 : d1.code, key = d2 && (d2.key || "Type");
+    if (d2 && (code !== 3 || teFollows(g))){ if (d1.code != null) p[key] = d1.code; }
     else if (code) lost.push(teTypeWords(d1)[code] || "Action");
   }
   if (teSIsAdjust(r1) && p1.Action !== undefined){ used.add("Action"); if (teSIsAdjust(r2)) p.Action = p1.Action; else if (p1.Action) lost.push("Action"); }
@@ -1962,7 +1964,7 @@ function frActFields(r2){                                             // {label:
 }
 function frActChoices(fs){                                            // the choices of one field over all rows
   const m = new Map();
-  fs.forEach(f=>(f.choices || []).forEach(c=>{ let x = m.get(c.id); if (!x) m.set(c.id, x = {id:c.id, text:c.text, send:c.send, names:[]}); (c.names || []).forEach(n=>{ if (x.names.indexOf(n) < 0) x.names.push(n); }); }));
+  fs.forEach(f=>(f.choices || []).forEach(c=>{ let x = m.get(c.id); if (!x) m.set(c.id, x = {id:c.id, text:c.text, send:c.send, names:[], kept:true}); if (!c.kept) x.kept = false; (c.names || []).forEach(n=>{ if (x.names.indexOf(n) < 0) x.names.push(n); }); }));
   return [...m.values()];
 }
 function frActFill(){                                                 // (re)build "New action" with the fields of the picked action, and wire them
@@ -1972,7 +1974,7 @@ function frActFill(){                                                 // (re)bui
     + RGROUPS.map(g=>{ const L = alts.filter(x=>x.group == g); return L.length ? '<optgroup label="' + esc(frColorWord(g)) + '">' + L.map(x=>'<option value="' + esc(x.name) + '"' + (FR.repl === x.name ? " selected" : "") + '>' + esc(frColorWord(x.name)) + '</option>').join("") + '</optgroup>' : ""; }).join("") + '</select>';
   const fields = r2 ? frActFields(r2) : {}, labels = Object.keys(fields).filter(l=>!/\((code|number)\)$/.test(l));
   labels.forEach((l, n)=>{ const fs = fields[l], ids = [...new Set(fs.map(f=>f.id))], cur = set[l] !== undefined ? set[l] : ids.length == 1 ? ids[0] : null;
-    h += '<div class="k">' + esc(frColorWord(l)) + '</div>' + frFieldCtl("frna" + n, fs[0], cur, frActChoices(fs), "- unchanged -"); });
+    h += '<div class="k">' + esc(frColorWord(l)) + '</div>' + frFieldCtl("frna" + n, fs[0], cur, frActChoices(fs).filter(c=>!c.kept || String(cur) === c.id), "- unchanged -"); });
   box.innerHTML = h;
   const $ = id=>document.getElementById(id), pr = $("frpr");
   if (pr){ pr.value = r2 ? r2.name : ""; pr.onchange = ()=>{ FR.repl = pr.value; frNewValue(); frDraw(); }; }
@@ -2004,7 +2006,7 @@ function frSpecField(a, s){                                           // one fie
     const opts = c.opts.some(o=>o[0] === cv) ? c.opts : [[cv, cv === "" ? "(nothing stored)" : "code " + cv]].concat(c.opts);
     F.type = "sel"; F.choices = opts.map(o=>{ const real = o[0] === "" && c.def !== undefined ? c.def : o[0];
       let m = null; if (c.key == "Parameter" && real){ try { m = String(JSON.parse(real)).match(/^Send (\d+)$/); } catch (e) {} }
-      return m ? {id:m[0], text:m[0], send:+m[1], names:teSendNames(a, +m[1]), v:o[0], at:o[0]} : {id:frClean(o[1]), text:frClean(o[1]), v:o[0], at:o[0]}; });
+      return m ? {id:m[0], text:m[0], send:+m[1], names:teSendNames(a, +m[1]), v:o[0], at:o[0]} : {id:frClean(o[1]), text:frClean(o[1]), v:o[0], at:o[0], kept:/^⚠ /.test(o[1])}; });
     const cur = F.choices.find(x=>x.at === cv);
     F.id = cur.id; F.text = frChoiceText(cur);
     F.why = v=>{ const m = String(v).match(/^Send (\d+)$/); if (c.key == "Parameter" && m){ const no = frSendMissing(a, +m[1]); if (no.length) return "no send " + m[1] + " on " + no.join(", "); }
@@ -2016,8 +2018,14 @@ function frSpecField(a, s){                                           // one fie
   if (c.k == "list"){ const l = c.cur || []; F.type = "list"; F.id = l.join("\n"); F.text = frListText(l);
     F.apply = (x, v)=>teOptWrite(x, c.key, "list", {value:v}); return F; }
   const cur = c.cur === undefined && c.def !== undefined ? c.def : c.cur;
-  F.type = "num"; F.id = cur === undefined ? "" : String(cur); F.text = cur === undefined ? "nothing stored" : frNumText(cur);
-  F.same = v=>F.id !== "" && +v === +F.id;
+  const V = TE_VAL[c.ty];
+  if (V){ F.type = "num"; F.ty = c.ty; F.id = cur === undefined ? "" : V.text(cur); F.text = cur === undefined ? "nothing stored" : F.id;
+    F.same = v=>F.id !== "" && V.parse(v) === V.parse(F.id);
+    F.why = v=>V.parse(v) === undefined ? "not a value" : ""; }
+  else {
+    F.type = "num"; F.id = cur === undefined ? "" : String(cur); F.text = cur === undefined ? "nothing stored" : frNumText(cur);
+    F.same = v=>F.id !== "" && +v === +F.id;
+  }
   F.apply = (x, v)=>teOptWrite(x, c.key, c.k == "vr" ? "vr" : c.ty, {value:v});
   return F;
 }
@@ -2099,7 +2107,7 @@ function frOptRows(){                                                 // the hit
 function frChoices(label){                                            // every choice of one option over all hits: [{id, text}] (a send: with every name the slot has)
   const m = new Map();
   frOptRows().forEach(r=>{ const f = frFieldsOf(r)[label]; if (!f) return;
-    const add = c=>{ let x = m.get(c.id); if (!x) m.set(c.id, x = {id:c.id, text:c.text, send:c.send, names:[]}); (c.names || []).forEach(n=>{ if (x.names.indexOf(n) < 0) x.names.push(n); }); };
+    const add = c=>{ let x = m.get(c.id); if (!x) m.set(c.id, x = {id:c.id, text:c.text, send:c.send, names:[], kept:true}); if (!c.kept) x.kept = false; (c.names || []).forEach(n=>{ if (x.names.indexOf(n) < 0) x.names.push(n); }); };
     if (f.type == "sel") f.choices.forEach(add);
     else if (f.words) f.words.forEach((w, i)=>add({id:String(i), text:w})); });
   return [...m.values()].sort((a, b)=>(a.send || 0) - (b.send || 0));
@@ -2139,7 +2147,7 @@ function frOptPlan(){                                                 // {by: {r
         else { x.a = a; const c = ch.find(y=>y.id === nv);
           x.neu = f.type == "bool" ? (nv === "true" ? "on" : "off") : f.type == "ramp" ? (nv.split("|")[0] === "" ? "none" : frRampText(nv.split("|")[0], nv.split("|")[1]))
             : c ? frChoiceText(f.type == "sel" ? Object.assign({}, c, {names:(f.choices.find(y=>y.id === nv) || c).names || c.names}) : c) : f.type == "off" ? (nv ? nv.split("\n").join(", ") : "none")
-            : f.type == "list" ? frListText(nv ? nv.split("\n") : []) : f.type == "par" ? fxParLabel(nv) : String(nv);
+            : f.type == "list" ? frListText(nv ? nv.split("\n") : []) : f.type == "par" ? fxParLabel(nv) : TE_VAL[f.ty] && TE_VAL[f.ty].parse(nv) !== undefined ? TE_VAL[f.ty].text(TE_VAL[f.ty].parse(nv)) : String(nv);
           if (FR.tick.has(i)) out.n++; } } }
     if (x.why && FR.tick.has(i) && nv !== null && nv !== undefined) out.skip++; });
   return out;
@@ -2154,8 +2162,9 @@ function frFieldCtl(id, f, cur, choices, first){                      // the con
     return '<span class="orow">' + teCtl(teNumC("v", p[0] === "" ? undefined : +p[0], "none")).replace("<input", '<input id="' + id + '"')
       + teCtl(teSel("u", [["1", "beats"], ["0", "seconds"]], p[1] === "0" ? 0 : 1)).replace("<select", '<select id="' + id + 'u"') + '</span>'; }
   if (f.type == "list") return teCtl({k:"list", key:"List", cur:has && cur !== "" ? String(cur).split("\n") : []}).replace("<textarea", '<textarea id="' + id + '" style="width:100%"');
-  const num = f.type == "num" || f.ty == "n";
-  return '<input type="' + (num ? "number" : "text") + '" step="any" id="' + id + '" value="' + esc(has ? cur : "") + '" style="' + FR_SELCSS + '">';
+  const num = (f.type == "num" && !TE_VAL[f.ty]) || f.ty == "n";
+  const box = '<input type="' + (num ? "number" : "text") + '" step="any" id="' + id + '" value="' + esc(has ? cur : "") + '" style="' + FR_SELCSS + '">';
+  return f.ty == "db" ? teDbField(box) : box;
 }
 function frFieldRead(e, f, unit, prev){                               // the value a control holds now (null: nothing picked)
   if (f.type == "bool" || (f.type == "raw" && f.ty == "b" && !f.words)) return e.checked ? "true" : "false";
@@ -2177,7 +2186,7 @@ function frOptControl(label){                                         // the con
   if (f.type == "off"){ const on = has && v ? String(v).split("\n") : [], names = (RT.profiles || []).slice();
     return '<div class="plist short">' + names.map(n=>'<label class="pitem"><input type="checkbox" data-frof="' + esc(n) + '"' + (on.indexOf(n) >= 0 ? " checked" : "") + '>' + esc(n) + '</label>').join("") + '</div>'; }
   const picks = f.type == "sel" || f.words, bool = f.type == "bool" || (f.type == "raw" && f.ty == "b" && !f.words);
-  return frFieldCtl("frov", f, bool ? cur : has ? v : null, picks ? frChoices(label) : [], "- pick one -");
+  return frFieldCtl("frov", f, bool ? cur : has ? v : null, picks ? frChoices(label).filter(c=>!c.kept) : [], "- pick one -");
 }
 function frOptFill(){                                                 // (re)build the new value of the option and wire it
   const box = document.getElementById("frovbox"); if (!box) return;

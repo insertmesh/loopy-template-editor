@@ -1,6 +1,6 @@
 r"""15_plugin_browser test: the Plugins tab writer (MOCKUP.md § v08.1 items 1-8 + § v08.2 items 9-12) through the
 one Push (lib\lp_push05.py). Run: py -3 -I -X utf8 test_plugins.py [project.lpproj]
-Source default TEMPLATES\Base\Editor_Base.lpproj. Works on temp copies only; the source must stay byte-identical."""
+Source: the argument (else skipped). Works on temp copies only; the source must stay byte-identical."""
 import hashlib
 import json
 import plistlib
@@ -19,7 +19,7 @@ import lp_push05  # noqa: E402
 import lpproj_zip  # noqa: E402
 import plugin_lib  # noqa: E402
 
-SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj"
+SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "samples" / "reference.lpproj"
 # 25_fixes: this suite needs private sample files (not in the repo, not in tests\samples): skip cleanly without them
 _missing = [f.name for f in (SOURCE,) if not f.exists()]
 if _missing:

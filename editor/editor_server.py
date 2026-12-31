@@ -44,6 +44,12 @@ import ctrl_csv  # noqa: E402  (Controllers page: Export as CSV)
 import actions_csv  # noqa: E402  (top bar: Export actions (CSV))
 import global_profiles  # noqa: E402  (R9: app-level controller profiles, overwritten after a backup)
 import plugin_lib  # noqa: E402  (15_plugin_browser: plugin library for the Plugins tab)
+import save_points  # noqa: E402
+import disk_backup  # noqa: E402  (the pending changes, kept as files on this PC)
+
+# The page is read ONCE, here. A running server keeps serving the files it started with (like its own Python code, which cannot
+# change while it runs): an update of the app folder only counts after a restart, and a page can never be newer than the save code.
+PAGE_TEMPLATE = (HERE / "page" / "editor_core.template.html").read_text(encoding="utf-8")
 
 LOCK = threading.Lock()
 STATE = {"path": None, "token": None, "loadId": 0}
@@ -235,8 +241,6 @@ def _view_only_page():
 
 # ------------------------------------------------------------------ the editor page
 def _save_points(p):
-    import zipfile
-    import save_points
     with zipfile.ZipFile(p.zip) as z:
         return save_points.summary({i.filename: i.file_size for i in z.infolist()}, z.read)
 
@@ -247,13 +251,38 @@ def orphan_clip_count(p):
     return sum(1 for i, (t, _) in p.objs.items() if t == "Track" and i not in listed)
 
 
+def _outdated(req):
+    """None when the page that sent `req` still shows the open project's file as it is on disk, else the reason.
+    req["base"] = the file the page was built from (path + content check). Loading "/" again, a second tab or a reload change nothing;
+    only other content on disk (a save from another tab, the iPad, a sync) or another open project make a page outdated.
+    A request without "base" is judged by the number of the page load, as before."""
+    cur, base = STATE["path"], req.get("base")
+    if not isinstance(base, dict):
+        return None if req.get("loadId") == STATE["loadId"] else (
+            "This page is older than the last time the editor read the file (another tab or window?). Reload the page first.")
+    if cur is None or os.path.normcase(str(base.get("path"))) != os.path.normcase(str(cur)):
+        return "Another project is open now. Reload the page first."
+    now = lp_core.file_token(cur)
+    if (now["sha256"], now["size"]) != (base.get("sha256"), base.get("size")):
+        return "The project file changed since this page read it. Reload the page first."
+    return None
+
+
+def _page_token(req):
+    """The file token the writer's stale check compares with: the one of the file as the page read it."""
+    base = req.get("base")
+    if not isinstance(base, dict):
+        return STATE["token"]
+    return {"sha256": base.get("sha256"), "size": base.get("size"), "info_date": base.get("info_date")}
+
+
 def render_page():
     with LOCK:
         p, layout, actions, mixer, hw = data_build.build_all(STATE["path"])
         STATE["token"] = dict(p.token)
         STATE["loadId"] += 1
         te = {"file": p.path.name, "stem": p.path.stem, "path": str(p.path), "build": p.build,
-              "buildOk": p.build == lp_core.SUPPORTED_BUILD,
+              "buildOk": p.saves == "all",
               "saves": p.saves, "check": p.check,   # v0.20.007 TE-143: "all" / "new" (another Loopy build: only new files) / "none" (view-only)
               "date": p.date_s,
               "archiveDir": str(save_flow.archive_folder(p.path)),
@@ -265,6 +294,8 @@ def render_page():
               "projId": next((i for i, (t, _) in p.objs.items() if t == "Project"), None),
               "seqId": next((i for i, (t, _) in p.objs.items() if t == "Sequence"), None),
               "loadId": STATE["loadId"], "recent": load_recent(),
+              # what this page shows: a save is refused only when the file on disk is not this content any more
+              "base": dict(p.token, path=str(p.path)),
               # 23_save_points: what kind of source this is, its save points, and how the backup is made
               "kind": p.kind, "savePoints": _save_points(p),
               # "archive": the OLD page asks for a version (prompt) when this is true and the file has no version widget; every
@@ -274,9 +305,14 @@ def render_page():
               "saveVersion": save_flow.plan_next_version(p.path), "historyCsv": save_flow.history_name(p.path),
               # 24_ui_fixes: clips that no page lists (offered as "also remove" in Delete page = orphanClips)
               "orphanClips": orphan_clip_count(p)}
+        try:    # the pending changes kept on this PC (the page restores them when the browser has none or older ones)
+            te["diskBackup"], te["diskOlder"] = disk_backup.current(p.path), disk_backup.older_count(p.path)
+        except OSError as ex:
+            te["diskBackup"], te["diskOlder"] = None, 0
+            print("Could not read the backup on disk:", ex, flush=True)
         te["saveAsName"] = str(Path(*_saveas_default(p)))   # all kinds (it used to exist for iPad-saved sources only)
-        tpl = (HERE / "page" / "editor_core.template.html").read_text(encoding="utf-8")
-        te_tag = "<script>window.TE = " + json.dumps(te, ensure_ascii=False) + ";</script>"
+        tpl = PAGE_TEMPLATE
+        te_tag = "<script>window.TE = " + json.dumps(te, ensure_ascii=False).replace("</", "<\\/") + ";</script>"
         te_tag += plugins_tag(p.zip if p.saves == "none" else p.path)
         html = tpl.replace("<!--TE-->", te_tag).replace("<!--HW-->", hw + ctrl_view.script_tag(p)).replace("<!--DATA-->", layout).replace("<!--ACTIONS-->", actions).replace("<!--MIXER-->", mixer)
         return html.encode("utf-8")
@@ -328,6 +364,25 @@ def plugins_api(what, req):
             return {"ok": False, "error": str(ex)}
         return {"ok": True, **r, "plugins": plugin_lib.page_data(cur) if cur else None}
     raise lp_core.PushError("unknown plugins call")
+
+
+def backup_api(req):
+    """The pending changes of a project as files (disk_backup.py): put / clear / list / get. Nothing but the backup folder is written."""
+    op, path = req.get("op"), req.get("path")
+    if not isinstance(path, str) or not path:
+        return {"ok": False, "error": "no project path"}
+    if op == "put":
+        disk_backup.put(path, req.get("record"))
+        return {"ok": True}
+    if op == "clear":
+        disk_backup.clear(path)
+        return {"ok": True}
+    if op == "list":
+        return {"ok": True, "items": disk_backup.older(path)}
+    if op == "get":
+        rec = disk_backup.get(path, req.get("id"))
+        return {"ok": True, "record": rec} if rec else {"ok": False, "error": "That backup is not there any more."}
+    return {"ok": False, "error": "unknown operation"}
 
 
 def _refuse_view_only():
@@ -570,6 +625,7 @@ def adopt(path, rep):
     STATE["path"] = Path(path)
     STATE["token"] = dict(pp.token)
     STATE["loadId"] += 1
+    rep["base"] = dict(pp.token, path=str(path))
     rep["file"] = Path(path).name
     rep["path"] = str(path)
     rep["loadId"] = STATE["loadId"]
@@ -604,7 +660,7 @@ def do_save_version(req):
     if vedits:
         payload["edits"] = dict(payload.get("edits") or {}, **vedits)
     try:
-        rep = lp_push05.push(cur, STATE["token"], payload, dest=dest)
+        rep = lp_push05.push(cur, _page_token(req), payload, dest=dest)
     except BaseException:
         globals_abort(req)
         if made_archive:
@@ -869,7 +925,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or self.headers.get("X-TE") != "1":
             return self._send(403, b"forbidden", "text/plain")
         if self.path not in ("/api/push", "/api/preview", "/api/save_mockup", "/api/save_version",
-                             "/api/load", "/api/load_path", "/api/save_as", "/api/ctrl_shapes",
+                             "/api/load", "/api/load_path", "/api/backup", "/api/save_as", "/api/ctrl_shapes",
                              "/api/globals/list", "/api/globals/read", "/api/globals/all", "/api/globals/pick", "/api/globals/pickdir", "/api/ctrl_csv", "/api/actions_csv",
                              "/api/controllers/menu", "/api/controllers/remove", "/api/controllers/pick", "/api/controllers/add",
                              "/api/plugins/capture", "/api/plugins/meta", "/api/plugins/remove", "/api/plugins/restore"):
@@ -877,6 +933,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path in ("/api/push", "/api/save_version", "/api/save_as", "/api/save_mockup", "/api/ctrl_shapes"):
                 _refuse_view_only()
+
+            if self.path == "/api/backup":
+                try:    # not through _json: the page needs the kept state exactly as it was (no names put in for numbers)
+                    out = backup_api(json.loads(body_in))
+                except (OSError, ValueError) as ex:
+                    out = {"ok": False, "error": str(ex)}
+                return self._send(200, json.dumps(out, ensure_ascii=False).encode("utf-8"), "application/json")
 
             # ---- board preview: the page posts an empty body and no loadId ----------------------
             if self.path == "/api/save_mockup":
@@ -975,12 +1038,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/save_as":
                 req = json.loads(body_in)
                 with LOCK:
-                    if req.get("loadId") != STATE["loadId"]:
-                        raise lp_core.PushError("This page is older than the last time the editor read the file (another tab or window?). Reload the page first.")
                     cur = STATE["path"]
                     if cur is None:
                         raise lp_core.PushError("No project is open. Use Load… first.")
-                    token0 = dict(STATE["token"])
+                    why = _outdated(req)
+                    if why:
+                        raise lp_core.PushError(why)
+                    token0 = dict(_page_token(req))
                 cp = lp_core.read_project(cur)
                 initdir, defname = _saveas_default(cp)
                 chosen = native_pick("save", str(initdir), defname)
@@ -1024,6 +1088,7 @@ class Handler(BaseHTTPRequestHandler):
                     STATE["path"] = target
                     STATE["token"] = dict(pp.token)
                     STATE["loadId"] += 1
+                    rep["base"] = dict(pp.token, path=str(target))
                     rep["file"] = target.name
                     rep["path"] = str(target)
                     rep["loadId"] = STATE["loadId"]
@@ -1041,8 +1106,9 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 if STATE["path"] is None:
                     raise lp_core.PushError("No project is open. Use Load… first.")
-                if req.get("loadId") != STATE["loadId"]:
-                    raise lp_core.PushError("This page is older than the last time the editor read the file (another tab or window?). Reload the page first.")
+                why = _outdated(req)
+                if why:
+                    raise lp_core.PushError(why)
                 nums, num_skipped = numbers_check(req)   # bad number entries are skipped + listed; the good ones follow the project save
                 payload = {k: req.get(k) for k in PAYLOAD_KEYS}
                 payload.pop("numbers", None)          # controller files are not part of the .lpproj
@@ -1055,7 +1121,7 @@ class Handler(BaseHTTPRequestHandler):
                 globals_prepare(req)                  # global profiles: still as read + backed up, or the whole save stops here
                 try:
                     PRE["path"], PRE["objs"] = str(STATE["path"]), lp_core.read_project(STATE["path"]).objs   # v0.19 TE-94: names of things the save deletes
-                    rep = lp_push05.push(STATE["path"], STATE["token"], payload)   # a stopped save raises: no numbers or profiles are written then
+                    rep = lp_push05.push(STATE["path"], _page_token(req), payload)   # a stopped save raises: no numbers or profiles are written then
                 except BaseException:
                     globals_abort(req)
                     raise
@@ -1072,6 +1138,7 @@ class Handler(BaseHTTPRequestHandler):
                     p = lp_core.read_project(STATE["path"])
                     STATE["token"] = dict(p.token)
                     STATE["loadId"] += 1   # the open page shows pre-push data: it must reload
+                    rep["base"] = dict(p.token, path=str(STATE["path"]))
                     rep["loadId"] = STATE["loadId"]                              # 07.0: the page adopts these,
                     rep["nextId"] = int(p.meta.get("sequence", 0)) + 1           # so it can continue without a reload
                     rep["kind"] = p.kind                                         # a Files zip named .lpproj is a normal zip after a save
@@ -1082,7 +1149,8 @@ class Handler(BaseHTTPRequestHandler):
         except lp_core.PushError as ex:
             msg = str(ex)
             # kept: the save was stopped as a whole, nothing was written, and the page still holds every pending edit
-            body = {"ok": False, "error": msg, "reload": ("Stale" in msg or "older" in msg), "kept": True}
+            body = {"ok": False, "error": msg, "kept": True,
+                    "reload": any(x in msg for x in ("Stale", "older", "changed since this page", "Another project is open"))}
         except Exception as ex:
             import traceback
             traceback.print_exc()

@@ -10,7 +10,7 @@ Find and change many actions, widgets, names and plugins at once, and list every
 
 Finds things in the project, lets you select the widgets that own them, and changes many of them at once. Example: every button that mutes the Color "Keys" should now mute "Pads".
 
-Open it with **Find & replace** in the top bar or in the **Tools ▾** menu, **Ctrl+H**, or right-click a widget → **Find & replace…** (then it looks only at that widget, or at all selected widgets when you right-click one of several). It is a window on top of the editor.
+Open it with **Find & replace** in the top bar, **Ctrl+H**, or right-click a widget → **Find & replace…** (then it looks only at that widget, or at all selected widgets when you right-click one of several). It is a window on top of the editor.
 
 The window has three parts:
 
@@ -102,7 +102,7 @@ After **Select ticked** the selection stays when you switch pages. Each page but
 
 ## Controller bindings and MIDI
 
-Both types are in the **Type** list of **Find & replace** (**Ctrl+H**, the **Tools** menu, the widget right-click menu). They show their own filters instead of the widget filters and always search the whole project.
+Both types are in the **Type** list of **Find & replace** (**Ctrl+H**, the widget right-click menu). They show their own filters instead of the widget filters and always search the whole project.
 
 **Controller bindings.** **What** is one controller (the ones that have bindings in this project, by name). Filters: **Target strip**, **Target name**, **Profile** (**Any** or one controller profile), **Controls** (a tick list of that controller's controls by name; **Shift+click** ticks everything between two clicks; no tick means all controls), **Target (Color, instrument, effect)** (what the binding drives) and **Message kind** (CC, Note, Program Change). **Find** lists the matching bindings with a tick box each: control, where (the controller profile), message, target and action. A binding with several actions has one row per action. **Replace** changes, for the ticked bindings: **New target**, **MIDI channel**, **Number** (**set to** one number, or **move by** a positive or negative offset) and **Message kind**. An empty field stays unchanged. The binding keeps its actions. Channel, number and kind belong to the whole binding, so tick all its rows.
 

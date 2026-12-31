@@ -103,6 +103,8 @@ def check_copy(a, b, new, old, label, share, edited=()):
     mine, theirs = b.state(d), a.state(od)
     for k in edited:
         mine.pop(k, None), theirs.pop(k, None)
+    if t == "HardwareAudioSource" and mine.get("monitor") is True and mine.get("monitorWithSpeakerOutput") is True:
+        theirs["monitorWithSpeakerOutput"] = True   # a copy with Monitor on also gets this key (without it Loopy shows monitoring off)
     diff = {k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k)}
     ck(label + "every other field equals the original's (destinations, inputs, gain, switches, plugin state)", t == a.objs[old][0] and not diff, diff)
     for key in ("preFaderEffects", "postFaderEffects"):
@@ -176,11 +178,15 @@ def one(source, tmp, pagef, out, name, label):
     for i in strips:
         byname.setdefault(name_of(b.objs[i][1]), []).append(i)
     edited = E.get("edited")
+    same_name = [x["name"] for x in E.get("strips", [])]      # copies of plugin strips keep the name, so one name can stand for several
+    taken = {}
     for s in E.get("strips", []):
-        ids = byname.get(s["name"], [])
-        ck(tag + "%s is saved once" % s["name"], len(ids) == 1, ids)
-        if len(ids) != 1 or not s.get("from"):
+        ids = sorted(byname.get(s["name"], []))
+        n = taken[s["name"]] = taken.get(s["name"], 0) + 1
+        ck(tag + "%s is saved as often as the page showed it (%d)" % (s["name"], same_name.count(s["name"])), len(ids) == same_name.count(s["name"]), ids)
+        if len(ids) != same_name.count(s["name"]) or not s.get("from"):
             continue
+        ids = ids[n - 1:]
         old = int(s["from"])
         keys = ("gain", "balance", "muted") if edited else ()
         check_copy(a, b, ids[0], old, tag + s["name"] + ": ", E.get("share"), keys)

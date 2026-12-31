@@ -95,7 +95,7 @@ def rows_for(project_path):
         for a in b.get("Actions", []):
             subj = a.get("Subject", "")
             name = target_name(subj, objs, plug)
-            rows.append([page, widget, kind, gesture, _action_words(a.get("Identifier", ""), a.get("Parameters")),
+            rows.append([page, widget, kind, decode_actions.gesture_word(gesture), _action_words(a.get("Identifier", ""), a.get("Parameters")),
                          name or (subj if isinstance(subj, str) else ""), decode_actions.timing_word(a.get("Timing", ""))])
     return rows
 

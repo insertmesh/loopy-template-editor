@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE.parent / "editor"))
 import editor_server as es  # noqa: E402
 
 SOURCE = HERE / "samples" / "TE_Demo.lpproj"
-BASE = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TE_BASE_PROJECT") or HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj")
+BASE = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TE_BASE_PROJECT") or HERE / "samples" / "reference.lpproj")
 if not SOURCE.exists():
     print("skipped: samples not in repo (" + SOURCE.name + ")")
     sys.exit(0)

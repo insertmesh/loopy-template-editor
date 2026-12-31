@@ -155,11 +155,15 @@ try:
     # ---- refusals leave the file untouched
     h0 = sha(base)
     for label, pl in [("page with clips without withClips (= Cancel path) is refused", {"deletedScenes": [s2]}),
-                      ("deleting every page is refused (last page)", {"deletedScenes": sc, "withClips": True}),
                       ("a widget id as page id is refused", {"deletedScenes": [lp_core.refs(O[s3][1]["widgets"])[0]]}),
                       ("a page id that is no number is refused", {"deletedScenes": ["abc"]})]:
         r = push(base, pl)
         ck(label, not r.get("ok") and sha(base) == h0, (r.get("error") or "")[:70])
+
+    every = tmp / "every.lpproj"    # v0.21: what can be deleted is; the page that cannot go is left out and named
+    shutil.copy2(base, every)
+    r = push(every, {"deletedScenes": sc, "withClips": True})
+    ck("deleting every page: the last one stays and is named", r.get("ok") and len(r.get("skipped", [])) >= 1 and len(scenes(lp_core.read_project(every))) >= 1 and sha(base) == h0, str(r.get("skipped"))[:200])
 
     # ---- delete page 2 with its clips (the editor's payload: other keys empty)
     w = tmp / "del2.lpproj"
@@ -198,7 +202,7 @@ try:
     invariants("after delete without clips", p1, p2)
     h = sha(w)
     r = push(w, {"deletedScenes": first, "withClips": True})
-    ck("deleting the last page(s) is refused, file unchanged", not r.get("ok") and sha(w) == h, (r.get("error") or "")[:70])
+    ck("deleting all remaining pages: one stays and is named", r.get("ok") and len(r.get("skipped", [])) >= 1 and len(scenes(lp_core.read_project(w))) >= 1, str(r)[:200])
 
     # ---- 25_fixes: "Copy this page" with a button grid / clip slicer whose row has no "titles" / "radioStyle"
     # (Loopy leaves default keys out: Editor_Base page 1 has both). The page sends each widget as an added

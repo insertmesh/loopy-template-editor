@@ -379,15 +379,17 @@ def script_tag(p):
 
 # ------------------------------------------------------------------ R6: the Controllers v2 page
 _V2 = Path(__file__).parent
+# read once, when the server starts (never a newer file than the running code)
+_V2_PAGE = ((_V2 / "ctrl_v2.html").read_text(encoding="utf-8")
+            .replace("<!--CSS-->", (_V2 / "ctrl_v2.css").read_text(encoding="utf-8"))
+            .replace("<!--JS-->", (_V2 / "ctrl_v2.js").read_text(encoding="utf-8")))
 _SHAPE_TYPES = ("button", "encoder", "fader")
 _SAFE_IMG = re.compile(r"^[A-Za-z0-9_.\- ]+\.(?:jpg|jpeg|png)$")
 
 
 def v2_page():
     """The iframe page: ctrl_v2.html with its css + js inlined. The data comes from the parent page."""
-    html = (_V2 / "ctrl_v2.html").read_text(encoding="utf-8")
-    return (html.replace("<!--CSS-->", (_V2 / "ctrl_v2.css").read_text(encoding="utf-8"))
-                .replace("<!--JS-->", (_V2 / "ctrl_v2.js").read_text(encoding="utf-8")))
+    return _V2_PAGE
 
 
 def image_bytes(name):

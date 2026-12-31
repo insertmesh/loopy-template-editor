@@ -1,7 +1,7 @@
 r"""v0.19 build D: Find & replace TE-99 (What under Type), TE-100 (Any), TE-101 (all widget kinds + clips, clip swap loop <-> one-shot),
 TE-102 (Plugin lists instruments, MIDI plugins and effects). Run: py -3 -I -X utf8 test_v019_find_d.py [project with one-shot clips and instruments]
 Page side: v019_find_d_harness.js (node, real page, stub DOM). Writer side: the clip swap saved through the real writer on temp copies, read back,
-and the saved file opened again in the page. The second project (default TEMPLATES\Base\Editor_Base.lpproj, or the argument, or env TE_BASE_PROJECT)
+and the saved file opened again in the page. The second project (the argument, or the kept reference project in env TE_BASE_PROJECT)
 holds one-shot clips, instruments and a MIDI plugin; without it that part is skipped. Temp copies only."""
 import json
 import os
@@ -21,7 +21,7 @@ import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 
 SOURCE = HERE / "samples" / "TE_Demo.lpproj"
-BASE = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TE_BASE_PROJECT") or HERE.parent.parent / "TEMPLATES" / "Base" / "Editor_Base.lpproj")
+BASE = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("TE_BASE_PROJECT") or HERE / "samples" / "reference.lpproj")
 if not SOURCE.exists():
     print("skipped: samples not in repo (" + SOURCE.name + ")")
     sys.exit(0)

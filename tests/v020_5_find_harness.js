@@ -122,13 +122,13 @@ function mixerSolo(name, gesture){
   ck(name + ": other actions of a Color are offered, not the same one, none of another target", ["Mixer Solo", "Color Solo", "Color Play/Stop"].every(x => offered.includes(x)) && !offered.includes("Color Mute") && !offered.includes("Mute/Unmute Bus"), offered);
   pick("frpr", "Mixer Solo");
   ck(name + ": the direction is offered with the words of the action card", all().some(e => e.tag === "select" && e.options.some(o => o.text === "Solo on/off")));
-  ck(name + ": New names the new action", heads() === "|Found|Where|Now|New" && rows().every(r => /^Mixer Solo · Solo on\/off → /.test(r[3])), rows());
+  ck(name + ": New names the new action", heads() === "|Found|Where|Now|New" && rows().every(r => (/Long Press$/.test(r[1]) ? /^Mixer Solo · toggle → / : /^Mixer Solo · Solo on\/off → /).test(r[3])), rows());   // "... on/off" does not exist on Long Press
   const [before, after] = replaceNow(name);
   const d = diff(before, after);
   ck(name + ": only the two widgets changed", same(d.w, M) && !d.m.length && !d.h.length, d);
   ck(name + ": only the ticked actions changed; target and timing stay", M.every(u => acts(after, u).every((x, i) => { const o = acts(before, u)[i];
     const hit = !gesture || o.g === gesture;
-    return x.g === o.g && x.subj === o.subj && x.t === o.t && (hit ? x.act === "Group Mixer Solo" && JSON.stringify(x.p) === '{"All Channels":false,"Type":3}' : JSON.stringify(x) === JSON.stringify(o)); })), M.map(u => acts(after, u)));
+    return x.g === o.g && x.subj === o.subj && x.t === o.t && (hit ? x.act === "Group Mixer Solo" && (o.g === "Long Press" ? x.p.Type !== 3 : JSON.stringify(x.p) === '{"All Channels":false,"Type":3}') : JSON.stringify(x) === JSON.stringify(o)); })), M.map(u => acts(after, u)));
   out(name, before, after);
 }
 S.action = () => mixerSolo("action", "");

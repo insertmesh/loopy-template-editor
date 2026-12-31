@@ -161,6 +161,13 @@ function teMxRewrite(v, ids){
       P.actions = teMxRewrite(P.actions, ids); P.hw = teMxRewrite(P.hw, ids);
       P.create = (P.create || []).concat(N.create); P.refs = (P.refs || []).concat(N.refs);
     }
+    // a new mixer thing that was deleted again keeps its page id in actions that still name it: marked as a new one, so that the
+    // writer treats it like every other deleted target (it is never written as the number of some object of the file)
+    const first = (MX.sequence || 10533) + 1000, gone = new Set();
+    const look = v=>{ if (typeof v === "string") teTargetIds(v).forEach(i=>{ if (/^\d+$/.test(i) && +i >= first && !MO[i] && !teMxAdd()[i]) gone.add(i); });
+      else if (v && typeof v === "object") Object.values(v).forEach(look); };
+    look(P.actions); look(P.hw);
+    if (gone.size){ P.actions = teMxRewrite(P.actions, [...gone]); P.hw = teMxRewrite(P.hw, [...gone]); }
     const seq = teMxSequence();
     if (seq) P.mixer = Object.assign({}, P.mixer || {}, {sequence: seq});
     return P;

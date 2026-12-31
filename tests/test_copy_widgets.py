@@ -243,8 +243,9 @@ try:
     bad["actions"]["new6"][0]["a"][0]["p"]["Source Track"] = "#new99"
     before = sha(w2)
     r2 = push(w2, bad)
-    ck("guard: a parameter with an unmapped new uid (#new99) is refused, file untouched",
-       not r2.get("ok") and "new99" in r2.get("error", "") and sha(w2) == before, r2.get("error", "")[:90])
+    ck("guard: a parameter naming a new object that is not in this push is never written; the removal is named",
+       r2.get("ok") and b"#new99" not in b"".join(lp_core.read_project(w2).raw.values()) and b"#new99" not in lp_core.read_project(w2).profile_bytes
+       and any("new" in n for n in r2.get("notes", [])), json.dumps(r2.get("notes"))[:200])
 
     # ---- the page code itself (node; skipped if node is missing)
     node = shutil.which("node")

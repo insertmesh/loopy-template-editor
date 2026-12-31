@@ -37,6 +37,11 @@ MIDI_TYPES = {0x80: "Note Off", 0x90: "Note On", 0xA0: "Poly Pressure", 0xB0: "C
               0xC0: "Program Change", 0xD0: "Channel Pressure", 0xE0: "Pitch Bend"}
 
 
+def gesture_word(g):
+    """The word Loopy shows for a stored gesture name; the file keeps "Hold"."""
+    return "Press/Release" + g[4:] if g == "Hold" or str(g).startswith("Hold#") else g
+
+
 def load_objects(zf):
     with tempfile.TemporaryDirectory() as td:
         p = Path(td) / "Project.sqlite"

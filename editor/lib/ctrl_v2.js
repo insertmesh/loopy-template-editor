@@ -159,6 +159,7 @@ const itemById = {}; CM.pages.forEach(p=>p.items.forEach(it=>{ itemById[it.id]=i
 const GLOB_ICON = "\u{1F310} ";
 const isGlob = n=>typeof n==="string" && n.startsWith(GLOB_ICON);
 const GKIND = {ButtonWidget:"button", ButtonGridWidget:"button grid", SliderWidget:"slider", XYPadWidget:"XY pad", ClipSlicerWidget:"clip slicer", Track:"clip"};   // Track = a clip: a global profile names it "<page>:<n>" (Track Play/Stop)
+const gWord = g => String(g).replace(/^Hold(?=$|[#:])/, "Press/Release");   // the word Loopy shows; the file keeps "Hold"
 const GWA = {ButtonWidget:["Press","Release","Long Press","Hold","Double-Tap","Toggle"], SliderWidget:["Value"], XYPadWidget:["Y-Value"]};
 /* actions a global profile may get besides widgets (form as in real files; lib\global_profiles.MAKE_ACTIONS): "none" = no subject, "group", "scene" = 0-based page index */
 const G_ACTS = {"Scene Activate":"scene", "Undo":"none", "Redo":"none", "Clock Pause":"none", "Group Mute":"group", "Group Parameter":"group", "Group Mixer Solo":"group"};
@@ -268,7 +269,7 @@ function globSpec(a){
   if (!pos) return {bad: t && t.id!=null? "this widget has no position a global profile can name" : "no target"};
   const wa = t && t.cell!=null? "Press#"+t.cell : a.wa;
   const ok = (pos[0]==="ButtonGridWidget" || pos[0]==="ClipSlicerWidget")? /^Press#\d+$/.test(wa||"") : (GWA[pos[0]]||[]).includes(wa);
-  if (!ok) return {bad:"“"+wa+"” is not a widget action a controller sends to a "+(GKIND[pos[0]]||"widget")};
+  if (!ok) return {bad:"“"+gWord(wa)+"” is not a widget action a controller sends to a "+(GKIND[pos[0]]||"widget")};
   if (g && g.j!=null && g.o){
     const s = {keep:g.j};
     if (JSON.stringify(pos)!==JSON.stringify(g.o.pos)) s.pos = pos;
@@ -869,7 +870,7 @@ function actionCard(b, a, opts={}){
   const below = !!(opts.move || ro);                  // narrow side panel: the buttons get their own line under the text
   return `<div class="card ${ts.some(t=>t.gone)?"gone":""} ${b.isNew?"new":""}">
     ${below? "" : `<div class="acts">${acts}</div>`}
-    <div class="t" title="${esc(words?a.id+" "+JSON.stringify(a.params||{}):"")}">${words? esc(words) : esc(a.id)+(a.wa?` · ${esc(a.wa)}`:"")}</div>
+    <div class="t" title="${esc(words?a.id+" "+JSON.stringify(a.params||{}):"")}">${words? esc(words) : esc(a.id)+(a.wa?` · ${esc(gWord(a.wa))}`:"")}</div>
     <div>${tt}</div>${params?`<div style="margin-top:3px">${params}</div>`:""}
     <div class="m">${esc(opts.from||"")} ${statusChip(b)}</div>${below? `<div class="acts below">${acts}</div>` : ""}</div>`;
 }
@@ -905,7 +906,7 @@ function editCard(b,a){
   return `<div class="card new"><div class="t">Edit mapping</div>
    <div class="row"><label>Gesture</label><select id="edG">${gs.map(g=>`<option ${g===cur?"selected":""}>${g}</option>`).join("")}</select></div>
    <div class="row"><label>Target</label><span>${t?esc(tName(t)):esc(a.id)}</span> <button id="edT">Change…</button></div>
-   ${was.length?`<div class="row"><label>Widget action</label><select id="edW">${was.map(w=>`<option ${w===a.wa?"selected":""}>${w}</option>`).join("")}</select></div>`:""}
+   ${was.length?`<div class="row"><label>Widget action</label><select id="edW">${was.map(w=>`<option value="${esc(w)}" ${w===a.wa?"selected":""}>${esc(gWord(w))}</option>`).join("")}</select></div>`:""}
    <div class="row"><button class="primary" id="edOk">Done</button><button id="edCancel">Cancel</button></div></div>`;
 }
 function emptySide(){
@@ -1329,7 +1330,7 @@ function renderWidgetSide(key){
   let h=`<h3>${esc(tLabel(T))}</h3><div class="kv"><div>Kind</div><div>${esc(kname(T.kind, T.id))}${T.cell!=null?" of "+esc(kname(T.parentKind)):""}</div><div>Page</div><div>${esc(T.page.n+" "+T.page.name)}</div>${groupOf("w",key)?`<div>Group</div><div>⛓ ${esc(groupOf("w",key).name)}</div>`:""}</div>`;
   if (T.cell!=null) h+=`<div class="note">Each ${T.kind==="slice"?"slice":"cell"} counts as its own target here. How Loopy stores a mapping to one cell is not known yet (your file only maps whole widgets) – probe.${T.kind==="slice"?" 8 slices = assumed.":""}</div>`;
   ws.warn.forEach(w=>h+=`<div class="warnl">${esc(w)}</div>`);
-  h+=`<h4>On-screen actions</h4>`+((T.gestures||[]).length? T.gestures.map(g=>`<div class="card">${esc(g)}</div>`).join("") : '<div class="hint">none</div>');
+  h+=`<h4>On-screen actions</h4>`+((T.gestures||[]).length? T.gestures.map(g=>`<div class="card">${esc(gWord(g))}</div>`).join("") : '<div class="hint">none</div>');
   h+=`<h4>Controlled by (viewed profiles)${ws.nProf>1?" – "+ws.nProf+" profiles":""}</h4>`;
   ws.viewed.forEach(b=>b.actions.filter(a=>a.targets.some(t=>t.id===T.wid)).forEach(a=>h+=actionCard(b,a,{from:b.device.replace(" Control","").replace(" SLIDER/KNOB","")+" · "+ctrlLabel(b)+" · "+profName(b),move:b.prof!==viewProf(b.device)})));
   if(!ws.viewed.length) h+='<div class="hint">no control in a viewed profile</div>';
@@ -1888,7 +1889,7 @@ function specOf(a, trig){                       // one action -> one hw_set spec
   if (a.id==="Trigger Widget"){
     const typ=widgetType(t.id), wa=t.cell!=null? "Press#"+t.cell : a.wa;
     if (CELL_TYPES.has(typ)) { if (t.cell==null) return {bad:"a "+typeName(typ)+" needs one cell"}; }
-    else if (!(WIDGET_WA[typ]||[]).includes(wa)) return {bad:"“"+wa+"” is not a widget action Loopy sends to a "+typeName(typ)};
+    else if (!(WIDGET_WA[typ]||[]).includes(wa)) return {bad:"“"+gWord(wa)+"” is not a widget action Loopy sends to a "+typeName(typ)};
     return a._keep!=null? fr({keep:a._keep, subj:"#"+t.id, wa}) : {make:"trigger", subj:"#"+t.id, wa};
   }
   if (MAKE_OF[a.id]) return a._keep!=null? fr({keep:a._keep, subj:"#"+t.id}) : {make:MAKE_OF[a.id], subj:"#"+t.id};
@@ -1921,7 +1922,7 @@ function globKids(path, list){
     const ctl=MOVE_CTL.get(mvKey(nw, nw.trig)), from=(nw.actions.find(a=>a._from!=null)||{})._from; if (!ctl || from==null || from===nw.trig) return;
     seen.add(nw.trig);
     const rows=binds.filter(b=>b.glob===path && b.trig===nw.trig);
-    const sum=rows.flatMap(b=>b.actions).map(a=>a.id+(a.wa? " ("+a.wa+")" : "")+" → "+((a.targets||[]).map(t=>t.name||t.posText||"").filter(Boolean).join(", ")||a.subj||"—")).join(" + ");
+    const sum=rows.flatMap(b=>b.actions).map(a=>a.id+(a.wa? " ("+gWord(a.wa)+")" : "")+" → "+((a.targets||[]).map(t=>t.name||t.posText||"").filter(Boolean).join(", ")||a.subj||"—")).join(" + ");
     out.push({to:nw.trig, from, ctl, device:nw.device, line:g.name+" (global) · "+((API.parseTrig && API.parseTrig(nw.trig) || {}).gesture||"press")+": "+sum}); });
   return out;
 }

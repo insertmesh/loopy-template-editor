@@ -179,6 +179,7 @@ function teRemoveData(X, c){
     else if (c.rev == "shp"){ if (E.ctrlShapes){ delete E.ctrlShapes[uid.slice(4)]; if (!Object.keys(E.ctrlShapes).length) delete E.ctrlShapes; } }
     else if (c.rev == "glb"){ if (E.ctrlGlobals){ delete E.ctrlGlobals[uid.slice(4)]; if (!Object.keys(E.ctrlGlobals).length) delete E.ctrlGlobals; } }
     else if (c.rev == "sp"){ delete E.savePts; }
+    else if (c.rev == "unfit"){ E.unfit = (E.unfit || []).filter(x=>"__uf" + x.uid !== uid); if (!E.unfit.length) delete E.unfit; }
     else if (c.rev == "hw"){ const k = uid.slice(4), e = (E.hw || {})[k];
       if (e && e.pop && e.pop !== "delete"){ const pre = "set\u0000" + (e.to || e.prof) + "\u0000"; [E.hw || {}, E.hwd || {}].forEach(m=>Object.keys(m).forEach(x=>{ if (x.startsWith(pre)) delete m[x]; })); }
       delete (E.hw || {})[k]; delete (E.hwd || {})[k]; }
@@ -213,7 +214,7 @@ function teRemovePlan(c){   // what goes with this entry: tried on a copy of the
   teRemoveData(A, c);
   const after = teEntries(A), me = teKey(c), out = [];
   before.forEach(e=>{ if (e.key === me) return; const o = after.find(a=>a.key === e.key);
-    if (!o) out.push({e, how: "goes too"}); else if (teTxt(o) !== teTxt(e)) out.push({e, how: "loses a part (" + teTxt(o).slice(0, 80) + ")"}); });
+    if (!o) out.push({e, how: "goes too"}); else if (teTxt(o) !== teTxt(e)) out.push({e, how: "loses a part (" + teTxt(o).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").slice(0, 80) + ")"}); });
   return out;
 }
 /* ---------- the safety net: every applied Changes entry must reach the save payload (2026-12-15) ----------
@@ -230,7 +231,7 @@ function teCoverage(X){   // X = the state to check (default: the applied state,
   try { base = JSON.stringify(teWith(A, ()=>buildPushPayload())); } catch (err) { return out; }
   let sent = null; try { sent = teCovSent && teWith(A, teCovSent); } catch (err) { sent = null; }
   teEntries(A).forEach(c=>{
-    if (sent && c.mx && c.cls === "new" && sent.has(String(c.uid))) return;
+    if (c.rev === "unfit" || (sent && c.mx && c.cls === "new" && sent.has(String(c.uid)))) return;
     try {
       const Y = teCloneState(A);
       teRemoveData(Y, c);

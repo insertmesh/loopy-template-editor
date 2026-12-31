@@ -64,7 +64,7 @@ function renderMidi(P){
     if (!binds.length){
       h += `<div class="hint" style="margin:2px 0 6px">No MIDI bindings${devs.length?" (shown for the selected controllers)":""}.</div>`;
     } else binds.forEach((b, i) => {
-      const gOpts = [...new Set([b.gest||"Press", ...GEST_NAMES])].map(g => `<option value="${esc(g)}"${g===b.gest?" selected":""}>${esc(g)}</option>`).join("");
+      const gOpts = [...new Set([b.gest||"Press", ...GEST_NAMES])].map(g => `<option value="${esc(g)}"${g===b.gest?" selected":""}>${esc(gWord(g))}</option>`).join("");
       h += `<div class="drow" style="margin:3px 0" data-uid="${it.uid}" data-idx="${i}">
         <span style="font-size:12px;color:#ddd;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(b.raw||b.ctrl)}">${esc(b.ctrl||"?")}</span>
         <select data-gest disabled title="Change bindings in the Controllers view" style="width:92px;font-size:11px">${gOpts}</select>

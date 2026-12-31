@@ -474,10 +474,11 @@ try:
     r = post("/api/save_version", {"loadId": 12, **label("x")})
     ck("stale file: whole save stopped, ok=false, kept=true", r["ok"] is False and r["kept"] is True and r["reload"] is True, json.dumps(r)[:200])
     intact("stale")
-    state(w, 12)
-    r = post("/api/save_version", {"loadId": 12, **label("x"), "savepoints": {"keep": 0, "remove": 5}})
-    ck("a HardStop (wrong save point count) stops the save", r["ok"] is False and r["kept"] is True, json.dumps(r)[:200])
-    intact("hard stop")
+    d4 = newdir("skip")
+    w4 = fresh("Skip_v1.0.lpproj", d4)
+    state(w4, 12)
+    r = post("/api/save_version", {"loadId": 12, **label("kept"), "savepoints": {"keep": 0, "remove": 5}})
+    ck("a wrong save point count is left out and named, the rest is saved", r["ok"] is True and len(r.get("skipped", [])) == 1, json.dumps(r)[:200])
     state(w, 12)
     lp_push05.validate = lambda *a, **k: ["boom"]
     try:
@@ -742,7 +743,7 @@ try:
     state(w2, 61)
     h = sha(w2)
     r = post("/api/push", {"loadId": 61, **label("SP"), "savepoints": {"keep": 1, "remove": 9}})
-    ck("a wrong confirmation count stops the whole save (nothing written)", r["ok"] is False and sha(w2) == h, json.dumps(r)[:200])
+    ck("a wrong confirmation count: the trim is left out and named, the rest is saved", r["ok"] is True and sha(w2) != h and len(r.get("skipped", [])) == 1 and "confirmation" in json.dumps(r["skipped"]), json.dumps(r)[:200])
     w3 = d / "SP3_v0.5.lpproj"
     with_save_points(w3)
     state(w3, 62)

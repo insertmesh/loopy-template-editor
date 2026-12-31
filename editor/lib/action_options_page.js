@@ -3,13 +3,14 @@
    Where the words come from:
      Action 1-5      set / nudge / toggle / save / restore; nothing stored = the control's own value is used (all Value / X / Y gestures)
      Type 0-3        0 (or nothing) toggle, 1 = the second word, 2 = the third, 3 = follows the button. Mute actions, measured on the iPad:
-                     1 = UNMUTE, 2 = MUTE, 3 only with the gestures Toggle and Long Press (kept and marked when stored with another one).
+                     1 = UNMUTE, 2 = MUTE. 3, for every kind of action, only with the gestures of TE_FOLLOW (kept and marked when stored with another one).
                      For the other kinds the codes were read from how real projects use them. A code that no project has shown yet
                      for that kind of action is marked "likely".
      Send N          slot N in the send list of the action's target (source, bus, colour)
    A field whose place in the file is not known is never offered for editing; it is named in one line below the fields. */
+const TE_FOLLOW = ["Toggle", "Hold"];   // the gestures with an on and an off ("Hold" in the file = Press/Release in Loopy): "... on/off" (code 3) is offered for these only
 const TE_DIR = { // catalog values[1] -> [verb for the folded line per code, codes seen in real projects]
-  unmute: {w: ["Toggle mute", "Unmute", "Mute", "Mute on/off"], seen: [0, 1, 2, 3], follow: ["Toggle", "Long Press"]},   // measured on the iPad: 1 = UNMUTE, 2 = MUTE (the catalog lists the codes in this order); 3 = follows the button, real for these gestures only
+  unmute: {w: ["Toggle mute", "Unmute", "Mute", "Mute on/off"], seen: [0, 1, 2, 3]},   // measured on the iPad: 1 = UNMUTE, 2 = MUTE (the catalog lists the codes in this order)
   solo:   {w: ["Toggle solo", "Solo", "Unsolo", "Solo on/off"], seen: [0]},
   play:   {w: ["Toggle play/stop", "Play", "Stop", "Play/stop"], seen: [0, 1, 2, 3]},
   record: {w: ["Toggle record", "Record", "Stop recording", "Record on/off"], seen: [0, 1]},
@@ -34,6 +35,31 @@ function teTypeRaw(a, k, v){ // the raw-values row for the key k of action a: a 
   if (!w || x.key != k || typeof v != "number" || v < 0 || v > 3 || Math.floor(v) !== v) return "";
   return `<select data-k="${esc(k)}" data-ty="n">${w.map((n, i) => `<option value="${i}"${i === v ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
 }
+const teFollows = g => g == null || TE_FOLLOW.indexOf(String(g).split("#")[0]) >= 0;
+function teOnOffBad(a, g){ // the word ("Mute on/off") of an action that follows the button on a gesture without an on and an off, else ""
+  if (teFollows(g)) return "";
+  const r = resolveR(a), x = r ? teDirOf(a, r) : null;
+  return x && x.code === 3 && x.vals && x.vals.length == 3 ? teTypeWords(x)[3] : "";
+}
+/* Problems tab: those actions of the project are listed (no automatic fix). Added to the flags of the page, once per computed map */
+(function(){
+  if (typeof allFlags != "function") return;
+  const _all = allFlags;
+  allFlags = function(){
+    const map = _all();
+    if (!map.teOnOffDone){
+      Object.defineProperty(map, "teOnOffDone", {value:true});
+      D.pages.forEach((p, i)=>itemsOf(i).forEach(it=>{
+        const list = [];
+        draftOf(it.uid).forEach(b=>b.a.forEach(a=>{ const w = teOnOffBad(a, b.g); if (w) list.push({g:b.g, word:w, act:a.act}); }));
+        if (!list.length) return;
+        (map[it.uid] = map[it.uid] || []).push({k:"onoff", list});
+        map[it.uid].sort((x, y)=>FK.indexOf(x.k) - FK.indexOf(y.k));
+      }));
+    }
+    return map;
+  };
+})();
 function teDirWord(x){ // the folded line's verb ("Unmute"), or "" when the action keeps Loopy's own name
   if (!x || !x.d) return "";
   return x.d.w[x.code == null ? 0 : x.code] || "";
@@ -59,17 +85,85 @@ function teParamName(a, v){ // "Send 9" -> "Send → MON F"; every other paramet
   return v + (teSendStrips(a).some(id => teSendsOf(id)) ? " (⚠ this target has no send " + m[1] + ")" : "");
 }
 
+/* ---- volume / gain in dB (−60 … +24; −60 or lower is silent, stored as −Infinity: null in the page) and balance as L100 … C … R100 ----
+   "Change by" of a volume is a plain step in dB. Sends, plugin parameters and a control's range are not touched. */
+const TE_DB_ACTS = ["Track Parameter", "Group Parameter", "Audio Source Parameter", "Audio Bus Parameter"];
+function teValKind(a){ // the value of an action: "db" | "bal" | "n" (anything else)
+  const p = a.p || {}, v = p.Parameter;
+  const own = a.act == "Master Volume" || a.act == "Adjust Metronome Volume", named = TE_DB_ACTS.indexOf(a.act) >= 0;
+  if (named && v === "Balance") return "bal";
+  return (own || (named && [undefined, "Volume", "Gain", "Input Gain"].indexOf(v) >= 0)) && p.Action !== 2 ? "db" : "n";
+}
+function teDbText(v){ return v === null || v <= -60 ? "−∞" : String(Math.round(v * 100) / 100); }
+function teDbParse(s){ // -> number, null = silent, undefined = not a value
+  s = String(s).trim().replace(/−/g, "-").replace(",", ".");
+  if (/^-\s*(inf(inity)?|∞)$/i.test(s)) return null;
+  const v = s === "" ? NaN : Number(s);
+  return !isFinite(v) ? undefined : v <= -60 ? null : Math.min(24, v);
+}
+function teBalText(v){ return !v || Math.abs(v) < 0.005 ? "C" : (v < 0 ? "L" : "R") + Math.round(Math.abs(v) * 100); }
+function teBalParse(s){ // "L40" / "C" / "R100" (or -100 … 100) -> -1 … 1
+  s = String(s).trim().replace(/−/g, "-").replace(",", ".");
+  if (/^c$/i.test(s)) return 0;
+  const m = s.match(/^([lr])\s*(\d+(\.\d+)?)$/i), v = m ? (m[1].toLowerCase() == "l" ? -1 : 1) * +m[2] : s === "" ? NaN : Number(s);
+  return isFinite(v) ? Math.max(-100, Math.min(100, v)) / 100 || 0 : undefined;
+}
+const TE_VAL = {db: {text: teDbText, parse: teDbParse}, bal: {text: teBalText, parse: teBalParse}};
+
+/* ---- every dB field: the type-in box with its range, and a slider below it (TE-166) ----
+   The box stays the control the page reads and writes. The slider only fills the box: live while dragging, and on release it fires the box's own
+   "change", so one drag is one change (one undo step) and nothing is rebuilt in between. An empty box stays empty until something is typed or the
+   slider is moved. */
+const TE_DB_MIN = -60, TE_DB_MAX = 24, TE_DB_SNAP = 1.5;
+function teDbField(input){ // input = the markup of the type-in box
+  const m = input.match(/\svalue="([^"]*)"/), v = m && m[1] !== "" ? teDbParse(m[1]) : undefined;
+  return `<span class="dbf"><span class="dbb">${input}<i>−60 … +24 dB</i></span><span class="dbs${v === undefined ? " empty" : ""}"><b></b>`
+    + `<input type="range" min="${TE_DB_MIN}" max="${TE_DB_MAX}" step="0.1" value="${v === undefined || v === null ? TE_DB_MIN : v}"></span></span>`;
+}
+const teDbSnap = v => Math.abs(v) <= TE_DB_SNAP ? 0 : v;   // easy to land on the 0 dB line
+function teDbParts(el){ const f = el && el.closest && el.closest(".dbf"); return f ? {box: f.querySelector(".dbb input"), bar: f.querySelector(".dbs"), range: f.querySelector(".dbs input")} : null; }
+function teDbShow(p){ // the slider follows its box
+  const v = p.box.value === "" ? undefined : teDbParse(p.box.value);
+  p.bar.classList.toggle("empty", v === undefined);
+  p.range.value = String(v === undefined || v === null ? TE_DB_MIN : v);
+}
+function teDbSlide(p){ const v = teDbSnap(Number(p.range.value)); p.range.value = String(v); p.box.value = teDbText(v); p.bar.classList.remove("empty"); }
+function teDbSet(p, text){ if (p.box.value === text) return; p.box.value = text; teDbShow(p); p.box.dispatchEvent(new Event("change", {bubbles: true})); }
+(function(){
+  if (typeof document != "object" || !document.addEventListener) return;
+  const slider = t => t && t.type === "range" && t.closest && !!t.closest(".dbs");
+  document.addEventListener("input", e => { const p = teDbParts(e.target); if (!p) return; if (slider(e.target)){ e.stopPropagation(); teDbSlide(p); } else teDbShow(p); }, true);
+  document.addEventListener("change", e => {
+    const p = teDbParts(e.target); if (!p) return;
+    if (slider(e.target)){ e.stopPropagation(); teDbSlide(p); p.box.dispatchEvent(new Event("change", {bubbles: true})); return; }
+    const v = teDbParse(p.box.value); if (v !== undefined) p.box.value = teDbText(v);   // above +24 becomes 24, -inf is shown as −∞
+    teDbShow(p);
+  }, true);
+  document.addEventListener("contextmenu", e => {
+    if (!slider(e.target)) return;
+    const p = teDbParts(e.target); e.stopPropagation();
+    mxMenu(e, "", [["Reset to 0 dB", () => teDbSet(p, "0")]]);
+  }, true);
+  if (typeof MutationObserver === "function" && document.body)   // a box filled after it was drawn (several widgets, "mixed")
+    new MutationObserver(() => document.querySelectorAll(".dbf").forEach(f => { const p = teDbParts(f); if (document.activeElement !== p.range) teDbShow(p); }))
+      .observe(document.body, {childList: true, subtree: true});
+})();
+
 /* ---- the fields ---- */
 function teOptRow(label, tip, inp){ return `<div class="prow"><span title="${esc(tip || label)}">${esc(label)}</span>${inp}</div>`; }
 function teOptSel(key, opts, cur, tip){ // opts = [[json value or "" = nothing stored, label]]; a stored value that is not in the list is kept and shown
   const c = cur === undefined ? "" : JSON.stringify(cur); if (!opts.some(o => o[0] === c)) opts = [[c, c === "" ? "(nothing stored)" : "code " + c]].concat(opts);
   return `<select data-ow="${esc(key)}" data-ot="j"${tip ? ` title="${esc(tip)}"` : ""}>${opts.map(o => `<option value="${esc(o[0])}"${o[0] === c ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
 }
-function teOptNum(key, cur, ph, ty){ return `<input type="number" step="${ty == "int" ? "1" : "any"}" data-ow="${esc(key)}" data-ot="${ty || "n"}" value="${typeof cur == "number" && isFinite(cur) ? cur : ""}" placeholder="${esc(cur === null || cur === -Infinity ? "−∞ (silent)" : ph || "nothing stored")}">`; }
+function teOptNum(key, cur, ph, ty){
+  if (TE_VAL[ty]){ const has = typeof cur == "number" || cur === null;
+    const box = `<input type="text" data-ow="${esc(key)}" data-ot="${ty}" value="${has ? esc(TE_VAL[ty].text(cur)) : ""}" placeholder="${esc(has ? "" : ph || "nothing stored")}">`;
+    return ty == "db" ? teDbField(box) : box; }
+  return `<input type="number" step="${ty == "int" ? "1" : "any"}" data-ow="${esc(key)}" data-ot="${ty || "n"}" value="${typeof cur == "number" && isFinite(cur) ? cur : ""}" placeholder="${esc(cur === null || cur === -Infinity ? "−∞ (silent)" : ph || "nothing stored")}">`; }
 /* one control of a field, as data: k = "sel" | "num" | "bool" | "list" | "vr". The Actions tab draws it with teCtl; Find & replace (type Action) reads the
    same specs, so a new value is entered with the same control. def = the value "nothing stored" stands for. */
 const teSel = (key, opts, cur, tip, def)=>({k:"sel", key, opts, cur, tip, def});
-const teNumC = (key, cur, ph, ty)=>({k:"num", key, cur, ph, ty:ty == "int" ? "int" : ty || "n"});
+const teNumC = (key, cur, ph, ty)=>({k:"num", key, cur, ph, ty:ty || "n"});
 function teCtl(c){
   if (c.k == "sel") return teOptSel(c.key, c.opts, c.cur, c.tip);
   if (c.k == "num") return teOptNum(c.key, c.cur, c.ph, c.ty);
@@ -90,8 +184,7 @@ function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names], known: key
     if (/^Type or Action/.test(fk)){ const d = teDirOf(a, r);
       if (!d.key){ unknown.push(q.name + " (" + vals.join(" / ") + "; nothing stored = " + vals[0] + ")"); return; }
       const tw = teTypeWords(d) || vals;
-      const gb = g == null ? null : String(g).split("#")[0], fo = d.d && d.d.follow;
-      const f3 = !fo || gb === null || fo.indexOf(gb) >= 0, bad3 = d.code === 3 && !f3;   // follows the button: offered for its gestures; stored with another one = kept and marked
+      const f3 = teFollows(g), bad3 = d.code === 3 && !f3;   // follows the button: offered for its gestures; stored with another one = kept and marked
       const o = [[p[d.key] === undefined ? "" : "0", tw[0]], ["1", tw[1]], ["2", tw[2]]];
       if (f3 || bad3) o.push(["3", (bad3 ? "⚠ " : "") + tw[3]]);
       named(d.key, [0, 1, 2, 3].indexOf(p[d.key]) >= 0);
@@ -101,9 +194,10 @@ function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names], known: key
       named("Action", Number.isInteger(p.Action) && p.Action >= 0 && p.Action <= vals.length);
       add("Action", tip, teSel("Action", [[p.Action === undefined ? "" : "0", "use the control's value"]].concat(vals.map(v => [String(n.indexOf(v) + 1), w[v] || v])), p.Action, "", "0")); return; }
     if (/^Constant/.test(fk)){
-      ["Constant", "Constant Alternate"].forEach(k => named(k, typeof p[k] == "number"));
-      if ([1, 2, 3].indexOf(adj) >= 0 || p.Constant !== undefined) add(adj == 2 ? "Change by" : "Value", tip, Object.assign(teNumC("Constant", p.Constant, adj == 3 ? "nothing stored" : "0 (nothing stored)"), {def:adj == 1 || adj == 2 ? 0 : undefined}));
-      if (p["Constant Alternate"] !== undefined) add("Other value", "The second value of a toggle", teNumC("Constant Alternate", p["Constant Alternate"]));
+      const vk = teValKind(a);
+      ["Constant", "Constant Alternate"].forEach(k => named(k, typeof p[k] == "number" || (vk == "db" && p[k] === null)));
+      if ([1, 2, 3].indexOf(adj) >= 0 || p.Constant !== undefined) add(adj == 2 ? "Change by" : "Value", tip, Object.assign(teNumC("Constant", p.Constant, adj == 3 ? "nothing stored" : vk == "bal" ? "C (nothing stored)" : "0 (nothing stored)", vk), {def:adj == 1 || adj == 2 ? 0 : undefined}));
+      if (p["Constant Alternate"] !== undefined) add("Other value", "The second value of a toggle", teNumC("Constant Alternate", p["Constant Alternate"], "", vk));
       return; }
     if (/^Ramp Duration \+ Ramp Unit/.test(fk)){
       if (adj === 0 && p["Ramp Duration"] === undefined) return;   // the control's own value: no ramp
@@ -125,7 +219,7 @@ function teOptFields(a, r, g){ // -> {rows: [html], unknown: [names], known: key
     if (/^Mode \(int; 2 = set value/.test(fk)){ named("Mode", [0, 1, 2].indexOf(p.Mode) >= 0); add(q.name, tip, teSel("Mode", [[p.Mode === undefined ? "" : "0", vals[0] + (p.Mode === undefined ? "" : " (likely)")], ["1", vals[1] + " (likely)"], ["2", vals[2]]], p.Mode, "", "0")); return; }
     if (/^Widget Action/.test(fk)){ const l = ["Value", "Press", "Release", "Double-Tap"], cur = p["Widget Action"];
       named("Widget Action", l.indexOf(cur) >= 0);
-      add(q.name, tip, teSel("Widget Action", (cur === undefined ? [["", "(nothing stored)"]] : l.indexOf(cur) < 0 ? [[JSON.stringify(cur), cur]] : []).concat(l.map(v => [JSON.stringify(v), v])), cur)); return; }
+      add(q.name, tip, teSel("Widget Action", (cur === undefined ? [["", "(nothing stored)"]] : l.indexOf(cur) < 0 ? [[JSON.stringify(cur), gWord(cur)]] : []).concat(l.map(v => [JSON.stringify(v), v])), cur)); return; }
     if (/^List/.test(fk) && a.act == "Switch Control Profile") return;   // the card has its own "Switch off" list
     if (/^List/.test(fk)){ const l = Array.isArray(p.List) && p.List.every(v => typeof v == "string") ? p.List : p.List === undefined ? [] : null;
       if (!l){ unknown.push(q.name); return; }
@@ -165,6 +259,7 @@ function teOptWrite(a, key, ty, f){
   if (ty == "list"){ a.p[key] = String(f.value).split(/\r?\n/).map(s => s.trim()).filter(Boolean); return true; }
   if (ty == "j"){ if (f.value === "") delete a.p[key]; else a.p[key] = JSON.parse(f.value); return true; }
   if (String(f.value).trim() === ""){ if (a.p[key] === null || a.p[key] === -Infinity) return false; delete a.p[key]; return true; }
+  if (TE_VAL[ty]){ const t = TE_VAL[ty].parse(f.value); if (t === undefined) return false; a.p[key] = t; return true; }
   const v = ty == "int" ? parseInt(f.value, 10) : parseFloat(f.value); if (isNaN(v)) return false;
   a.p[key] = v; if (key == "Ramp Duration" && a.p["Ramp Unit"] === undefined) a.p["Ramp Unit"] = 1;   // a new ramp counts in beats, as shown after the edit
   return true;

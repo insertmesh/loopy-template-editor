@@ -128,8 +128,9 @@ function teSMidi(p){
 }
 function teSDetails(a, r, k, p){
   const d = [], code = teSIsAdjust(r) ? p.Action : null;
-  if (typeof p.Constant == "number"){
-    const v = teSN(p.Constant), alt = typeof p["Constant Alternate"] == "number" ? teSN(p["Constant Alternate"]) : "";
+  const vk = teValKind(a), num = x => typeof x == "number" || (vk == "db" && x === null), say = x => TE_VAL[vk] ? TE_VAL[vk].text(x) : teSN(x);
+  if (num(p.Constant)){
+    const v = say(p.Constant), alt = num(p["Constant Alternate"]) ? say(p["Constant Alternate"]) : "";
     if (v) d.push(code == 2 ? "by " + v : code == 3 ? (alt ? v + " / " + alt : v) : "= " + v);
   } else if (p.Constant === null) d.push("= −∞");
   else if ((code == 1 || code == 2) && p.Constant === undefined) d.push(code == 2 ? "by 0" : "= 0");   // Loopy stores no value for 0
@@ -137,7 +138,7 @@ function teSDetails(a, r, k, p){
   const vr = (a.x || {})["Value Range"]; if (Array.isArray(vr) && vr.length == 2 && vr.every(v => typeof v == "number")) d.push("range " + teSN(vr[0]) + " to " + teSN(vr[1]));
   const dr = teDirOf(a, r); if (dr && !dr.d && dr.code) d.push((teTypeWords(dr) || dr.vals)[dr.code] || "code " + dr.code);
   if (typeof p.Position == "number" && teSN(p.Position) !== "") d.push("at " + teSN(p.Position));
-  if (typeof p["Widget Action"] == "string" && p["Widget Action"]) d.push(p["Widget Action"]);
+  if (typeof p["Widget Action"] == "string" && p["Widget Action"]) d.push(gWord(p["Widget Action"]));
   const mid = teSMidi(p); if (mid) d.push(mid);
   if (typeof p["Source Track"] == "string" && p["Source Track"]){ const o = teSFixed(p["Source Track"]) || teSOne(p["Source Track"], "clip").t; d.push("from " + o); }
   ["Project", "Template"].forEach(key => { if (typeof p[key] == "string" && p[key]) d.push(key.toLowerCase() + " " + p[key]); });
@@ -191,7 +192,7 @@ function teGrpClip(g){
   if (!c) return {why: "Nothing copied yet. Use Copy all on an action group (or right-click a widget → Copy actions)."};
   const bs = c.bindings || [];
   const src = bs.find(b => b.g === g) || (bs.length == 1 ? bs[0] : null);
-  if (!src) return {why: bs.length ? "The copied actions belong to " + bs.length + " gestures (" + bs.map(b => b.g).join(", ") + ") and none of them is \"" + g + "\". Copy all on one group copies one gesture's actions; right-click → Paste actions pastes a whole copy." : "The copy holds no actions."};
+  if (!src) return {why: bs.length ? "The copied actions belong to " + bs.length + " gestures (" + bs.map(b => gWord(b.g)).join(", ") + ") and none of them is \"" + gWord(g) + "\". Copy all on one group copies one gesture's actions; right-click → Paste actions pastes a whole copy." : "The copy holds no actions."};
   if (!src.a || !src.a.length) return {why: "The copied group has no actions."};
   return {acts: src.a, from: c.from, g: src.g};
 }

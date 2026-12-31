@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 LIB = HERE.parent / "editor" / "lib"
 sys.path.insert(0, str(LIB))
 sys.path.insert(0, str(HERE.parent / "editor"))
+import decode_actions  # noqa: E402
 import editor_server as es  # noqa: E402
 import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
@@ -202,8 +203,8 @@ def count_cases(F, fxname):
     base = lambda g: g.split("#")[0]
     add("gesture: all", "gesture", len(pairs))
     for b in sorted({base(g) for u, g in pairs}):
-        add("gesture: " + b, "gesture", sum(base(g) == b for u, g in pairs), [("exact", "gsel", b)])
-    add("gesture: contains press", "gesture", sum(has(base(g), "press") for u, g in pairs), [("name", "gsel", "has", "press")])
+        add("gesture: " + b, "gesture", sum(base(g) == b for u, g in pairs), [("exact", "gsel", decode_actions.gesture_word(b))])
+    add("gesture: contains press", "gesture", sum(has(decode_actions.gesture_word(base(g)), "press") for u, g in pairs), [("name", "gsel", "has", "press")])
     add("gesture: on clips of one kind", "gesture", sum(F.kind(u) == "track:audio:loop" for u, g in pairs), [("where", "wkind", "track:audio:loop")])
     add("gesture: page 1", "gesture", sum(F.page[u] == 0 for u, g in pairs), [("where", "wpage", "0")])
 
