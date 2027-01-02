@@ -1,5 +1,7 @@
 r"""v0.21: no name list or field is squeezed to a few pixels. The real page in a headless browser (Edge or Chrome), at two window
 sizes: the widget panel (one and several widgets), the mixer (strip, several strips, Master), Find & replace, the backup popup.
+TE-185: at 1366 and 1600 px, every row and popup new or changed since v0.21 (action cards of every widget, expanded; several mixed
+widgets; the sub-panels and several selected items of the mixer; the popups): no list or text field under 60 px, none cut off.
 A last run squeezes the lists on purpose, to see that the check notices.
 Run: py -3 -I -X utf8 test_v021_layout.py [project.lpproj]"""
 import html
@@ -51,7 +53,43 @@ window.addEventListener("load", ()=>setTimeout(()=>{
   step("several strips", ()=>{ mxSetMulti(mxOrder().slice(0, 3).map(i=>"strip|" + i)); renderPanel(); });
   step("find and replace", ()=>{ mxToggle(false); sel = new Set(buttons.slice(0, 5)); frOpen(buttons.slice(0, 5)); });
   step("backup popup", ()=>{ closeModal(); teSvBkDialog({n: 3, at: Date.now(), E: {}}); });
-  const out = document.createElement("pre"); out.id = "layoutresult"; out.textContent = JSON.stringify({bad, seen, errors});
+  /* TE-185 */
+  const wide = [], cut = [], done = {};
+  const fields = "select, textarea, input[type=text], input[type=number], input:not([type])";
+  const measure = where=>{
+    document.querySelectorAll(fields).forEach(e=>{
+      if (!e.getClientRects().length || getComputedStyle(e).visibility === "hidden") return;
+      done[where] = (done[where] || 0) + 1;
+      const r = e.getBoundingClientRect(), id = where + ": " + name(e) + " " + Math.round(r.width) + "px";
+      if (r.width < 58) wide.push(id);
+      let out = r.left < -1 || r.right > innerWidth + 1;
+      for (let p = e.parentElement; p && !out; p = p.parentElement){
+        if (getComputedStyle(p).overflowX === "visible") continue;
+        const q = p.getBoundingClientRect(); out = r.left < q.left - 1 || r.right > q.left + p.clientLeft + p.clientWidth + 1;
+      }
+      if (out) cut.push(id);
+    });
+  };
+  const wstep = (where, fn)=>{ try { fn(); measure(where); } catch (e) { errors.push(where + ": " + e); } };
+  const widgets = []; D.pages.forEach((p, i)=>itemsOf(i).forEach(it=>{ if (it.kind !== "track") widgets.push(it); }));
+  const withActs = widgets.filter(it=>draftOf(it.uid).some(b=>b.a.length));
+  const show_ = uids=>{ cur = itemByUid(uids[0]).page; show(cur); sel = new Set(uids); tab = "a"; renderPanel(); };
+  wstep("action cards, one widget", ()=>{ closeModal(); mxToggle(false); setMode("setup");
+    withActs.forEach(it=>draftOf(it.uid).forEach(b=>{ selG = b.g; b.a.forEach((a, i)=>teColSet(it.uid, b.g, i, false)); show_([it.uid]); measure("action cards, one widget"); })); });
+  const mixed = []; withActs.forEach(it=>{ if (!mixed.some(x=>x.kind === it.kind)) mixed.push(it); });
+  withActs.filter(it=>!mixed.includes(it)).slice(0, 3).forEach(it=>mixed.push(it));
+  wstep("several mixed widgets", ()=>{ const ids = mixed.map(it=>it.uid), gs = [...new Set(ids.flatMap(u=>draftOf(u).map(b=>b.g)))];
+    gs.forEach(g=>{ ids.forEach(u=>(draftOf(u).find(b=>b.g === g) || {a: []}).a.forEach((a, i)=>teColSet(u, g, i, false))); mSelG = g; show_(ids); measure("several mixed widgets"); }); });
+  wstep("empty widget with a copy", ()=>{ const e = widgets.find(it=>!draftOf(it.uid).length); if (e){ copyActions(withActs[0]); show_([e.uid]); } else show_([withActs[0].uid]); });
+  const sub = kind=>{ const k = allKeys(kind)[0]; if (!k) return false; const p = pk_(k); mxM = {kind: null, keys: []}; mxSelect(p.strip, {kind, id: p.id, strip: p.strip, where: p.x}); return true; };
+  ["send", "dest", "fx"].forEach(kind=>wstep("mixer " + kind + " panel", ()=>sub(kind)));
+  ["send", "dest", "fx"].forEach(kind=>wstep("several " + kind, ()=>{ mxSetMulti(allKeys(kind).slice(0, 3)); }));
+  wstep("mixer bus", ()=>{ mxM = {kind: null, keys: []}; mxSelect(mxBuses()[0]); });
+  wstep("mixer instrument", ()=>{ const s = strip("PluginAudioSource"); if (s) mxSelect(s); });
+  wstep("duplicate popup", ()=>teDuplicateAsk([strip("HardwareAudioSource")]));
+  wstep("paste send order popup", ()=>{ closeModal(); const from = mxOrder().find(i=>(mo(i).sends || []).length); mxCopySendOrderClip(from); openPasteSendOrder(mxOrder().filter(i=>i !== from && mo(i).sends).slice(0, 3)); });
+  wstep("delete color popup", ()=>{ closeModal(); teDeleteColour(mxColours()[0]); });
+  const out = document.createElement("pre"); out.id = "layoutresult"; out.textContent = JSON.stringify({bad, seen, errors, wide, cut, done});
   document.body.appendChild(out);
 }, 500));
 </script>
@@ -90,10 +128,14 @@ with tempfile.TemporaryDirectory(prefix="te_layout_", ignore_cleanup_errors=True
     end = len(text) if end < 0 else end
     page = tmp / "page.html"
     page.write_text(text[:end] + MEASURE + text[end:], encoding="utf-8")
-    for size in ("1600,900", "1100,650"):
+    for size in ("1600,900", "1366,768", "1100,650"):
         got = measure(page, size, tmp)
         ck(f"{size}: every step ran", not got["errors"] and len(got["seen"]) == 8 and all(got["seen"].values()), (got["errors"], got["seen"]))
         ck(f"{size}: no name list or field is squeezed", not got["bad"], got["bad"][:12])
+        if size != "1100,650":
+            ck(f"{size}: TE-185 every new or changed row and popup was measured", len(got.get("done", {})) >= 10, got.get("done"))
+            ck(f"{size}: TE-185 no list or text field under 60 px", not got.get("wide", ["?"]), sorted(set(got.get("wide", [])))[:14])
+            ck(f"{size}: TE-185 no list or text field is cut off", not got.get("cut", ["?"]), sorted(set(got.get("cut", [])))[:14])
     page.write_text(text[:end] + "<style>.plist{max-height:6px !important}.prow input{width:4px !important}</style>" + MEASURE + text[end:], encoding="utf-8")
     got = measure(page, "1600,900", tmp)
     ck("the check notices squeezed lists and fields", any(".plist" in b for b in got["bad"]) and any("#mx" in b for b in got["bad"]), got["bad"][:6])

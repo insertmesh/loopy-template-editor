@@ -11,6 +11,7 @@ const ctx = vm.createContext({window: {}, JSON, Object, Array, Set, Math, String
   esc: s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])),
   RT: {profiles: ["01-Clips", "04-Synths"], clips: [], colors: [], pages: [], buses: [], effects: [], sources: [], midiSources: [], widgets: [], midiOut: []},
   OTYPE: {}, mo: () => null, sendLabel: () => "", teSIsAdjust: () => false});
+vm.runInContext("function commit(fn){ fn(); }", ctx);   // the page script defines it before this file
 vm.runInContext(read("action_options_page.js"), ctx, {filename: "action_options_page.js"});
 vm.runInContext(read("action_collapse_page.js"), ctx, {filename: "action_collapse_page.js"});
 const F = e => vm.runInContext(e, ctx);

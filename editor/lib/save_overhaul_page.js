@@ -98,7 +98,7 @@ function teSvUnfit(X, fileDiffers, names){
   if (fileDiffers) ["hw", "hwd"].forEach(m=>Object.keys(X[m] || {}).forEach(k=>{ const e = X[m][k];
     if (!e || e.set || e.pop || e.link || e.new) return;
     const b = HWB[k.split("\u0000").slice(0, 3).join("\u0000")];
-    if (b && (e.retrig || !e.trig || hwTrig(b.trig) === e.trig)) return;
+    if (b && (e.retrig || !e.trig || hwTrig(b.trig) === String(e.trig).replace(" · hold", " · Long Press").replace(" · double-tap", " · Double Tap"))) return;   // a change kept from an older editor has the old words
     put(k, {[m]: e}); delete X[m][k]; }));
   /* action blocks remember which binding of the file they came from: after a change of the file they are matched by their gesture */
   if (fileDiffers) ["actions", "drafts"].forEach(m=>Object.keys(X[m]).forEach(u=>{ const now = baseActs(u);
@@ -254,7 +254,7 @@ function teLeftState(X, r, pageSkipped){
     ["sends", "pre", "post", "dest"].forEach(k=>(o[k] || []).forEach(x=>mxAdd(String(x))));
     Object.keys(mx.p || {}).forEach(s=>{ const l = (mx.p[s] || {}).sends; if (Array.isArray(l) && l.map(String).includes(String(id))){ L.mx.p[s] = L.mx.p[s] || {}; L.mx.p[s].sends = copy(l); } }); };
   const byId = k=>Object.keys(X.edits || {}).find(u=>u === k || (BYUID[u] && String(BYUID[u].id) === k)) || k;
-  const colour = id=>{ const c = (X.newColours || []).find(v=>String(v.uid) === id); if (c) L.newColours.push(copy(c)); };
+  const colour = id=>{ const c = (X.newColours || []).find(v=>String(v.uid) === id); if (c){ L.newColours.push(copy(c)); ["pre", "post", "sends"].forEach(k=>(c[k] || []).forEach(x=>mxAdd(String(x)))); } };
   const sorted = v=>JSON.stringify(v, (k, x)=>x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, n)=>{ o[n] = x[n]; return o; }, {}) : x);
   sk.forEach(s=>(s.items || []).forEach(it=>{
     const kind = it[0], key = it[1];
@@ -340,10 +340,13 @@ function teSvFinish(r, fullPayload, pageSkipped){
 doPush = async function(LE, mode){
   mode = mode || "project";
   const url = {project: "/api/push", version: "/api/save_version", as: "/api/save_as"}[mode];
-  teSvShow("<h2>Saving…</h2><div class='hint'>Build check, stale check, write, validate. Your changes stay in this page (and in the auto-backup) until the save has worked.</div>");
+  teSvShow("<h2>Saving…</h2><div class='hint'>Build check, stale check, write, validate. Your changes stay in this page (and in the auto-backup) until the save has worked.</div>" +
+    (mode == "as" ? "<div class='row'><button class='tb' data-pickcancel>Cancel</button></div>" : ""));
   teBkNow(true);
   const pageSkipped = teSvUnwritten();
+  const done = mode == "as" && typeof tePickWatch == "function" ? tePickWatch() : ()=>{};
   const r = await teSvPost(url, Object.assign({}, LE, {loadId: TE.loadId, base: TE.base}));
+  done();
   if (r.ok) return teSvFinish(Object.assign({}, r, {mode: mode}), true, pageSkipped);
   if (r.cancelled){ closeModal(); return toast("Save as cancelled", "Nothing was written."); }
   teBkNow(true);
@@ -483,7 +486,7 @@ changes = function(){
   (E.unfit || []).forEach(u=>out.push({uid: "__uf" + u.uid, page: 99, cls: "del", rev: "unfit", t: esc(u.what), s: "no longer fits the file"}));
   D.pages.forEach((p, i)=>{ if (p.isNew || p.sid == null) return; const e = E.edits[p.sid];
     if (e && e.label !== undefined && e.label !== p.name0)
-      out.push({uid: String(p.sid), page: i, cls: "edit", t: 'Page "' + (p.name0 || "") + '" #' + p.sid, s: 'renamed → "' + esc(e.label) + '" · written as the page title (Scene.title)'}); });
+      out.push({uid: String(p.sid), page: i, cls: "edit", t: 'Page "' + (p.name0 || "") + '"', s: 'renamed → "' + esc(e.label) + '" · written when you save'}); });
   return out.sort((a, b)=>a.page - b.page);
 };
 const _teSvRevertUid = revertUid;

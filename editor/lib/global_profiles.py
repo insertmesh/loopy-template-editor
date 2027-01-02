@@ -201,7 +201,7 @@ def apply_edits(g, edits, project=None):
                 raise PushError(f"global profile: there is no binding {trig} to remove")
             for i in reversed(idx):
                 del binds[i]
-            lines.append(f"{trig}: binding removed")
+            lines.append(f"{trig}: mapping removed")
             continue
         specs = e.get("actions")
         if not isinstance(specs, list) or not specs:
@@ -259,10 +259,10 @@ def apply_edits(g, edits, project=None):
             binds[idx[0]] = dict(binds[idx[0]], Actions=out)
             for i in reversed(idx[1:]):
                 del binds[i]
-            lines.append(f"{trig}: binding changed ({len(out)} action(s))")
+            lines.append(f"{trig}: mapping changed ({len(out)} action(s))")
         else:
             binds.append({"Actions": out, "Trigger": trig})
-            lines.append(f"{trig}: new binding ({len(out)} action(s))")
+            lines.append(f"{trig}: new mapping ({len(out)} action(s))")
     return plist, lines
 
 

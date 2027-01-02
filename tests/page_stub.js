@@ -29,7 +29,7 @@ function loadPage(opts){
     const plain = t => String(t).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
     const attrs = t => { const a = {}; String(t).replace(/([^\s=\/"']+)(?:=(?:"([^"]*)"|'([^']*)'))?/g, (m, k, v, w) => { v = v === undefined ? w : v; a[k] = v === undefined ? "" : plain(v); }); return a; };
     function parse(html){
-      const out = [], re = /<(input|select|textarea|button|div|span|label|table|tbody|tr|td)\b((?:\s+[^\s=>\/"']+(?:=(?:"[^"]*"|'[^']*'))?)*)\s*\/?>/g; let m;
+      const out = [], re = /<(input|select|textarea|button|div|span|label|table|tbody|tr|td|b|details)\b((?:\s+[^\s=>\/"']+(?:=(?:"[^"]*"|'[^']*'))?)*)\s*\/?>/g; let m;
       while ((m = re.exec(html))){
         const a = attrs(m[2]), keys = Object.keys(a);
         if (!keys.some(k => k == "id" || k == "name" || k.startsWith("data-"))) continue;

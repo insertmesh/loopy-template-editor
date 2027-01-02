@@ -221,7 +221,8 @@ S.move = () => {
   let found = false;
   for (const v of e.options.map(o => o.value).filter(Boolean)){ pick("frpr", v); if (byId("fradd")){ found = true; break; } }
   if (!found){ info("skipped: every effect is already on that strip"); return; }
-  ck("move: Replace waits for 'Add it to …?'", need("frgo").disabled === true && /Add it to /.test(screen()));
+  const oneCopy = J(`(()=>{ const C = frFxCand(); return !!C && !C.lib && C.ids.length == 1; })()`);   // one copy: unticked points at it
+  ck("move: 'Add it to …?' is asked; only a plugin with several copies waits for it", need("frgo").disabled === !oneCopy && /Add it to /.test(screen()), [oneCopy, need("frgo").disabled]);
   const c = need("fradd"); c.checked = true; fire(c, "change");
   const [before, after] = replaceNow("move"), d = diff(before, after);
   ck("move: the action points at the added effect on the same strip", same(d.w, [u]) && d.m.length === 1 && after.m[d.m[0]].fx.length === before.m[d.m[0]].fx.length + 1 && acts(after, u)[0].subj !== acts(before, u)[0].subj, d);

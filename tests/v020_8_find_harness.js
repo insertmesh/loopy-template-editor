@@ -136,7 +136,8 @@ const pickParams = () => all().filter(x => x.dataset.frl !== undefined).map(x =>
 function addEffect(label, value, extra){
   pick("frpr", value); pickParams();
   if (!cfg().master && need("frgo").disabled === true && !byId("fradd")) dropUnknown();   // no parameter of the new effect is known for these actions: they are removed
-  ck(label + ": Replace waits for 'Add it to …?'", !byId("fradd") || need("frgo").disabled === true, strip(need("frrp")._h));
+  const oneCopy = J(`(()=>{ const C = frFxCand(); return !!C && !C.lib && C.ids.length == 1; })()`);   // one copy: unticked points at it
+  ck(label + ": only a plugin with several copies (or a new one) waits for 'Add it to …?'", !byId("fradd") || oneCopy || need("frgo").disabled === true, strip(need("frrp")._h));
   if (byId("fradd")) change("fradd");
   if (!cfg().master && need("frgo").disabled === true){ dropUnknown(); if (byId("fradd")) change("fradd"); }
   return finish(label, extra);

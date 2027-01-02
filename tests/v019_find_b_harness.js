@@ -28,7 +28,7 @@ try {
   /* 1. the type list and the What lists */
   setup("target");
   const typeOpts = (els.mbox.innerHTML.match(/<select id="frtype"[^>]*>(.*?)<\/select>/) || [, ""])[1].match(/<option value="([^"]*)"/g) || [];
-  ck("1.1 types: Widget / clip, Plugin, Target, Action, Gesture, Controller bindings, MIDI", typeOpts.map(s => s.slice(15, -1)).join(",") === "widget,plugin,target,action,gesture,bindings,midi", typeOpts);
+  ck("1.1 types: Widget / clip, Plugin, Target, Action, Gesture, Controller mappings, MIDI", typeOpts.map(s => s.slice(15, -1)).join(",") === "widget,plugin,target,action,gesture,bindings,midi", typeOpts);
   const A = whatList("action"), G = whatList("gesture"), W = whatList("widget"), P = whatList("plugin");
   ck("1.2 Action lists action kinds used in the project, by name", A.length > 3 && A.every(o => o[1] && !NUM.test(o[1])), A.slice(0, 3));
   ck("1.3 Gesture lists gestures used in the project (Press, Hold ...)", G.some(o => o[1] == "Press") && G.every(o => !NUM.test(o[1])), G);

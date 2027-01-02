@@ -38,7 +38,7 @@ function mxEyeBatchSet(ids, hidden){
 function mxEyeBatchToggle(ids){
   const L = mxEyeIds(ids); if (!L.length) return 0;
   const hide = mxEyeBatchHide(L), n = mxEyeBatchSet(L, hide);
-  if (n) toast((hide ? "Hid " : "Showed ") + n + " item(s)", "One undo step (Ctrl+Z).");
+  if (n) toast((hide ? "Hid " : "Showed ") + n + " item(s)", "Ctrl+Z = undo");
   return n;
 }
 /* the right-click item for one or several selected items ([] when none of them can be shown / hidden) */
@@ -51,7 +51,7 @@ function mxKeyEyeIds(keys){ return mxEyeIds((keys || []).map(pk_).filter(p => p.
 (function(){
   const st = document.createElement("style");
   st.textContent = ".eye{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:16px;padding:0;margin:0 2px 0 0;background:none;border:1px solid transparent;border-radius:4px;cursor:pointer;vertical-align:middle}" +
-    ".eye.on{color:var(--acc)}.eye.off{color:#6a6a74;opacity:.8}.eye:hover{border-color:#777}.r_ms .eye{width:20px;height:auto;align-self:stretch;margin:0}.fx .eye{width:13px;height:12px;margin:0 1px 0 0}.fx .eye svg{width:11px;height:11px}";
+    ".eye.on{color:var(--acc)}.eye.off{color:#6a6a74;opacity:.8}.eye:hover{border-color:#777}.r_ms .eye{width:20px;height:auto;align-self:stretch;margin:0}.fx .eye{width:20px;height:20px;margin:-4px -3px -4px -4px}.fx .eye svg{width:12px;height:12px}";
   document.head.appendChild(st);
   const _r = renderMixer;
   renderMixer = function(){ const r = _r.apply(this, arguments); mxHideAllSync(); return r; };

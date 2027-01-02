@@ -132,7 +132,7 @@ try:
     importlib.reload(make_page)
     page = (HERE.parent / "editor" / "page" / "editor_core.template.html").read_text(encoding="utf-8")
     ck("generated page has the Delete page command, Changes remove and save counter",
-       "function teDeletePage(" in page and 'uid.indexOf("__ds") === 0' in page and "function teKeepPage(" in page and "removed when you save, with the page's Project.scenes entry" in page)
+       "function teDeletePage(" in page and 'uid.indexOf("__ds") === 0' in page and "function teKeepPage(" in page and "removed when you save, with page-switch mappings" in page)
     ck("generated page has the wrapping top bar", "#top{flex-wrap:wrap" in page)
 
     # ---- 3-page file

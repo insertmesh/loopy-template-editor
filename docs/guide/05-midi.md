@@ -21,7 +21,7 @@ Loopy's **global** profiles (app-wide, outside the project) are not shown here. 
 
 For each selected widget it lists its controller mappings, one row each:
 - the **control** (the physical pad, button or knob),
-- its gesture (grey here: change it in the Controllers view),
+- on a second line, its gesture and the controller profile (to change them, use the Controllers view),
 - **✕** to remove the mapping.
 
 Useful switches:
@@ -29,7 +29,7 @@ Useful switches:
 - One **controller** dropdown (the controllers that are loaded) chooses which controller's mappings show; **All controllers** shows every one. A controller that only appears in a mapping stays in the list.
 - **Controllers…** opens the Controllers view to add or change mappings.
 
-A widget without mappings shows **No MIDI bindings.**
+A widget without mappings shows **No mappings.**
 
 ## Remove a mapping
 
@@ -39,7 +39,7 @@ A widget without mappings shows **No MIDI bindings.**
 
 ## Change many mappings at once
 
-- **Find & replace** with the type **Controller bindings** changes the MIDI channel, number or message kind of many controller mappings; the type **MIDI** changes the destination, channel or number of many Send MIDI actions: [Find & replace](10-find-replace-and-bulk-tools.md#controller-bindings-and-midi).
-- **Export as CSV…** on the [Controllers](07-controllers.md#export-as-csv) page lists every mapping of the project and the global profiles in one spreadsheet file.
+- **Find & replace** with the type **Controller mappings** changes the MIDI channel, number or message kind of many controller mappings; the type **MIDI** changes the destination, channel or number of many Send MIDI actions: [Find & replace](10-find-replace-and-bulk-tools.md#controller-mappings-and-midi).
+- **Export mappings (CSV)…** on the [Controllers](07-controllers.md#export-as-csv) page lists every mapping of the project and the global profiles in one spreadsheet file.
 
 Next: [Mixer](06-mixer.md)

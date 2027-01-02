@@ -11,7 +11,7 @@ The editor runs on your PC and changes a Loopy Pro project file (`.lpproj`). You
 | 3 | [Pages and layout](03-pages-and-layout.md) | Move and resize widgets, new pages, clips, widgets |
 | 4 | [Actions](04-actions.md) | What a button, fader or dial does when you touch it |
 | 5 | [MIDI](05-midi.md) | MIDI mappings of a widget |
-| 6 | [Mixer](06-mixer.md) | Colours, buses, sends, effects |
+| 6 | [Mixer](06-mixer.md) | Colors, buses, sends, effects |
 | 7 | [Controllers](07-controllers.md) | Your MIDI controller next to the page: remap, Shift layer, knob banks, page profiles, add your own controller |
 | 8 | [Global profiles](08-global-profiles.md) | Edit Loopy's app-wide controller profiles and install them on the iPad |
 | 9 | [Plugins](09-plugins.md) | Plugin library, chains, copies or shared, several at once |

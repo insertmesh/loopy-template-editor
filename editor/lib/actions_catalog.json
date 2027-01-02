@@ -8,7 +8,19 @@
   ],
   "manual_version_note": "Manual fetched 2026-11-17; describes Loopy Pro 2.0.x (change log lists up to 2.0.5, text mentions 2.0.6). Wiki Action List is complete as of 1.1.24 only.",
   "sample_file": "02_prototype/actions_LP8x5_v0.5_export.csv (1439 actions, 34 identifiers)",
-  "markers": "[U] = unverified / inferred, needs an iPad test"
+  "markers": "[U] = unverified / inferred, needs an iPad test",
+  "stored_only_keys": [
+   "Slot",
+   "MonitorThrough",
+   "Takeover"
+  ],
+  "action_level_keys": [
+   "Time Quantum",
+   "Delay",
+   "Delay Unit",
+   "Value Range",
+   "Range"
+  ]
  },
  "actions": [
   {
@@ -40,17 +52,33 @@
       "Loop",
       "Custom"
      ],
-     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Play Quantization",
+       "Stop Quantization",
+       "One Shot Quantization"
+      ]
+     }
     },
     {
      "name": "Fade In/Out",
      "type": "bool",
-     "desc": "volume ramp in/out"
+     "desc": "volume ramp in/out",
+     "ui": {
+      "ui": "fade"
+     }
     },
     {
      "name": "Respect Play Groups",
      "type": "bool",
-     "desc": "apply play-group logic"
+     "desc": "apply play-group logic",
+     "ui": {
+      "ui": "bool",
+      "key": "Respect Play Groups",
+      "on": true
+     }
     },
     {
      "name": "Loop vs Play Once",
@@ -72,7 +100,13 @@
      "name": "Record Setup",
      "type": "object",
      "desc": "recording config used by Record If Empty",
-     "file_key": "Record Configuration"
+     "file_key": "Record Configuration",
+     "ui": {
+      "ui": "sub",
+      "key": "Record Configuration",
+      "sub": "Retrospective",
+      "label": "Retrospective Recording"
+     }
     }
    ],
    "target_kinds": [
@@ -124,12 +158,26 @@
      "values": [
       "Color",
       "All Loops"
-     ]
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Solo Track Context",
+      "codes": [
+       [
+        null,
+        "All Loops"
+       ],
+       [
+        0,
+        "Color"
+       ]
+      ]
+     }
     },
     {
      "name": "Excluded list",
      "type": "list",
-     "desc": "clips/colours/play groups excluded"
+     "desc": "clips/colors/play groups excluded"
     },
     {
      "name": "Quantization",
@@ -142,12 +190,23 @@
       "Loop",
       "Custom"
      ],
-     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Play Quantization",
+       "Stop Quantization",
+       "One Shot Quantization"
+      ]
+     }
     },
     {
      "name": "Fade In/Out",
      "type": "bool",
-     "desc": "volume ramp"
+     "desc": "volume ramp",
+     "ui": {
+      "ui": "fade"
+     }
     }
    ],
    "target_kinds": [
@@ -242,11 +301,6 @@
      "file_key": "Type or Action (int; meaning [U])"
     },
     {
-     "name": "Use Default Settings",
-     "type": "bool",
-     "desc": "use settings from clip/colour/global or override"
-    },
-    {
      "name": "If Clip Has Audio",
      "type": "enum",
      "desc": "what to do if clip already recorded",
@@ -257,18 +311,63 @@
       "Overdub",
       "Rerecord"
      ],
-     "file_key": "Non Empty Track Action (int; 0 and 3 seen) [U]"
+     "file_key": "Non Empty Track Action (int; 0 and 3 seen) [U]",
+     "ui": {
+      "ui": "codes",
+      "key": "Non Empty Track Action",
+      "codes": [
+       [
+        0,
+        "Do Nothing"
+       ],
+       [
+        1,
+        "Toggle Playback"
+       ],
+       [
+        2,
+        "Overdub"
+       ],
+       [
+        3,
+        "Rerecord"
+       ],
+       [
+        4,
+        "Play If Stopped/Overdub If Playing"
+       ]
+      ]
+     }
     },
     {
      "name": "If Counting In/Out",
      "type": "bool",
      "desc": "(1.1.19 setting)",
-     "file_key": "Immediate If Count In Progress"
+     "file_key": "Immediate If Count In Progress",
+     "ui": {
+      "ui": "codes",
+      "key": "Immediate If Count In Progress",
+      "codes": [
+       [
+        true,
+        "Perform Immediately"
+       ],
+       [
+        false,
+        "Respect Count-in/Out Settings"
+       ]
+      ]
+     }
     },
     {
      "name": "Other record settings",
      "type": "object",
-     "desc": "see Clip Settings > Recording"
+     "desc": "see Clip Settings > Recording",
+     "ui": {
+      "ui": "bool",
+      "key": "Simultaneous Recording",
+      "label": "Simultaneous Recording"
+     }
     }
    ],
    "target_kinds": [
@@ -300,7 +399,7 @@
    "group": "Clip",
    "identifier_in_file": "Track Parameter",
    "identifier_guess": null,
-   "desc": "Adjust volume, balance, pitch, speed, rate, overdub feedback or input gain of clips (colours use same dialog).",
+   "desc": "Adjust volume, balance, pitch, speed, rate, overdub feedback or input gain of clips (colors use same dialog).",
    "parameters": [
     {
      "name": "Parameter",
@@ -344,31 +443,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -429,31 +541,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -538,25 +663,74 @@
    "parameters": [
     {
      "name": "Source clip",
-     "type": "target",
+     "type": "enum",
      "desc": "source clip (Specific / Next Tapped / Gesture Target)",
-     "file_key": "Source Track"
+     "file_key": "Source Track",
+     "ui": {
+      "ui": "src",
+      "key": "Source Track"
+     }
     },
     {
      "name": "Clear Source After Merge",
      "type": "bool",
-     "desc": "move instead of copy"
+     "desc": "move instead of copy",
+     "ui": {
+      "ui": "bit",
+      "key": "Options",
+      "bit": 4,
+      "inv": true
+     }
     },
     {
      "name": "Play Target",
      "type": "bool",
-     "desc": "start target if stopped"
+     "desc": "start target if stopped",
+     "ui": {
+      "ui": "bitsel",
+      "key": "Options",
+      "mask": 3,
+      "codes": [
+       [
+        0,
+        "Never"
+       ],
+       [
+        2,
+        "If Source Playing"
+       ],
+       [
+        1,
+        "Always"
+       ]
+      ]
+     }
     },
     {
      "name": "Mode / Options",
      "type": "int",
      "desc": "(file: ints; meaning [U])",
-     "file_key": "Mode, Options"
+     "file_key": "Mode, Options",
+     "ui": {
+      "ui": "codes",
+      "key": "Mode",
+      "label": "Mode",
+      "codes": [
+       [
+        0,
+        "Mix"
+       ],
+       [
+        1,
+        "Append"
+       ],
+       [
+        2,
+        "Replace"
+       ]
+      ],
+      "def_": 0
+     }
     }
    ],
    "target_kinds": [
@@ -593,7 +767,11 @@
     {
      "name": "Pad with Silence",
      "type": "bool",
-     "desc": "pad instead of repeating"
+     "desc": "pad instead of repeating",
+     "ui": {
+      "ui": "bool",
+      "key": "Pad With Silence"
+     }
     }
    ],
    "target_kinds": [
@@ -724,22 +902,24 @@
    "desc": "Select a clip (white dot). Targets also: next/previous clip, clip above/below/left/right.",
    "parameters": [
     {
-     "name": "Selection target",
+     "name": "Select next / previous",
      "type": "enum",
      "desc": "which clip to select",
      "values": [
-      "specific",
       "next",
-      "previous",
-      "left",
-      "right",
-      "above",
-      "below"
-     ]
+      "previous"
+     ],
+     "ui": {
+      "ui": "ipad"
+     }
     }
    ],
    "target_kinds": [
     "clip_specific",
+    "clip_left",
+    "clip_right",
+    "clip_above",
+    "clip_below",
     "clip_next_tapped",
     "clip_last_tapped",
     "clip_selected",
@@ -772,32 +952,78 @@
     {
      "name": "Set Phase Lock",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Enable Phase Lock",
+      "on": true
+     }
     },
     {
      "name": "Phase Quantum",
      "type": "enum",
-     "desc": "e.g. Whole Loop Duration, 1 Bar, custom"
+     "desc": "e.g. Whole Loop Duration, 1 Bar, custom",
+     "ui": {
+      "ui": "len",
+      "key": "Phase Quantum",
+      "dur": "Phase Quantum Duration"
+     }
     },
     {
      "name": "Transition",
      "type": "enum",
-     "desc": "None / Constant Pitch Speed Up-Down / Variable Pitch Speed Up-Down"
+     "desc": "None / Constant Pitch Speed Up-Down / Variable Pitch Speed Up-Down",
+     "values": [
+      "None",
+      "Constant Pitch",
+      "Variable Pitch"
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Transition",
+      "codes": [
+       [
+        0,
+        "None"
+       ],
+       [
+        1,
+        "Constant Pitch"
+       ],
+       [
+        2,
+        "Variable Pitch"
+       ]
+      ]
+     }
     },
     {
      "name": "Transition time",
      "type": "time",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "num",
+      "key": "Transition Duration",
+      "unit": "seconds"
+     }
     },
     {
      "name": "Reset Rate",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Reset Rate"
+     }
     },
     {
      "name": "Final Playback Rate",
      "type": "number",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "pct",
+      "key": "Final Speed Or Rate"
+     }
     }
    ],
    "target_kinds": [
@@ -835,12 +1061,22 @@
     {
      "name": "Relative Control Speed",
      "type": "number",
-     "desc": "continuous only"
+     "desc": "continuous only",
+     "ui": {
+      "ui": "pct",
+      "key": "Relative Control Speed"
+     }
     },
     {
      "name": "Quantization",
      "type": "enum",
-     "desc": "continuous only"
+     "desc": "continuous only",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Quantization"
+      ]
+     }
     }
    ],
    "target_kinds": [
@@ -884,12 +1120,17 @@
       "Toggle",
       "Reverse",
       "Forward"
-     ]
+     ],
+     "file_key": "Type or Action"
     },
     {
      "name": "Reset Phase",
      "type": "bool",
-     "desc": "keep phase-locked loop aligned"
+     "desc": "keep phase-locked loop aligned",
+     "ui": {
+      "ui": "bool",
+      "key": "Reset Phase"
+     }
     }
    ],
    "target_kinds": [
@@ -927,12 +1168,21 @@
     {
      "name": "Layer Count",
      "type": "int",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "num",
+      "key": "Count",
+      "int": true
+     }
     },
     {
      "name": "Individual cycles",
      "type": "bool",
-     "desc": "2.0: peel individual loop cycles"
+     "desc": "2.0: peel individual loop cycles",
+     "ui": {
+      "ui": "bool",
+      "key": "Individual Cycles"
+     }
     }
    ],
    "target_kinds": [
@@ -984,12 +1234,23 @@
    "group": "Clip",
    "identifier_in_file": "Assign Clip Settings",
    "identifier_guess": null,
-   "desc": "Assign/override any clip setting at global (All Clips), colour or clip level.",
+   "desc": "Assign/override any clip setting at global (All Clips), color or clip level.",
    "parameters": [
     {
      "name": "Any clip setting",
      "type": "object",
      "desc": "dozens of settings; file keys seen e.g. Retrospective Recording, Record Auto Count Out, Midi Recording Quantization{type,divisions,amount,swing,randomness,affectsAudio,affectsMIDI}"
+    },
+    {
+     "name": "Count In Quantization",
+     "type": "time",
+     "desc": "Count-in length of the clip",
+     "file_key": "Record Count In",
+     "ui": {
+      "ui": "len",
+      "key": "Record Count In",
+      "dur": "Record Count In Duration"
+     }
     }
    ],
    "target_kinds": [
@@ -1011,7 +1272,7 @@
    "group": "Color Group",
    "identifier_in_file": "Group Play/Stop",
    "identifier_guess": null,
-   "desc": "Same as clip Play/Stop, targeting a colour.",
+   "desc": "Same as clip Play/Stop, targeting a color.",
    "parameters": [
     {
      "name": "Action",
@@ -1035,7 +1296,15 @@
       "Loop",
       "Custom"
      ],
-     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Play Quantization",
+       "Stop Quantization",
+       "One Shot Quantization"
+      ]
+     }
     }
    ],
    "target_kinds": [
@@ -1060,7 +1329,7 @@
    "group": "Color Group",
    "identifier_in_file": "Group Solo",
    "identifier_guess": null,
-   "desc": "Start colour's clips, stop others (clip solo on a colour).",
+   "desc": "Start color's clips, stop others (clip solo on a color).",
    "parameters": [
     {
      "name": "Action",
@@ -1084,7 +1353,15 @@
       "Loop",
       "Custom"
      ],
-     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Play Quantization",
+       "Stop Quantization",
+       "One Shot Quantization"
+      ]
+     }
     }
    ],
    "target_kinds": [
@@ -1108,7 +1385,7 @@
    "group": "Color Group",
    "identifier_in_file": "Group Mixer Solo",
    "identifier_guess": null,
-   "desc": "Solo/unsolo the colour channel strip in the mixer.",
+   "desc": "Solo/unsolo the color channel strip in the mixer.",
    "parameters": [
     {
      "name": "Action",
@@ -1145,7 +1422,7 @@
    "group": "Color Group",
    "identifier_in_file": "Group Mute",
    "identifier_guess": null,
-   "desc": "Mute colour output.",
+   "desc": "Mute color output.",
    "parameters": [
     {
      "name": "Action",
@@ -1181,7 +1458,7 @@
    "group": "Color Group",
    "identifier_in_file": "Group Parameter",
    "identifier_guess": null,
-   "desc": "Adjust colour volume/balance/pitch/speed/sends. Same dialog as clip Adjust Parameter.",
+   "desc": "Adjust color volume/balance/pitch/speed/sends. Same dialog as clip Adjust Parameter.",
    "parameters": [
     {
      "name": "Parameter",
@@ -1222,31 +1499,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -1295,7 +1585,15 @@
       "Loop",
       "Custom"
      ],
-     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Play Quantization",
+       "Stop Quantization",
+       "One Shot Quantization"
+      ]
+     }
     }
    ],
    "target_kinds": [
@@ -1323,24 +1621,54 @@
      "values": [
       "assign",
       "switch"
-     ]
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Action",
+      "codes": [
+       [
+        0,
+        "assign"
+       ],
+       [
+        1,
+        "switch"
+       ]
+      ],
+      "def_": 0
+     }
     },
     {
      "name": "Modes",
      "type": "enum",
      "desc": "",
      "values": [
-      "All Clips",
-      "Single Clip",
-      "Independent"
-     ]
+      "All Loops play and stop together",
+      "One Loop at a Time",
+      "Loops play independently"
+     ],
+     "ui": {
+      "ui": "bits",
+      "key": "Modes",
+      "bits": [
+       [
+        1,
+        "All Loops play and stop together"
+       ],
+       [
+        2,
+        "One Loop at a Time"
+       ],
+       [
+        4,
+        "Loops play independently"
+       ]
+      ]
+     }
     }
    ],
    "target_kinds": [
-    "play_group",
-    "play_group_of_selected_clip",
-    "play_group_of_next_tapped_clip",
-    "play_group_of_last_tapped_clip"
+    "play_group"
    ],
    "trigger_types": [
     "impulse"
@@ -1387,6 +1715,16 @@
       "disable"
      ],
      "file_key": "Type or Action (int; meaning [U])"
+    },
+    {
+     "name": "Invert value",
+     "type": "bool",
+     "desc": "Invert value",
+     "file_key": "Invert",
+     "ui": {
+      "ui": "bool",
+      "key": "Invert"
+     }
     }
    ],
    "target_kinds": [
@@ -1440,31 +1778,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -1517,10 +1868,10 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "show",
-      "hide"
+      "open",
+      "close"
      ],
-     "file_key": "Type or Action (int; meaning [U])"
+     "file_key": "Type or Action"
     }
    ],
    "target_kinds": [
@@ -1547,8 +1898,8 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "unmute",
-      "mute"
+      "mute",
+      "unmute"
      ],
      "file_key": "Type or Action (int; meaning [U])"
     },
@@ -1673,31 +2024,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -1725,10 +2089,10 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "show",
-      "hide"
+      "open",
+      "close"
      ],
-     "file_key": "Type or Action (int; meaning [U])"
+     "file_key": "Type or Action"
     }
    ],
    "target_kinds": [
@@ -1781,31 +2145,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -1866,7 +2243,8 @@
     {
      "name": "Ramp",
      "type": "time",
-     "desc": ""
+     "desc": "",
+     "file_key": "Ramp Duration + Ramp Unit"
     }
    ],
    "target_kinds": [
@@ -1947,31 +2325,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -2000,10 +2391,10 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "show",
-      "hide"
+      "open",
+      "close"
      ],
-     "file_key": "Type or Action (int; meaning [U])"
+     "file_key": "Type or Action"
     }
    ],
    "target_kinds": [
@@ -2050,31 +2441,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -2100,7 +2504,8 @@
     {
      "name": "Preset list",
      "type": "list",
-     "desc": ""
+     "desc": "",
+     "file_key": "List (strings 'F:<name>' factory, 'U:<name>' user)"
     }
    ],
    "target_kinds": [
@@ -2130,13 +2535,47 @@
       "Toggle",
       "Enable",
       "Disable",
-      "Switch"
-     ]
+      "Enable Exclusively"
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Type",
+      "codes": [
+       [
+        0,
+        "Toggle"
+       ],
+       [
+        1,
+        "Enable"
+       ],
+       [
+        2,
+        "Disable"
+       ],
+       [
+        4,
+        "Enable Exclusively"
+       ]
+      ],
+      "def_": 0
+     }
     },
     {
      "name": "Invert Action",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Invert",
+      "only": {
+       "key": "Type",
+       "in": [
+        null,
+        0
+       ]
+      }
+     }
     }
    ],
    "target_kinds": [
@@ -2166,7 +2605,8 @@
       "toggle",
       "open",
       "close"
-     ]
+     ],
+     "file_key": "Type or Action"
     }
    ],
    "target_kinds": [
@@ -2194,8 +2634,8 @@
      "desc": "toggle by state / always one / always the other",
      "values": [
       "toggle",
-      "unmute",
-      "mute"
+      "mute",
+      "unmute"
      ],
      "file_key": "Type or Action (int; meaning [U])"
     },
@@ -2249,7 +2689,8 @@
      "values": [
       "Buses Only",
       "All Channels"
-     ]
+     ],
+     "file_key": "All Channels (bool)"
     }
    ],
    "target_kinds": [
@@ -2309,31 +2750,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -2379,7 +2833,25 @@
       "Nudge",
       "Adjust Continuously"
      ],
-     "file_key": "Action (int)"
+     "file_key": "Action (int)",
+     "ui": {
+      "ui": "codes",
+      "key": "Action",
+      "codes": [
+       [
+        1,
+        "Assign"
+       ],
+       [
+        2,
+        "Nudge"
+       ],
+       [
+        3,
+        "Toggle"
+       ]
+      ]
+     }
     },
     {
      "name": "Ramp",
@@ -2388,9 +2860,44 @@
      "file_key": "Ramp Duration + Ramp Unit"
     },
     {
-     "name": "Min/Max/Controller range",
+     "name": "Minimum Value",
      "type": "number",
-     "desc": "continuous only"
+     "desc": "Minimum Value",
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
+    },
+    {
+     "name": "Maximum Value",
+     "type": "number",
+     "desc": "Maximum Value",
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
+    },
+    {
+     "name": "Controller Input Start",
+     "type": "number",
+     "desc": "Controller Input Start",
+     "file_key": "Range",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     }
+    },
+    {
+     "name": "Controller Input End",
+     "type": "number",
+     "desc": "Controller Input End",
+     "file_key": "Range",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     }
     },
     {
      "name": "Wrap Around",
@@ -2428,7 +2935,34 @@
       "Solo",
       "Start",
       "Stop"
-     ]
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Type",
+      "codes": [
+       [
+        0,
+        "Show"
+       ],
+       [
+        1,
+        "Switch"
+       ],
+       [
+        2,
+        "Solo"
+       ],
+       [
+        3,
+        "Start"
+       ],
+       [
+        4,
+        "Stop"
+       ]
+      ],
+      "def_": 0
+     }
     },
     {
      "name": "Target",
@@ -2451,7 +2985,13 @@
       "Loop",
       "Custom"
      ],
-     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])"
+     "file_key": "One Shot Quantization / Play Quantization / Stop Quantization (numbers; -1,-2,0,4 meaning [U])",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Quantization"
+      ]
+     }
     }
    ],
    "target_kinds": [
@@ -2481,16 +3021,25 @@
       "Next",
       "Previous",
       "specific"
-     ]
+     ],
+     "ui": {
+      "ui": "ipad",
+      "say": "Source: Current"
+     }
     },
     {
      "name": "Copy Clip Content",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Copy Content"
+     }
     }
    ],
    "target_kinds": [
-    "page"
+    "page",
+    "page_previous"
    ],
    "trigger_types": [
     "impulse"
@@ -2511,12 +3060,20 @@
     {
      "name": "Reset Timeline After Pause",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Reset Timeline After Pause"
+     }
     },
     {
      "name": "Perform Count-In",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Do Count In"
+     }
     }
    ],
    "target_kinds": [
@@ -2541,17 +3098,59 @@
     {
      "name": "Absolute/Relative",
      "type": "enum",
-     "desc": ""
+     "desc": "",
+     "values": [
+      "Absolute",
+      "Relative"
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Relative",
+      "codes": [
+       [
+        false,
+        "Absolute"
+       ],
+       [
+        true,
+        "Relative"
+       ]
+      ],
+      "def_": false
+     }
     },
     {
      "name": "Bars/Sections",
      "type": "enum",
-     "desc": ""
+     "desc": "",
+     "values": [
+      "Bars",
+      "Sections"
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Units",
+      "codes": [
+       [
+        0,
+        "Bars"
+       ],
+       [
+        1,
+        "Sections"
+       ]
+      ],
+      "def_": 0
+     }
     },
     {
      "name": "Position",
      "type": "number",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "num",
+      "key": "Position"
+     }
     }
    ],
    "target_kinds": [
@@ -2577,7 +3176,21 @@
     {
      "name": "Master/Custom",
      "type": "enum",
-     "desc": ""
+     "desc": "",
+     "values": [
+      "Master",
+      "Custom"
+     ],
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Quantum"
+      ],
+      "choices": [
+       "Custom"
+      ],
+      "none": "Master"
+     }
     }
    ],
    "target_kinds": [
@@ -2622,7 +3235,25 @@
     {
      "name": "Halve/Double",
      "type": "enum",
-     "desc": ""
+     "desc": "",
+     "values": [
+      "halve",
+      "double"
+     ],
+     "ui": {
+      "ui": "codes",
+      "key": "Type",
+      "codes": [
+       [
+        0,
+        "halve"
+       ],
+       [
+        1,
+        "double"
+       ]
+      ]
+     }
     }
    ],
    "target_kinds": [
@@ -2667,31 +3298,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -2724,17 +3368,28 @@
       "nudge",
       "save",
       "restore"
-     ]
+     ],
+     "file_key": "Action (int: 1=assign 2=nudge 3=toggle 4=save 5=restore)"
     },
     {
      "name": "Value",
      "type": "int",
-     "desc": "beats per bar"
+     "desc": "beats per bar",
+     "ui": {
+      "ui": "num",
+      "key": "Constant",
+      "int": true
+     }
     },
     {
      "name": "Update Tempo",
      "type": "bool",
-     "desc": "keep bar duration"
+     "desc": "keep bar duration",
+     "ui": {
+      "ui": "def",
+      "key": "Update Tempo",
+      "on": false
+     }
     }
    ],
    "target_kinds": [
@@ -2780,11 +3435,29 @@
      "type": "enum",
      "desc": "",
      "values": [
-      "double",
       "halve",
       "set value"
      ],
-     "file_key": "Mode (int; 2 = set value seen) [U]"
+     "file_key": "Mode (int; 4 = halve with Value 0.5, 2 = set value)",
+     "ui": {
+      "ui": "codes",
+      "key": "Mode",
+      "codes": [
+       [
+        4,
+        "halve"
+       ],
+       [
+        2,
+        "set value"
+       ]
+      ],
+      "also": {
+       "4": {
+        "Value": 0.5
+       }
+      }
+     }
     },
     {
      "name": "Value",
@@ -2877,31 +3550,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -2932,12 +3618,17 @@
       "Toggle",
       "Enable",
       "Disable"
-     ]
+     ],
+     "file_key": "Type or Action"
     },
     {
      "name": "Set Tempo if Unset",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Assign Tempo If Unset"
+     }
     }
    ],
    "target_kinds": [
@@ -2967,7 +3658,8 @@
       "Toggle",
       "Enable",
       "Disable"
-     ]
+     ],
+     "file_key": "Type or Action"
     }
    ],
    "target_kinds": [
@@ -3031,17 +3723,31 @@
     {
      "name": "Confirm",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "def",
+      "key": "Confirm",
+      "on": true
+     }
     },
     {
      "name": "Save first",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "def",
+      "key": "Save First",
+      "on": false
+     }
     },
     {
      "name": "Template",
      "type": "project",
-     "desc": "project template"
+     "desc": "project template",
+     "ui": {
+      "ui": "template",
+      "key": "Template"
+     }
     }
    ],
    "target_kinds": [
@@ -3066,42 +3772,95 @@
     {
      "name": "Confirm",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "def",
+      "key": "Confirm",
+      "on": true
+     }
     },
     {
      "name": "Save first",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "def",
+      "key": "Save First",
+      "on": false
+     }
     },
     {
      "name": "Quantization",
      "type": "enum",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "quant",
+      "keys": [
+       "Quantization"
+      ],
+      "bars": true,
+      "choices": [
+       "None",
+       "Loop",
+       "Custom"
+      ]
+     }
     },
     {
      "name": "Crossfade",
      "type": "time",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "num",
+      "key": "Crossfade",
+      "unit": "s"
+     }
     },
     {
      "name": "Effect Tails",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Effect Tails",
+      "only": {
+       "key": "Crossfade",
+       "in": [
+        null,
+        0
+       ]
+      }
+     }
     },
     {
      "name": "Start Clock",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "def",
+      "key": "Start Clock",
+      "on": false
+     }
     },
     {
      "name": "Load Audio Units First",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Load All Plugins First",
+      "label": "Load All Plugins First"
+     }
     },
     {
      "name": "Copy Levels",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "def",
+      "key": "Copy Levels",
+      "on": false
+     }
     },
     {
      "name": "Project",
@@ -3136,7 +3895,11 @@
     {
      "name": "Save As New",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "bool",
+      "key": "Save As New"
+     }
     }
    ],
    "target_kinds": [
@@ -3180,31 +3943,44 @@
      "file_key": "Ramp Duration + Ramp Unit (0=seconds, 1=beats [U])"
     },
     {
-     "name": "Slot",
-     "type": "int",
-     "desc": "Save/Restore slot number (only with Save/Restore)"
-    },
-    {
      "name": "Minimum Value",
      "type": "number",
      "desc": "continuous: value at low end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 0
+     }
     },
     {
      "name": "Maximum Value",
      "type": "number",
      "desc": "continuous: value at high end of control",
-     "file_key": "Value Range / Range [U]"
+     "file_key": "Value Range",
+     "ui": {
+      "ui": "range",
+      "i": 1
+     }
     },
     {
      "name": "Controller Input Start",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the low end"
+     "desc": "continuous: incoming value mapped to the low end",
+     "ui": {
+      "ui": "crange",
+      "i": 0
+     },
+     "file_key": "Range"
     },
     {
      "name": "Controller Input End",
      "type": "number",
-     "desc": "continuous: incoming value mapped to the high end"
+     "desc": "continuous: incoming value mapped to the high end",
+     "ui": {
+      "ui": "crange",
+      "i": 1
+     },
+     "file_key": "Range"
     }
    ],
    "target_kinds": [
@@ -3253,12 +4029,18 @@
       "Toggle",
       "Enable",
       "Disable"
-     ]
+     ],
+     "file_key": "Type or Action"
     },
     {
      "name": "Remember Playback Position",
      "type": "bool",
-     "desc": ""
+     "desc": "",
+     "ui": {
+      "ui": "def",
+      "key": "Remember Playback Position",
+      "on": true
+     }
     }
    ],
    "target_kinds": [
@@ -3288,7 +4070,8 @@
       "Toggle",
       "Show",
       "Hide"
-     ]
+     ],
+     "file_key": "Type or Action"
     }
    ],
    "target_kinds": [
@@ -3318,7 +4101,8 @@
       "Toggle",
       "Start",
       "End"
-     ]
+     ],
+     "file_key": "Type or Action"
     }
    ],
    "target_kinds": [
@@ -3358,16 +4142,6 @@
       "Custom (hex bytes, XX = widget value)"
      ],
      "file_key": "Message (hex string e.g. 'bf0000') + Message Is Custom (bool)"
-    },
-    {
-     "name": "MonitorThrough",
-     "type": "bool",
-     "desc": "MIDI colour targets only, 2.0"
-    },
-    {
-     "name": "Takeover",
-     "type": "bool",
-     "desc": "MIDI colour targets only, 2.0"
     }
    ],
    "target_kinds": [
@@ -3394,13 +4168,57 @@
      "type": "enum",
      "desc": "",
      "values": [
-      "radio (enable one from list)",
+      "Enable exclusively",
       "toggle",
       "enable",
       "disable",
       "step forward/back"
      ],
-     "file_key": "Action (int; 0 and 2 seen) [U]"
+     "file_key": "Action (int; 0 and 2 seen) [U]",
+     "ui": {
+      "ui": "codes",
+      "key": "Action",
+      "codes": [
+       [
+        0,
+        "Enable exclusively"
+       ],
+       [
+        1,
+        "toggle"
+       ],
+       [
+        2,
+        "enable"
+       ],
+       [
+        3,
+        "disable"
+       ],
+       [
+        5,
+        "step forward/back"
+       ]
+      ],
+      "def_": 0
+     }
+    },
+    {
+     "name": "Step Size",
+     "type": "int",
+     "desc": "How far a step goes",
+     "file_key": "Step Size",
+     "ui": {
+      "ui": "num",
+      "key": "Step Size",
+      "int": true,
+      "only": {
+       "key": "Action",
+       "in": [
+        5
+       ]
+      }
+     }
     },
     {
      "name": "Target",
@@ -3475,7 +4293,7 @@
   },
   {
    "kind": "clip_next_empty",
-   "how_picked": "Target 'Next Empty Clip' (2.0): whole project, or inside one colour or play group.",
+   "how_picked": "Target 'Next Empty Clip' (2.0): whole project, or inside one color or play group.",
    "multi": false,
    "file_format": "Next Empty Track  |  Next Empty Track In Group Group #<id>",
    "seen_in_sample": true,
@@ -3491,15 +4309,15 @@
   },
   {
    "kind": "color_specific",
-   "how_picked": "Target 'Specific Color': pick one colour swatch. Colours = colour groups; hold audio + MIDI part.",
+   "how_picked": "Target 'Specific Color': pick one color swatch. Colors = color groups; hold audio + MIDI part.",
    "multi": true,
    "file_format": "Group #<id>   |   Group #<id>:AUDIO",
    "seen_in_sample": true,
-   "notes": "':AUDIO' suffix = audio part of the colour [U]; no ':MIDI' seen."
+   "notes": "':AUDIO' suffix = audio part of the color [U]; no ':MIDI' seen."
   },
   {
    "kind": "color_next_selected",
-   "how_picked": "Target 'Next Selected Color': Loopy asks to pick a colour on screen.",
+   "how_picked": "Target 'Next Selected Color': Loopy asks to pick a color on screen.",
    "multi": false,
    "file_format": "Group Next Selected",
    "seen_in_sample": true,
@@ -3515,7 +4333,7 @@
   },
   {
    "kind": "color_of_selected_clip",
-   "how_picked": "Target 'Colour of Selected Clip'.",
+   "how_picked": "Target 'Color of Selected Clip'.",
    "multi": false,
    "file_format": "Group Of Selected Track",
    "seen_in_sample": true,
@@ -3603,7 +4421,7 @@
   },
   {
    "kind": "midi_source",
-   "how_picked": "Pick a MIDI channel strip: external controller / virtual port, MIDI colour, MIDI plugin.",
+   "how_picked": "Pick a MIDI channel strip: external controller / virtual port, MIDI color, MIDI plugin.",
    "multi": false,
    "file_format": "#<id>",
    "seen_in_sample": true,
@@ -3619,11 +4437,11 @@
   },
   {
    "kind": "midi_send_target",
-   "how_picked": "Send MIDI target list: connected MIDI device / virtual port, an AUv3, another background app, a network MIDI destination, a MIDI colour.",
+   "how_picked": "Send MIDI target list: connected MIDI device / virtual port, an AUv3, another background app, a network MIDI destination, a MIDI color.",
    "multi": false,
    "file_format": "Endpoint:<hex>::<name>   |   Plugin:#<id>-<UUID>,0,0",
    "seen_in_sample": true,
-   "notes": "Endpoint = MIDI port (name after ::); Plugin = AUv3 instance (#id + AU identifier + ',0,0' [U meaning of 0,0]). MIDI colour form not seen."
+   "notes": "Endpoint = MIDI port (name after ::); Plugin = AUv3 instance (#id + AU identifier + ',0,0' [U meaning of 0,0]). MIDI color form not seen."
   },
   {
    "kind": "bus",
@@ -3631,7 +4449,7 @@
    "multi": false,
    "file_format": "#<id>",
    "seen_in_sample": true,
-   "notes": "Sends are addressed as Parameter 'Send N' on the source/bus/colour action, not as a separate target."
+   "notes": "Sends are addressed as Parameter 'Send N' on the source/bus/color action, not as a separate target."
   },
   {
    "kind": "widget",
@@ -3648,6 +4466,14 @@
    "file_format": "#<id>",
    "seen_in_sample": true,
    "notes": "Only specific page seen under 'Scene Activate'."
+  },
+  {
+   "kind": "page_previous",
+   "how_picked": "Copy Page: Source 'Previous Page'.",
+   "multi": false,
+   "file_format": "Previous Scene",
+   "seen_in_sample": false,
+   "notes": null
   },
   {
    "kind": "control_profile",
@@ -3831,7 +4657,7 @@
     "Finish Record"
    ],
    "source": "https://loopypro.com/manual#3.6",
-   "note": "Set globally, per colour or per clip (Clip Settings > Gestures). Follow-action events in the file appear as gesture names (Play, Finish Record...)."
+   "note": "Set globally, per color or per clip (Clip Settings > Gestures). Follow-action events in the file appear as gesture names (Play, Finish Record...)."
   },
   "follow_action_events": {
    "triggers": [
@@ -3858,7 +4684,7 @@
     "Stop"
    ],
    "source": "https://loopypro.com/manual#12.14",
-   "note": "Defined at global, colour or clip level. File spelling differs ('Play' for Play Clip) [U]."
+   "note": "Defined at global, color or clip level. File spelling differs ('Play' for Play Clip) [U]."
   },
   "midi_binding": {
    "triggers": [
@@ -3898,4 +4724,4 @@
   ],
   "midi_message_hex": "status+data bytes: 'bf0000' = CC ch16 #0 value 0; 'cf7a' = Program Change ch16 value 0x7a [U for channel base]"
  }
-}
+}

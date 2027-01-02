@@ -59,7 +59,7 @@ The editor has a **plugin library**: every plugin it can add to a template, with
 1. In Loopy, add the plugin to any project (your base is a good place), set it up the way you want it to start, and save.
 2. Bring the project to the PC (steps 2 and 3 above).
 3. In the editor, open **🔌 Plugins…** → **⟳ Refresh library…**.
-4. Click **Capture from this file** (the open project), or **Pick an export…** to read another file.
+4. Click **Capture from this project** (the open project), or **Open exported project** to read another file.
 5. The editor reports how many plugins are **new**, **already known** and **not copyable**. New ones can now be added anywhere ([Plugins](09-plugins.md)).
 
 Refresh only reads the export and writes the library files in the editor's `plugins` folder. It never changes a project.

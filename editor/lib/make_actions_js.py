@@ -100,7 +100,8 @@ def hexcol(c):
 def targets(objs):
     """Lists the target pickers offer: what exists in this project, with readable names."""
     T = {"pages": [], "clips": [], "colors": [], "effects": [], "sources": [], "midiSources": [],
-         "buses": [], "widgets": [], "profiles": PROFILES, "playGroups": [], "midiOut": [], "midiPorts": []}
+         "buses": [], "widgets": [], "profiles": PROFILES, "playGroups": [], "midiOut": [], "midiPorts": [],
+         "beatsPerBar": next((d.get("beatsPerBar") for t, d in RAW.values() if t == "Clock" and d.get("beatsPerBar")), 4)}
     group_of = {}
     for oid, (typ, d) in RAW.items():
         if typ == "Group":
@@ -146,7 +147,7 @@ def targets(objs):
         elif typ in ("CoreMIDISource", "PluginMIDISource", "KeyboardMIDISource", "GroupMIDISource"):
             nm = d.get("name") or d.get("moduleName") or LABELS.get(oid, "")
             if typ == "GroupMIDISource":
-                nm = "MIDI colour: " + objs.get((refids(d.get("group")) or [""])[0], ("", "?"))[1]
+                nm = "MIDI color: " + objs.get((refids(d.get("group")) or [""])[0], ("", "?"))[1]
             T["midiSources"].append({"id": oid, "name": nm or lp_names.kind_word(typ), "kind": typ.replace("MIDISource", "")})
     for e in T["effects"]:
         e["owner"] = e["owner"] if isinstance(e["owner"], str) else "?"
@@ -188,9 +189,9 @@ def main():
                     parts.append("⚠ deleted object")
             elif g and g.group(1) in RAW:
                 nm = RAW[g.group(1)][1].get("name")
-                parts.append(("Colour " + nm if nm else "Color " + LABELS.get(g.group(1), "")) + (" (audio part)" if g.group(2) else ""))
+                parts.append(("Color " + nm if nm else "Color " + LABELS.get(g.group(1), "")) + (" (audio part)" if g.group(2) else ""))
             elif g:
-                parts.append("⚠ deleted colour")
+                parts.append("⚠ deleted color")
             elif tok.startswith("Play Group #"):
                 parts.append(play_group(tok))
             elif re.fullmatch(r"#\d+:.*", tok.strip()):          # one parameter of an effect / instrument

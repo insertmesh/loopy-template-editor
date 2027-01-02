@@ -43,12 +43,12 @@ At the top: **page tabs** (🔗 = page has a profile link), the **controller lis
 
 ![Top rows: page tabs, controller tabs, View profiles, Active profile, page link](../images/controllers/top-rows.png)
 
-Colours and marks on a control tell you: mapped to this page · mapped to a widget on another page (dashed, ↗) · invalid target (✕, the widget was deleted) · not mapped · mapped only in another profile (orange dotted) · can't be mapped (red hatch: the controller uses it itself). A small dot is a warning, for example the same control mapped twice.
+Colors and marks on a control tell you: mapped to this page · mapped to a widget on another page (dashed, ↗) · invalid target (✕, the widget was deleted) · not mapped · mapped only in another profile (orange dotted) · can't be mapped (red hatch: the controller uses it itself). A small dot is a warning, for example the same control mapped twice.
 
 ## See what a control does
 
 - **Hover** a control: its widget lights up on the page (and the other way round).
-- **Click** a control: the panel shows what it sends (for example "Note C3"), then its mappings under **Press**, **Double press**, **Long press** (knobs and faders: **Turn**).
+- **Click** a control: the panel shows what it sends (for example "Note C3"), then its mappings under **Press**, **Double Tap**, **Long Press** (knobs and faders: **Turn**).
 - **Click** a widget: the panel shows its actions and which controls drive it.
 
 ![A pad selected: its mappings in the panel](../images/controllers/control-selected.webp)
@@ -61,9 +61,9 @@ You change only the **Active profile**. The other profiles you tick in **View pr
 1. Click the control.
 2. In the panel, click **＋ Assign press → widget or action** (the text follows the gesture).
 3. Click the widget on the page, or search for it in the panel.
-4. Choose the **Widget action** (buttons: Press, Release, Long Press, Press/Release, Double-Tap, Toggle; sliders and dials: Value).
+4. Choose the **Widget action** (buttons: Press, Release, Long Press, Press/Release, Double Tap, Toggle; sliders and dials: Value).
 
-**Map tool (faster for many):** choose **⇄ Map**, click a control, then its widget (or the other way round). Shift+click several, then press **Map N** (or Enter).
+**Map tool (faster for many):** choose **⇄ Map**, click a control, then its widget (or the other way round). Shift+click several, then press **Map N** (or Enter). **Esc** with nothing clicked yet goes back to **Select**.
 
 **From a widget:** select it, click **＋ Map a control to this widget**, then click the control.
 
@@ -77,6 +77,19 @@ You change only the **Active profile**. The other profiles you tick in **View pr
 **Change** a mapping: **✎ Edit** on its card (gesture, target, widget action), then **Done**. **Remove** it: **✕** on the card. **↶ Undo** steps back.
 
 Stepped dials and rotary dials are not offered as targets yet.
+
+## Selecting in this view
+
+- **Click** a control or widget; **Shift+click** adds more, **Alt+click** picks one item out of a group. **Drag on empty space** = box select.
+- Page and controller keep their own selections, so you can select on the page and then on the controller.
+- **Delete** removes the shape of the selected control from the photo; its mappings stay.
+- **Right-click** = Group, Automap, Remap, Map to…, Remove, Transform.
+
+Which profile a page switches to is stored in the project's *Internal* profile ("when page X opens, Switch Control Profile Y").
+
+## Edit shapes
+
+**✎ Edit shapes** fixes the photo and the clickable shapes. Click, Shift+click or drag a box to select shapes. Drag a selected shape to move all selected ones; drag the white squares to scale (buttons and faders: width and height separately; encoders stay circles). The **Delete** key deletes the selected shapes; **Undo** or **Restore deleted shapes** brings them back.
 
 ## Save your mappings
 
@@ -92,14 +105,14 @@ Closing the view keeps unapplied changes pending in the editor. Opening it again
 A **project profile** is saved in the project. A **global profile** belongs to the Loopy app, not to the project. It is active on **every page of every project**, so a control it uses can clash with your project profile. Both kinds work the same way here: map, remove, change, Automap and shift layers. How to get global profiles onto the PC: [Global profiles](08-global-profiles.md).
 
 Two lists in the controller row:
-- **View profiles** — tick every profile you want to see, project and global, grouped. The edited profile is always shown. A global profile is ticked at first (it is active on every page in Loopy). The ticks are kept in this browser (not in the project), so they stay after a reload. Each profile can show **N invalid** (the target is not in this project) and **N read-only** (actions the editor cannot change: Group Mute, Scene Activate, Undo, …; they are kept unchanged in the copy). **Open another file…** adds a global profile that is not in the folders searched (the editor looks next to the project file, in a `TEMPLATES` folder beside it, and one folder up).
+- **View profiles** — tick every profile you want to see, project and global, grouped. The edited profile is always shown. A global profile is ticked at first (it is active on every page in Loopy). The ticks are kept in this browser (not in the project), so they stay after a reload. Each profile can show **N invalid** (the target is not in this project) and **N read-only** (actions the editor cannot change: Group Mute, Scene Activate, Undo, …; they are kept unchanged). **Open another file…** adds a global profile that is not in the folders searched (the editor looks next to the project file, in a `TEMPLATES` folder beside it, and one folder up).
 - **Active profile** — exactly one profile, project or global. Map, Automap and Remove change this one. Targets of a global profile are positions ("3rd button on page 2") that the editor reads against the open project, so you see the widget names.
 
 **One profile on a control:** the photo shows its target as always. **Several profiles on a control:** no names are drawn. The control shows one **count badge** (the number of viewed profiles that map it). Click the control: the side panel lists every mapping with the profile name, the gesture and the target. Each has its own **✕ Remove**, and **⇥ Move to <edited profile>** for mappings that are not in the edited profile. Remove and Move work for any viewed profile. Move needs a mapping to a widget (or one cell) and the layer or knob bank must be shown; if it is not possible, the button is disabled and says why. The page side works the same way: a widget with several controllers shows a count badge, and its side panel lists them.
 
 **Warnings.** If you map a control that another viewed profile already uses, one short warning names the profile and what it does there ("Both would run", or "another gesture" when the gesture differs). The mapping is still made. Automap, Remap and **Map N** give **one** combined warning, also shown in the preview before you confirm.
 
-**New / Copy / Rename / Delete** apply to project profiles. For a global profile only **New** (a new project profile) is available. Copy, Rename and Delete are disabled with a reason, because a global profile is a file outside the project: a global profile is changed by saving, not copied here.
+**New / Duplicate / Rename / Delete** apply to project profiles. For a global profile only **New** (a new project profile) is available. Duplicate, Rename and Delete are disabled with a reason, because a global profile is a file outside the project: a global profile is changed by saving, not copied here.
 
 **Save a global profile.** Map, edit and remove exactly like a project profile, then **Apply to draft → Save project**. A global profile can only point at buttons, button grids, sliders, XY pads, clip slicers and clips (a clip with **Press** only; not at stepped dials or texts). Scene Activate, Undo, Redo, Clock Pause, Group Mute, Group Parameter and Group Mixer Solo can be picked too; the view tells you when a pick is not possible. At every kind of save the editor first copies the current global profile into an `archive` folder beside it (date and time in the name), then writes the changed profile **under its own name**. If the backup fails or the profile changed on disk since it was read, the whole save is refused and your changes stay pending. You copy the changed profile to the iPad yourself (see [Global profiles](08-global-profiles.md#install-on-the-ipad)). Global profile edits apply to all projects.
 
@@ -111,13 +124,13 @@ How Loopy stores them (the same for every controller):
 
 The editor has this wired for the **APC Key 25 mk2** as the worked example (banks VOL, SEND, PAN, DEVICE). For any other controller it is **untested**: a device may send other codes. To find out:
 1. In Loopy, make a small test project and map **every Shift function and every bank function once**.
-2. Export it and open it in the editor ([Export as CSV…](07-controllers.md#export-as-csv) shows the codes).
+2. Export it and open it in the editor ([Export mappings (CSV)…](07-controllers.md#export-as-csv) shows the codes).
 
 On the APC Key 25 mk2:
 - Click the **Shift** key on the photo: the 40 pads, arrow keys and scene buttons get their own "Shift + …" mappings.
 - While Shift is on, the four keys **VOL, SEND, PAN, DEVICE** appear. Click one to see and map what the 8 knobs do in that bank; the pads go back to normal while it is on.
 - On the iPad: hold Shift for Shift + pad; for the knobs, Shift + a bank key switches the bank.
-- Not possible: Shift + hold or Shift + double press.
+- Not possible: Shift + Long Press or Shift + Double Tap.
 
 ![Shift layer of the APC Key 25 mk2](../images/controllers/shift-layer.webp)
 
@@ -134,13 +147,13 @@ Some controllers have a button that makes the same pads and knobs send **other M
 4. **Secondary button** (after Yes). The list shows the secondary buttons of this primary (use one, or **Remove**), or click a button on the photo for a new one and name it. A secondary only works while its primary is on.
 5. **Active controls.** Click the buttons, knobs and faders that switch (Shift-click and a dragged box work too). Controls that already belong to the button are selected. This step comes once: with a secondary it is the controls of the secondary only (the primary's are not asked or changed); without one, the controls of the primary. **Done** closes the panel.
 
-The panel asks for no MIDI numbers: type them as described below. Selected controls and the controls of an active button are drawn in one violet colour.
+The panel asks for no MIDI numbers: type them as described below. Selected controls and the controls of an active button are drawn in one violet color.
 
 **Use it.** With the **Select** tool, click a button on the photo: it switches only its own controls. Click a secondary while the primary is on: only the secondary's controls switch and the primary's go back to normal. Click an active button again: its controls are normal again. Another bank for the same controls replaces the current one. With the **Map** tool the click maps the button itself like any control. A secondary says "… must be on first" until its primary is on.
 
-**Remove** takes the function away; the mappings stay in the profile (as when you delete a shape). Every other state keeps its numbers. The first key of a bank (the controller's plain set) stays as the normal state without a button. **Undo** brings it back. The line above the photo names the buttons that are on (default states are not named; "Normal" when none); the own colour marks only the controls an active, non-default state switches.
+**Remove** takes the function away; the mappings stay in the profile (as when you delete a shape). Every other state keeps its numbers. The first key of a bank (the controller's plain set) stays as the normal state without a button. **Undo** brings it back. The line above the photo names the buttons that are on (default states are not named; "Normal" when none); the own color marks only the controls an active, non-default state switches.
 
-**No numbers yet.** A new state starts with **no numbers** for its controls (not the normal set's numbers). Such a control shows "No numbers yet": it does not count as mapped, can't be mapped, gives no warning, and Automap / Remap / Map skip it. Give the numbers by hand (see below) or with the multi editor; then it works like any control.
+**No values yet.** A new state starts with **no numbers** for its controls (not the normal set's numbers). Such a control shows "No values yet": it does not count as mapped, can't be mapped, gives no warning, and Automap / Remap / Map skip it. Give the numbers by hand (see below) or with the multi editor; then it works like any control.
 
 **Numbers of a set.** Three layers, the last one wins:
 1. The controller's plain numbers (the first state, Normal or bank A).
@@ -149,7 +162,7 @@ The panel asks for no MIDI numbers: type them as described below. Selected contr
 
 **Several controls at once.** Select several controls while a set is shown. In the multi editor choose **Change: own numbers in the shown set**. Type, channel and first number work as always (counting up or down, order, preview). **Back to shared offset** removes their own messages. The duplicate-number warning counts the own messages too.
 
-**Save.** Everything here is one pending change per controller, named **Controller Shift / Bank buttons and set numbers** in the Changes list. You can undo it and revert it; **Apply to draft** (top row) counts it with the other changes. The panel has no Apply buttons of its own: a change is staged when you leave a field or press Enter. Nothing is written before you save. The save dialog lists it under **Applies to all projects**. When you save, the controller file is written and the old one is kept as `<name>.bak.tecontroller`.
+**Save.** Everything here is one pending change per controller, named **Controller Shift / Bank buttons and set values** in the Changes list. You can undo it and revert it; **Apply to draft** (top row) counts it with the other changes. The panel has no Apply buttons of its own: a change is staged when you leave a field or press Enter. Nothing is written before you save. The save dialog lists it under **Applies to all projects**. When you save, the controller file is written and the old one is kept as `<name>.bak.tecontroller`.
 
 **Mappings follow the control.** When you change the MIDI value of a control (its own value, a value range, a channel or a bank), the mappings of that control in the edited profile move to the new value in the same undo step. If the new value is already mapped to another control, that mapping is kept and the page says so. Mappings in global profiles do not move.
 

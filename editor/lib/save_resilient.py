@@ -55,7 +55,7 @@ def _obj_name(p, oid):
     t, d = p.objs[oid]
     kind = {"ButtonWidget": "button", "SliderWidget": "slider / dial", "SteppedDialWidget": "stepped dial",
             "ButtonGridWidget": "button grid", "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer",
-            "TextWidget": "text", "Track": "clip", "Scene": "page", "Group": "colour", "Effect": "effect",
+            "TextWidget": "text", "Track": "clip", "Scene": "page", "Group": "color", "Effect": "effect",
             "TutorialWidget": "info widget", "RotaryEncoderWidget": "rotary encoder"}.get(t, t)
     nm = d.get("title") or d.get("name") or ""
     return f'{kind} "{nm}"' if nm else f"{kind} without name"   # v0.19 TE-94: no object number
@@ -80,7 +80,7 @@ def _edit_words(e):
         if "label" in e:
             bits.append("rename")
         if "color" in e:
-            bits.append("colour")
+            bits.append("color")
         if "options" in e:
             bits.append("option names")
         if "flags" in e:
@@ -151,7 +151,7 @@ def split(p, payload):
         dg = mx.get("deletedGroups")
     for g in dg or []:
         gid = g.get("id") if isinstance(g, dict) else g
-        how = (g.get("mode") if isinstance(g, dict) else "empty colour") or ""
+        how = (g.get("mode") if isinstance(g, dict) else "empty color") or ""
         add("deletedGroups", str(gid), g, f"delete {_obj_name(p, gid)} ({how})")
     for c in payload.get("create") or []:
         if not isinstance(c, dict):

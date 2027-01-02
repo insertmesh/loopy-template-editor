@@ -24,8 +24,8 @@ try {
 
   /* ===================== TE-96, rebuilt by TE-118: one problem kind, two "Worth a look" kinds ===================== */
   const c0 = J("probCounts()");
-  ck("1.1 there are exactly four kinds: ghost, no action, no on/off state, no on/off gesture", Object.keys(c0).join(",") === "ghost,noaction,nostate,onoff", c0);
-  ck("1.2 the Problems count is only ghost", J("probTotal()") === c0.ghost, [J("probTotal()"), c0]);
+  ck("1.1 there are exactly five kinds: ghost, no action, no on/off state, no on/off gesture, missing parameter", Object.keys(c0).join(",") === "ghost,noaction,nostate,onoff,gonepar", c0);
+  ck("1.2 the Problems count is ghost + missing parameter", J("probTotal()") === c0.ghost + c0.gonepar, [J("probTotal()"), c0]);
   R("tab='p'; renderPanel()");
   ck("1.3 the tab title shows that count", tabBtn() === "Problems (" + J("probTotal()") + ")", tabBtn());
   const h = pbody();
@@ -41,17 +41,17 @@ try {
   ck("2.3 all three boxes are stored", stored.ghost === 0 && stored.noaction === 1 && stored.nostate === 0, stored);
   const pg2 = load({"te_flagvis_v06": JSON.stringify({dupsame: 1, noaction: 1, copies: 1, ghost: 0, target: 1})});
   const v2 = pg2.J("FLAGVIS");
-  ck("2.4 an old stored setting loads: its kinds are taken, removed kinds are ignored", pg2.errs.length === 0 && v2.ghost === 0 && v2.noaction === 1 && Object.keys(v2).length === 4, v2);
+  ck("2.4 an old stored setting loads: its kinds are taken, removed kinds are ignored", pg2.errs.length === 0 && v2.ghost === 0 && v2.noaction === 1 && Object.keys(v2).length === 5, v2);
   R('FLAGVIS.noaction=0; FLAGVIS.ghost=1; saveVis()');
   const uidG = J(`(()=>{ for (let i=0;i<D.pages.length;i++){ const it=itemsOf(i).find(x=>draftOf(x.uid).length && !x.deleted); if (it) return it.uid; } return null; })()`);
   if (uidG) {
     R(`commit(()=>{ const b=JSON.parse(JSON.stringify(draftOf(${q(uidG)}))); b[0].a.forEach(a=>{ a.subj="#99999991"; }); E.actions[${q(uidG)}]=b; })`);
-    const now = J("probCounts()").ghost;
-    ck("4.1 a ghost target is counted as a problem", now > c0.ghost && J("probTotal()") === now, [c0.ghost, now]);
+    const cn = J("probCounts()"), now = cn.ghost, sum = cn.ghost + cn.gonepar;
+    ck("4.1 a ghost target is counted as a problem", now > c0.ghost && J("probTotal()") === sum, [c0.ghost, now, sum]);
     R("tab='p'; renderPanel()");
-    ck("4.2 ... listed in the Problems tab, and the tab title counts it", /data-kind="ghost"/.test(pbody()) && tabBtn() === "Problems (" + now + ")", tabBtn());
+    ck("4.2 ... listed in the Problems tab, and the tab title counts it", /data-kind="ghost"/.test(pbody()) && tabBtn() === "Problems (" + sum + ")", tabBtn());
     R("openApply()");
-    ck("4.3 the save window counts the same number", !/\d+ problem\(s\) still open/.test(els.mbox.innerHTML) || els.mbox.innerHTML.indexOf(now + " problem(s) still open") >= 0, els.mbox.innerHTML.slice(0, 200));
+    ck("4.3 the save window counts the same number", !/\d+ problem\(s\) still open/.test(els.mbox.innerHTML) || els.mbox.innerHTML.indexOf(sum + " problem(s) still open") >= 0, els.mbox.innerHTML.slice(0, 200));
     R("closeModal(); undo()");
   } else ck("4.1 a widget with actions exists (skipped part: none)", false);
 
@@ -123,7 +123,7 @@ try {
   /* ===================== TE-98 ===================== */
   const catAll = J(`RA.filter(r=>r.parameters.some(q=>/^Type or Action/.test(q.file_key||"") && q.values && q.values.length==3)).map(r=>({name:r.name, id:r.identifier_in_file, v:r.parameters.find(q=>/^Type or Action/.test(q.file_key||"")).values}))`);
   ck("12.1 the catalog has many actions with a Type (" + catAll.length + ")", catAll.length >= 20, catAll.length);
-  const FOLLOW = v => ({unmute: "Mute on/off", solo: "Solo on/off", play: "Play/stop", record: "Record on/off", enable: "On/off"})[v[1]] || "On/off";   // code 3, in the words of the folded line
+  const FOLLOW = v => ({unmute: "Mute on/off", mute: "Mute on/off", solo: "Solo on/off", play: "Play/stop", record: "Record on/off", enable: "On/off"})[v[1]] || "On/off";   // code 3, in the words of the folded line
   let bad = [], nOk = 0, other = [];
   for (const r of catAll) {
     for (let code = 0; code <= 3; code++) {

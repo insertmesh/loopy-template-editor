@@ -15,7 +15,7 @@ function tePageCounts(i){
 function teDeletePage(i){
   const p = D.pages[i]; if (!p) return;
   if (p.isNew || p.sid==null) return toast("New page", "It is not in the file yet, so it needs no delete: remove it from the Changes list (✕) or press Ctrl+Z. Deleting a page works after the file was saved.");
-  if (tePageDeleted(i)) return toast("Already staged", "\""+p.name+"\" is deleted at the next save. ↶ in Changes = keep it.");
+  if (tePageDeleted(i)) return toast("Already staged", "\""+p.name+"\" is deleted at the next save. ✕ in Changes = keep it.");
   const left = D.pages.filter((q,j)=>!q.isNew && q.sid!=null && j!==i && !tePageDeleted(j)).length;
   const B = document.getElementById("mbox"); B.className = "box";
   const c = tePageCounts(i), close = `<button class="tb" id="dpcancel">Cancel</button>`;
@@ -26,15 +26,15 @@ function teDeletePage(i){
     <div class="row">${close}</div>`;
   else body = `<div class="hint">Page <b>"${esc(p.name)}"</b> holds <b>${c.widgets}</b> widget(s) and <b>${c.clips}</b> clip(s).</div>
     <ul class="hint" style="margin:6px 0 6px 18px;padding:0">
-      <li>Its widgets go with it (their touch actions, hardware bindings and text labels too).</li>
-      ${c.clips?`<li><b>Its ${c.clips} clip(s) are deleted too</b>, with their recordings' playback rows and layers, and are taken out of their colours in the mixer.</li>`:""}
-      <li>Controller-profile bindings that switch to this page are removed.</li></ul>
+      <li>Its widgets go with it (their touch actions, controller mappings and text labels too).</li>
+      ${c.clips?`<li><b>Its ${c.clips} clip(s) are deleted too</b>, with their recordings' playback rows and layers, and are taken out of their colors in the mixer.</li>`:""}
+      <li>Controller-profile mappings that switch to this page are removed.</li></ul>
     ${c.clips?`<div class="hint" style="font-size:11px">To keep the clips, delete the page in Loopy instead.</div>`:""}
     ${(ORPH && !teOrphansStaged())?`<label class="pitem" style="color:#ddd"><input type="checkbox" id="dporph"> Also remove the <b>${ORPH}</b> clip(s) that sit on no page
       <span class="hint">— left-overs no page shows. If one of them is still used elsewhere, the save is refused and nothing is written.</span></label>`:""}
     <div class="warn" id="dpglobal" style="display:none"></div>
     <div id="iubox"></div>
-    <div class="hint">Nothing is written now: the delete waits in Changes (↶ or Ctrl+Z = undo) until you save.</div>
+    <div class="hint">Nothing is written now: the delete waits in Changes (✕ or Ctrl+Z = undo) until you save.</div>
     <div class="row">${close}<button class="tb primary" id="dpgo" style="background:#ff4a5a;border-color:#ff4a5a">${c.clips?`Delete the page and its ${c.clips} clip(s)`:"Delete the page"}</button></div>`;
   B.innerHTML = `<h2>🗑 Delete page "${esc(p.name)}"</h2>` + body;
   document.getElementById("modal").style.display = "flex";
@@ -76,7 +76,7 @@ changes = function(){
   const out = _teDpChanges0();
   (E.deletedScenes||[]).forEach(d=>out.unshift({uid:"__ds"+d.sid, page:D.pages.findIndex(q=>String(q.sid)===String(d.sid)), cls:"del",
     t:"Delete page \""+d.name+"\"",
-    s:d.widgets+" widget(s)"+(d.clips?" + "+d.clips+" clip(s)":"")+" removed when you save, with the page's Project.scenes entry and page-switch bindings"+
+    s:d.widgets+" widget(s)"+(d.clips?" + "+d.clips+" clip(s)":"")+" removed when you save, with page-switch mappings"+
       (d.orphans?"; also the "+d.orphans+" clip(s) on no page":"")}));
   return out;
 };
@@ -101,7 +101,7 @@ render = function(){
   const st = document.getElementById("stage"); let bn = document.getElementById("pgdelbanner");
   if (tePageDeleted(cur)){
     if (!bn){ bn = document.createElement("div"); bn.id = "pgdelbanner"; st.appendChild(bn); }
-    bn.innerHTML = "🗑 This page is deleted at the next save. Right-click its page button → Keep this page, or ↶ in Changes.";
+    bn.innerHTML = "🗑 This page is deleted at the next save. Right-click its page button → Keep this page, or ✕ in Changes.";
   } else if (bn) bn.remove();
   [...document.querySelectorAll("#pagebar button[data-pg]")].forEach(b=>b.classList.toggle("pgdel", tePageDeleted(+b.dataset.pg)));
 };

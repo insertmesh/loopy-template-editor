@@ -1,5 +1,5 @@
 "use strict";
-/* v0.19 Find & replace, build F: the types "Controller bindings" (TE-85) and "MIDI" (TE-103) (called by test_v019_find_f.py; node, the REAL generated page in a stubbed DOM).
+/* v0.19 Find & replace, build F: the types "Controller mappings" (TE-85) and "MIDI" (TE-103) (called by test_v019_find_f.py; node, the REAL generated page in a stubbed DOM).
    usage: node v019_find_f_harness.js <rendered page.html> <tests dir> <mode> [out dir]
    demo (TE_Demo: APC + nano bindings, Send MIDI actions): listing, filters, Shift range, replace, undo, cancel, MIDI type, no object numbers.
    base (Editor_Base: no bindings, no Send MIDI): the empty states.
@@ -28,12 +28,12 @@ const emit = (name, expect) => {
 try {
   ck("0.1 the page starts without errors", pg.errs.length === 0, pg.errs);
   R("mode='setup'");
-  ck("0.2 the two new types are in the Type list under their names", J("FR_TYPES.map(t=>t[1])").includes("Controller bindings") && J("FR_TYPES.map(t=>t[1])").includes("MIDI"));
+  ck("0.2 the two new types are in the Type list under their names", J("FR_TYPES.map(t=>t[1])").includes("Controller mappings") && J("FR_TYPES.map(t=>t[1])").includes("MIDI"));
   ck("0.3 the old 'include hardware bindings' box is gone from the Replace panel code", !/frhw/.test(R("frRepHTML.toString()")) && !/include hardware bindings/i.test(R("frRepHTML.toString()")));
   ck("0.4 the Tools entry text is generic (no 'one target')", !/Find every action that uses one target/.test(fs.readFileSync(pageFile, "utf8")));
 
   if (mode0 === "demo") {
-    /* ===== 1. Controller bindings ===== */
+    /* ===== 1. Controller mappings ===== */
     const devs = J("frBndDevices()");
     ck("1.1 What lists the controllers that have bindings, by name (APC, nano)", devs.length === 2 && devs.some(d => /APC/.test(d[1])) && devs.some(d => /nano/i.test(d[1])), devs);
     ck("1.2 the controller list has no Any", devs.every(d => d[0] !== "@any" && d[0] !== ""));
@@ -162,7 +162,7 @@ try {
 
   if (mode0 === "base") {
     setup("bindings", "");
-    ck("B.1 no bindings in this project: the Controller bindings type opens with an empty controller list and no error", J("frBndDevices()").length === 0 && pg.errs.length === 0);
+    ck("B.1 no bindings in this project: the Controller mappings type opens with an empty controller list and no error", J("frBndDevices()").length === 0 && pg.errs.length === 0);
     setup("midi", "@any");
     ck("B.2 MIDI with Any in a project with no Send MIDI actions and no bindings lists nothing and says so in words", J("FR.rows.length") === 0 && /No action in this project sends or receives MIDI/.test(prev()), prev().slice(0, 200));
     ck("B.3 What lists the project's destinations and sources, each with 0 hits", J("frMidWhat()").length > 0 && J("frMidWhat()").every(m => / \(0\)$/.test(m[1])));

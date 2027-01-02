@@ -25,7 +25,7 @@ function teCopyWidgets(uids){
   }), nDraft};
   const nc = items.filter(i=>i.kind=="track").length;
   toast("Copied "+items.length+" widget(s)",
-    (nAct ? nAct+" action(s) come along. " : "")+(nc ? nc+" clip(s) keep their colour group. " : "")+
+    (nAct ? nAct+" action(s) come along. " : "")+(nc ? nc+" clip(s) keep their color group. " : "")+
     "Controller mappings are not copied. "+(nDraft ? "⚠ "+nDraft+" unapplied action draft(s) were NOT copied (apply them first). " : "")+
     "Open any page → Ctrl+V (or right-click → Paste widget(s)).");
 }
@@ -84,16 +84,17 @@ function tePasteWidgets(pref){
   });
   toast("Pasted "+ns.size+" widget(s) on "+D.pages[cur].name,
     "At x "+fmt(ox)+" y "+fmt(oy)+". "+(nAct ? nAct+" action(s) included (applied, go out with the next Save). " : "")+
-    (nClip ? nClip+" clip(s) in their colour group, empty (no audio). " : "")+"Controller mappings not copied. One Ctrl+Z undoes the paste.");
+    (nClip ? nClip+" clip(s) in their color group, empty (no audio). " : "")+"Controller mappings not copied. Ctrl+Z = undo");
 }
 
 /* ---- Copy color / Paste color (TE-161), right-click only. Its own clipboard: apart from Ctrl+C / Ctrl+V and from the action clipboard.
    widget -> widget: the widget color. clip -> clip: the Loopy Color. clip -> widget: the clip's visible color.
    widget -> clip: only a Loopy Color with exactly that color value, else the clip stays. ---- */
-let CCLIP = null;   // {clip: copied from a clip, gid: its Loopy Color, color}
+var CCLIP = null;   // {clip: copied from a clip, gid: its Loopy Color, color}
 function teCopyColor(uid){
   const it = itemByUid(uid); if (!it) return;
   CCLIP = {clip: it.kind=="track", gid: it.kind=="track" ? trackGid(it) : null, color: colorFor(it).toLowerCase()};
+  const pb = document.getElementById("cpaste"); if (pb) pb.disabled = false;
   toast("Color copied");
 }
 function tePasteColor(uids){
@@ -112,6 +113,17 @@ function tePasteColor(uids){
   const left = same + miss.length;
   toast(`Color pasted: ${plan.length} changed, ${left} not changed`,
     (same ? `${same} already had it. ` : "") + (miss.length ? `${miss.length} clip(s): ${CCLIP.clip && CCLIP.gid ? "the copied Loopy Color was deleted" : "no Loopy Color has exactly this color"}. ` : "") + (plan.length ? "Ctrl+Z = undo." : ""));
+}
+/* the same two in the Widget tab. Copy takes one color: several widgets / clips must agree on it (a clip among them gives its Loopy Color) */
+function teColorBtns(items){
+  const one = new Set(items.map(i=>colorFor(i).toLowerCase())).size == 1 && new Set(items.filter(i=>i.kind=="track").map(i=>String(trackGid(i)))).size < 2;
+  const src = items.find(i=>i.kind=="track") || items[0];
+  return `<div class="acts"><button class="tb" id="ccopyc" data-uid="${src.uid}" ${one?"":"disabled"}>Copy color</button><button class="tb" id="cpaste" ${CCLIP?"":"disabled"}>Paste color</button></div>`;
+}
+function teColorBtnsBind(P){
+  const c = P.querySelector("#ccopyc"), p = P.querySelector("#cpaste");
+  if (c) c.onclick = ()=>teCopyColor(c.dataset.uid);
+  if (p) p.onclick = ()=>{ tePasteColor([...sel]); drawSel(); renderPanel(); };
 }
 function teColorMenu(it, M){
   const add = (text, fn)=>{ const d = document.createElement("div"); d.textContent = text; if (fn) d.onclick = ()=>{ hideMenu(); fn(); }; else d.className = "off"; M.appendChild(d); };

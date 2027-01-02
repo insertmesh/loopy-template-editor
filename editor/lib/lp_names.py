@@ -14,11 +14,11 @@ import re
 
 KIND = {"ButtonWidget": "button", "SliderWidget": "slider", "SteppedDialWidget": "stepped dial", "ButtonGridWidget": "button grid",
         "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer", "TextWidget": "text", "RotaryEncoderWidget": "rotary encoder",
-        "TutorialWidget": "info widget", "Track": "clip", "TrackPlaybackSequenceTrack": "clip row", "Scene": "page", "Group": "colour",
+        "TutorialWidget": "info widget", "Track": "clip", "TrackPlaybackSequenceTrack": "clip row", "Scene": "page", "Group": "color",
         "AudioBus": "bus", "Effect": "effect", "HardwareAudioSource": "input", "PluginAudioSource": "AUv3 instrument",
         "MasterOutputChannel": "main output", "AudioBusSend": "send", "KeyboardMIDISource": "on-screen keyboard",
-        "CoreMIDISource": "MIDI device", "PluginMIDISource": "AUv3 MIDI plugin", "GroupMIDISource": "MIDI colour",
-        "GroupMIDIDestination": "MIDI to colour", "CoreMIDIDestination": "MIDI out", "GroupAudioSource": "colour to colour (resample)",
+        "CoreMIDISource": "MIDI device", "PluginMIDISource": "AUv3 MIDI plugin", "GroupMIDISource": "MIDI color",
+        "GroupMIDIDestination": "MIDI to color", "CoreMIDIDestination": "MIDI out", "GroupAudioSource": "color to color (resample)",
         "AudioBusAudioSource": "bus source", "Project": "project", "Clock": "clock", "Sequence": "sequence"}
 _WIDGETS = {"ButtonWidget", "SliderWidget", "SteppedDialWidget", "ButtonGridWidget", "XYPadWidget", "ClipSlicerWidget", "TextWidget",
             "RotaryEncoderWidget", "TutorialWidget", "Track"}
@@ -206,7 +206,7 @@ class Namer:
             if t == "Scene" and isinstance(d, dict):
                 for w in _refids(d.get("widgets")) + _refids(d.get("tracks")):
                     self._page.setdefault(w, oid)
-            if isinstance(d, dict):
+            if isinstance(d, dict) and t != "Project":   # the project's own effect list says nothing about where an effect sits
                 for key in _EFFECT_KEYS:
                     for e in _refids(d.get(key)):
                         self._owner.setdefault(e, oid)

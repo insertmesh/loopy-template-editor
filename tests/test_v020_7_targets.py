@@ -1,5 +1,5 @@
 r"""TE-142 / TE-144: every color, input, instrument, MIDI source and bus of any project is offered, nothing shows an object number,
-and only a spelling that was never seen in a Loopy file carries a warning.
+and no gesture or action carries an "untested" warning.
 Run: py -3 -I -X utf8 test_v020_7_targets.py. Page side: v020_7_targets_harness.js (node, real page, stub DOM).
 Projects: TE_Demo.lpproj, three variants made from it here (no saved mixer order, half an order, things without a name), and every
 .lpproj next to TE_BASE_PROJECT when that is set. Temp copies only."""
@@ -138,7 +138,7 @@ def check_lists(name, project, o):
     ck(name + ": action targets: all colors, inputs, instruments and buses", sorted(o["colors"]) == sorted(want["Group"]) == sorted(o["palette"])
        and sorted(o["sources"]) == sorted(src) and sorted(o["buses"]) == sorted(want["AudioBus"]), [o["colors"], o["sources"], o["buses"]])
     ck(name + ": action targets: all MIDI sources", sorted(o["midiSources"]) == sorted(i for t in want if t.endswith("MIDISource") for i in want[t]), o["midiSources"])
-    ck(name + ": Find & replace: the same colors, inputs, instruments and buses", sorted(o["find"]["Colours"]) == sorted("Group #" + i for i in want["Group"]) == sorted(x for x in o["findColors"] if x.startswith("Group #"))
+    ck(name + ": Find & replace: the same colors, inputs, instruments and buses", sorted(o["find"]["Colors"]) == sorted("Group #" + i for i in want["Group"]) == sorted(x for x in o["findColors"] if x.startswith("Group #"))
        and sorted(o["find"]["Audio sources"]) == sorted("#" + i for i in src) and sorted(o["find"]["Buses"]) == sorted("#" + i for i in want["AudioBus"]), o["find"])
     stored = [i for i in refs(P.get("mixerChannelsOrder")) if i in objs]
     main = o["byType"]["MasterOutputChannel"]
@@ -183,18 +183,16 @@ try:
         if o["errs"]:
             ck(name + ": warnings", False, o["errs"])
             continue
-        kn = lambda k: k.split(":", 1)[1] in known["gestures"].get(k.split(":", 1)[0], [])
-        ck(name + ": no warning on an action with a gesture that is known for the widget type", all(b[1] == 0 for k, b in o["by"].items() if kn(k)) and not any(w for k, w in o["options"].items() if kn(k)) and not o["cardKnown"],
-           [k for k, b in o["by"].items() if kn(k) and b[1]])
+        ck(name + ": no gesture, action or card carries a warning", not any(b[1] for b in o["by"].values()) and not any(o["options"].values())
+           and not (o["cardKnown"] or o["cardGesture"] or o["cardAction"]), [k for k, b in o["by"].items() if b[1]])
         ck(name + ": every known gesture is offered", all(f"{k}:{g}" in o["by"] for k in o["kinds"] for g in known["gestures"].get(k, [])))
-        ck(name + ": a gesture or an action that was never seen still has one", all(o["options"][k] for k in o["options"] if not kn(k)) and o["cardGesture"] and o["cardAction"], o)
 
     # ---- texts of things without a name
     for name in ("no order", "half order"):
         o = jobs[name, "lists"].result()
         texts = [c[0] for c in o["swatches"] if c[0] in ("Red", "Red (2nd)", "Dark blue", "Yellow")]
         ck(name + ": a color without a name shows a color word", sorted(texts) == ["Dark blue", "Red", "Red (2nd)", "Yellow"], [c[0] for c in o["swatches"]])
-        ck(name + ": the same text in Find & replace", all("Colours|Color " + t in o["findLabels"] for t in texts), o["findLabels"])
+        ck(name + ": the same text in Find & replace", all("Colors|Color " + t in o["findLabels"] for t in texts), o["findLabels"])
         ck(name + ": a bus without a name", {"Bus without name", "Bus without name (2nd)"} <= set(o["names"].values()))
     o = harness(pages["no order"], "rename")
     if not o["errs"]:

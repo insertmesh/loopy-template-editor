@@ -329,8 +329,7 @@ def build_layout(p):
             if m:
                 i = int(m.group(1))
                 if i in O:
-                    t, d = O[i]
-                    out.append(f"{t.replace('Widget','')} {d.get('title') or d.get('name') or ''} #{i}".replace("  ", " "))
+                    out.append(f"#{i}")   # the number alone: NAMER puts kind and name in its place
                 else:
                     out.append(f"⚠deleted#{i}")
             else:
@@ -383,17 +382,16 @@ def build_layout(p):
             gd = O[g][1] if g else {}
             ges = G.get(tid, {})
             gl = [f"{k}: {'; '.join(v)}" for k, v in ges.items()]
-            flags, notes = [], []
+            flags = []
             if any("⚠deleted" in x for x in gl):
                 flags.append("ghost")
-                notes.append("Some gesture targets point at deleted tracks (ghost).")
             layers = refs(d.get("layers"))
             items.append({"kind": "track", "id": tid, "label": d.get("title") or "",
                           "group": gd.get("name", "—"), "color": hexcol(gd.get("color")) or "#888888",
                           "frame": ref_rect(d), "filled": bool(layers), "midiclip": d.get("type") == 1, "loop": d.get("loop", True) is not False,
                           "content": "empty" if not layers else "%d layer(s), %g beats" % (len(layers), d.get("duration", 0)),
                           "gestures": gl, "swipes": {k: v for k, v in ges.items() if k.startswith("Swipe") or k == "Two-Finger Tap"},
-                          "midi": HW.get(tid, []), "flags": flags, "notes": notes})
+                          "midi": HW.get(tid, []), "flags": flags})
         for wid in refs(sd.get("widgets")):
             if wid not in O or O[wid][0] not in WIDGET_TYPES:
                 continue
@@ -402,16 +400,14 @@ def build_layout(p):
             label = d.get("title") or ""
             ges = G.get(wid, {})
             gl = [f"{k}: {'; '.join(v)}" for k, v in ges.items()]
-            flags, notes = [], []
+            flags = []
             if "⚠deleted" in json.dumps(gl, ensure_ascii=False):
                 flags.append("ghost")
-                notes.append("Has actions that point at deleted objects (ghost).")
             if kind not in ("text", "tutorial") and not ges:
                 flags.append("noaction")
-                notes.append("No on-screen action: touching it does nothing.")
             item = {"kind": kind, "id": wid, "label": label or "(no label)", "options": [],
                     "frame": ref_rect(d), "color": hexcol(d.get("color")), "gestures": gl,
-                    "midi": HW.get(wid, []), "flags": sorted(set(flags)), "notes": notes}
+                    "midi": HW.get(wid, []), "flags": sorted(set(flags))}
             if kind == "tutorial":
                 # real row #148: {"text": "...", "frame": ..., "title": "Note", "color": ...}
                 item["text"] = d.get("text", "")
@@ -429,7 +425,6 @@ def build_layout(p):
                 acts = " ".join(x for al in ges.values() for x in al)
                 if re.search(r"(Mute|Solo) \[", acts) and "Next Tapped" not in acts and not item["toggle"] and not item["feedback"]:
                     item["flags"] = sorted(set(item["flags"] + ["nostate"]))
-                    item["notes"].append("Mute/solo on a fixed target, but the button can't show on/off.")
             if kind == "steppeddial":
                 tt = d.get("titles") or {}
                 cnt = d.get("count") or (max(int(k) for k in tt) + 1 if tt else 8)
@@ -443,7 +438,7 @@ def build_layout(p):
         # v0.19 TE-94: the numbers stay in the texts above while the flags are worked out (reach / ghost / hand notes read them);
         # what the page SHOWS gets names instead
         for _it in items:
-            for _k in ("gestures", "swipes", "notes"):
+            for _k in ("gestures", "swipes"):
                 if _k in _it:
                     _it[_k] = NAMER.scrub_all(json.loads(re.sub(r"⚠deleted#\d+", "⚠ deleted object", json.dumps(_it[_k]))))
         title = sd.get("title") or f"Page {pi + 1}"
@@ -536,13 +531,13 @@ def edit_object(raw, edit, typ):
         c = edit["color"]
         m = re.fullmatch(r"#([0-9a-fA-F]{6})", c or "")
         if not m:
-            raise PushError(f"bad colour {c!r}")
+            raise PushError(f"bad color {c!r}")
         if typ == "Track":
-            raise PushError("clips have no own colour (they take their colour group's)")
+            raise PushError("clips have no own color (they take their color group's)")
         h = m.group(1)
         old = RE_COLOR.findall(out)
         if len(old) != 1:
-            raise PushError("colour not found exactly once")
+            raise PushError("color not found exactly once")
         alpha = "1"
         mm = re.search(rb"\[[^\]]*,([^,\]]+)\]\}$", old[0])
         if mm:
@@ -628,7 +623,7 @@ def row_parts(raw, what="widget"):
     """(frame, colour or None, name or None) of one row, as the exact bytes `"key":value`."""
     fr, co, ti = RE_FRAME.findall(raw), RE_COLOR.findall(raw), RE_TITLE.findall(raw)
     if len(fr) != 1 or len(co) > 1 or len(ti) > 1:
-        raise PushError(f"the {what} row is not in the expected shape (frame / colour / title not found exactly once)")
+        raise PushError(f"the {what} row is not in the expected shape (frame / color / title not found exactly once)")
     return fr[0], co[0] if co else None, ti[0] if ti else None
 
 
@@ -714,7 +709,7 @@ def check_edits(p, edits):
         if "label" in e and not isinstance(e["label"], str):
             raise PushError("a name must be text")
         if "color" in e and not isinstance(e["color"], str):
-            raise PushError(f"bad colour {e['color']!r}")
+            raise PushError(f"bad color {e['color']!r}")
         if "flags" in e and not isinstance(e["flags"], dict):
             raise PushError("dial settings must be a list of named settings")
         if "feedback" in e and not isinstance(e["feedback"], bool):
@@ -722,7 +717,7 @@ def check_edits(p, edits):
         if e:
             clean[oid] = e
     if not clean:
-        raise PushError("the edit holds no change the editor can write (position, size, label, colour, option names)")
+        raise PushError("the edit holds no change the editor can write (position, size, label, color, option names)")
     return clean
 
 
@@ -812,7 +807,7 @@ def describe(p, oid, e):
     if "label" in e:
         parts.append(f"title {d.get('title')!r} → {e['label']!r}")
     if "color" in e:
-        parts.append(f"colour {hexcol(d.get('color'))} → {e['color']}")
+        parts.append(f"color {hexcol(d.get('color'))} → {e['color']}")
     if "options" in e:
         parts.append(f"options {d.get('count')} → {len(e['options'])}")
     if "flags" in e:
@@ -865,7 +860,7 @@ def validate(src, new, p, changed, edits):
             if "label" in e and (d.get("title") or "") != e["label"]:
                 problems.append(f"#{oid} title read back wrong")
             if "color" in e and hexcol(d.get("color")) != e["color"].lower():
-                problems.append(f"#{oid} colour read back wrong")
+                problems.append(f"#{oid} color read back wrong")
     except Exception as ex:  # any surprise = fail closed
         problems.append(f"validation error: {ex}")
     return problems

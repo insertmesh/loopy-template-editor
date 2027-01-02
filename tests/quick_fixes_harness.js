@@ -18,31 +18,36 @@ const J = o => JSON.stringify(o);
   const ctx = vm.createContext({window: {}, JSON, Object, Array, Set, Math, console,
     esc: s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])),
     resolveR: a => ({name: a.act, t: a.kind}), aName: a => a.act, kindOf: a => a.kind || "x",
-    nameOfV3: s => s === "Group #5" ? "Colour Pads" : s,
+    nameOfV3: s => s === "Group #5" ? "Color Pads" : s,
     RT: {clips: [], colors: [{id: "5", name: "Pads", color: "#f00"}], pages: [], buses: [], effects: [], sources: [], midiSources: [], widgets: [], midiOut: []},
     OTYPE: {}, KLABEL: {}, FIXED: {}, ACT: {names: {}}, colorById: id => ({id: "5", name: "Pads", color: "#f00"}[id === "5" ? "name" : "x"] ? {id: "5", name: "Pads", color: "#f00"} : null),
     pageName: i => "Page " + (i + 1), MIDI_T: {}, midiDecode: () => ({t: 11, ch: 1, d1: 0, d2: 0, n: 3})});
+  vm.runInContext("var TE_EMPTY_IN = 'Empty Input '; function commit(fn){ fn(); }", ctx);   // the page defines both before this file
   vm.runInContext(read("action_options_page.js"), ctx, {filename: "action_options_page.js"});
   vm.runInContext(aj, ctx, {filename: "action_collapse_page.js"});
   const F = e => vm.runInContext(e, ctx);
   F(`var U="7", G="Press";`);
-  ck("A1 nothing collapsed at first", F("[0,1,2].every(i=>!teIsCol(U,G,i))"));
-  F("teColSet(U,G,1,true)");
-  ck("A2 collapse one", F("teIsCol(U,G,1)") && !F("teIsCol(U,G,0)"));
-  F("teColSet(U,G,3,true)");
-  F(`teColOp(U,G,"up",1)`);   // action 1 moved up -> its mark moves to 0; 3 untouched
-  ck("A3 move up: the mark follows the action", F("teIsCol(U,G,0)") && !F("teIsCol(U,G,1)") && F("teIsCol(U,G,3)"));
-  F(`teColOp(U,G,"down",0)`);
-  ck("A4 move down: back to 1", F("teIsCol(U,G,1)") && !F("teIsCol(U,G,0)"));
-  F(`teColOp(U,G,"dup",1)`);   // copy of action 1 sits at 2; old 3 -> 4
-  ck("A5 duplicate: copy has the same mark, later ones shift", F("teIsCol(U,G,1)&&teIsCol(U,G,2)&&teIsCol(U,G,4)&&!teIsCol(U,G,3)"));
-  F(`teColOp(U,G,"del",2)`);
-  ck("A6 delete: later marks shift down", F("teIsCol(U,G,1)&&teIsCol(U,G,3)&&!teIsCol(U,G,2)&&!teIsCol(U,G,4)"));
-  F("teColAll(U,G,5,true)");
-  ck("A7 collapse all", F("[0,1,2,3,4].every(i=>teIsCol(U,G,i))") && !F("teIsCol(U,G,5)"));
+  F(`var ACTS={}; function draftOf(u){ return ["Press","Hold"].map(g => ({g, a: ACTS[u+"|"+g] || (ACTS[u+"|"+g] = [0,1,2,3,4].map(i => ({act: "A" + i})))})); }`);
+  const open = () => F("[0,1,2,3,4,5].filter(i=>!teIsCol(U,G,i)).join()");
+  const A = () => F('ACTS["7|Press"]');
+  ck("A1 everything collapsed at first", F("[0,1,2,3,4].every(i=>teIsCol(U,G,i))"));
+  F("teColSet(U,G,1,false)");
+  ck("A2 expand one", open() === "1", open());
+  F("teColSet(U,G,3,false)");
+  const swap = (x, y) => { const l = A(); [l[x], l[y]] = [l[y], l[x]]; };
+  F(`teColOp(U,G,"up",1)`); swap(0, 1);   // action 1 moved up -> its mark moves to 0; 3 untouched
+  ck("A3 move up: the mark follows the action", open() === "0,3", open());
+  F(`teColOp(U,G,"down",0)`); swap(0, 1);
+  ck("A4 move down: back to 1", open() === "1,3", open());
+  F(`teColOp(U,G,"dup",1)`); A().splice(2, 0, {act: "A1"});   // copy of action 1 sits at 2; old 3 -> 4
+  ck("A5 duplicate: the copy starts collapsed, later marks shift", open() === "1,4", open());
+  F(`teColOp(U,G,"del",2)`); A().splice(2, 1);
+  ck("A6 delete: later marks shift down", open() === "1,3", open());
   F("teColAll(U,G,5,false)");
-  ck("A8 expand all", F("[0,1,2,3,4].every(i=>!teIsCol(U,G,i))") && F("Object.keys(teColStore()).length") === 0);
-  ck("A9 other widgets / gestures keep their own state", (F(`teColSet("8","Press",0,true); teIsCol("8","Press",0)`) && !F(`teIsCol("8","Hold",0)`) && !F(`teIsCol("9","Press",0)`)));
+  ck("A7 expand all", open() === "0,1,2,3,4", open());
+  F("teColAll(U,G,5,true)");
+  ck("A8 collapse all", open() === "" && F("Object.keys(teColStore()).length") === 0, open());
+  ck("A9 other widgets / gestures keep their own state", (F(`teColSet("8","Press",0,false); !teIsCol("8","Press",0)`) && F(`teIsCol("8","Hold",0)`) && F(`teIsCol("9","Press",0)`)));
   ck("A10 the bar has Collapse all / Expand all (off below 2 actions) next to the group buttons", /Collapse all/.test(F("teColBar(U,G,2)")) && /Expand all/.test(F("teColBar(U,G,2)")) &&
      /data-acall="1"[^>]*disabled/.test(F("teColBar(U,G,1)")) && !/data-acall="1"[^>]*disabled/.test(F("teColBar(U,G,2)")) && /Remove all/.test(F("teColBar(U,G,2)")));
   const sym = t => F(`teTimSym({t:${J(t)}})`);
@@ -51,9 +56,9 @@ const J = o => JSON.stringify(o);
      sym("Sequential").includes("\u21A9") && sym("Sequential").includes("After last") &&
      sym("Next Trigger").includes("\u2192") && sym("Next Trigger").includes("Next trigger"));
   ck("A12 an unknown timing shows '?' and its raw name, it is never invented", sym("Whenever").includes(">?<") && sym("Whenever").includes("Whenever"));
-  ck("A13 summary line = action name + target", F(`teActSum({act:"Mute/Unmute", subj:"Group #5", kind:"color_specific"})`) === "Mute/Unmute \u00B7 Colour Pads");
+  ck("A13 summary line = action name + target", F(`teActSum({act:"Mute/Unmute", subj:"Group #5", kind:"color_specific"})`) === "Mute/Unmute Pads");
   ck("A14 no target kind: only the action name", F(`teActSum({act:"Play/Stop", subj:"", kind:"none"})`) === "Play/Stop");
-  ck("A15 profile list is shown (the first two profiles, then +N)", F(`teActSum({act:"Select Profile", subj:"Foo", kind:"control_profile", p:{List:["A","B"]}})`) === "Select Profile \u00B7 Foo, A +1", F(`teActSum({act:"Select Profile", subj:"Foo", kind:"control_profile", p:{List:["A","B"]}})`));
+  ck("A15 enable exclusively: only the profile it switches to; other choices: the first two, then +N", F(`teActSum({act:"Select Profile", subj:"Foo", kind:"control_profile", p:{List:["A","B"]}})`) === "Select Profile Foo" && F(`teActSum({act:"Select Profile", subj:"Foo", kind:"control_profile", p:{Action:5, List:["A","B"]}})`).includes("Foo, A +1"), F(`teActSum({act:"Select Profile", subj:"Foo", kind:"control_profile", p:{List:["A","B"]}})`));
   const code = aj.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   ck("A16 collapse state never touches drafts / undo / Changes; only the group buttons write, and only through setDraft (no commit( / E.)", !/\bcommit\s*\(|\bE\./.test(code) && (code.match(/\bsetDraft\s*\(/g) || []).length === 2 &&
      !/setDraft/.test(code.slice(code.indexOf("function teColStore"), code.indexOf("function teColOp"))));
@@ -63,17 +68,18 @@ const J = o => JSON.stringify(o);
   const cards = [mkCard(0), mkCard(1), mkCard(2)], allBtn = [{dataset: {acall: "1"}}, {dataset: {acall: "0"}}];
   const P = {querySelectorAll: s => s === ".acard[data-i]" ? cards : s === "[data-acall]" ? allBtn : []};
   ctx.__P = P; ctx.__B = {g: "Hold", a: [{}, {}, {}]};
+  F(`ACTS["u1|Hold"] = __B.a`);
   F(`teColWire(__P,"u1",__B)`);
   cards[1].btn.onclick({stopPropagation(){}});
-  ck("A17 clicking the arrow collapses that card only", cards[1].cls.has("collapsed") && !cards[0].cls.has("collapsed") && cards[1].btn.textContent === "\u25B8");
+  ck("A17 the cards start collapsed; clicking the arrow expands that card only", cards[0].cls.has("collapsed") && cards[2].cls.has("collapsed") && !cards[1].cls.has("collapsed") && cards[1].btn.textContent === "\u25BE");
   const cards2 = [mkCard(0), mkCard(1), mkCard(2)]; P.querySelectorAll = s => s === ".acard[data-i]" ? cards2 : [];
   F(`teColWire(__P,"u1",__B)`);
-  ck("A18 after a re-render (new elements) the card is still collapsed", cards2[1].cls.has("collapsed") && !cards2[0].cls.has("collapsed"));
+  ck("A18 after a re-render (new elements) the card is still expanded", !cards2[1].cls.has("collapsed") && cards2[0].cls.has("collapsed"));
   P.querySelectorAll = s => s === ".acard[data-i]" ? cards2 : s === "[data-acall]" ? allBtn : [];
-  F(`teColWire(__P,"u1",__B)`); allBtn[0].onclick();
-  ck("A19 Collapse all, then Expand all", cards2.every(c => c.cls.has("collapsed")));
-  allBtn[1].onclick();
-  ck("A20 ... and expanded again", cards2.every(c => !c.cls.has("collapsed")));
+  F(`teColWire(__P,"u1",__B)`); allBtn[1].onclick();
+  ck("A19 Expand all, then Collapse all", cards2.every(c => !c.cls.has("collapsed")));
+  allBtn[0].onclick();
+  ck("A20 ... and collapsed again", cards2.every(c => c.cls.has("collapsed")));
 }
 
 /* ================= B) plugin grouping ================= */
@@ -233,7 +239,7 @@ ck("C20 reopen leaves the state for the reloaded view", pg.win.CTRL_REOPEN && pg
   let f = openFrame(["A", "B"], []);
   ck("D1 with profiles: Copy / Rename / Delete / New are enabled", !f.$("pCopy").disabled && !f.$("pRen").disabled && !f.$("pDel").disabled && !f.$("pNew").disabled);
   f.$("pCopy").onclick();
-  ck("D2 Copy opens a form with the suggested name '<name> copy'", f.$("profForm").style.display === "flex" && f.$("pfName").value === "A copy" && /copy of/i.test(f.$("pfLabel").textContent));
+  ck("D2 Duplicate opens a form with the suggested name '<name> copy'", f.$("profForm").style.display === "flex" && f.$("pfName").value === "A copy" && /duplicate of/i.test(f.$("pfLabel").textContent));
   f.$("pfName").value = "taken"; f.$("pfOk").onclick();
   ck("D3 an error from the parent stays in the form, nothing reloads", f.$("pfErr").textContent.length > 0 && !f.calls.some(c => c[0] === "reopen"));
   f.$("pfName").value = "My copy"; f.$("pfOk").onclick();

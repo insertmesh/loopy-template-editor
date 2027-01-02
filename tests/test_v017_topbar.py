@@ -44,7 +44,7 @@ else:
         ck("T-order: static top-bar order = Setup/iPad (#mode), Load, Recent, name/profile, undo, redo, Widgets, Mixer, Tools, Changes, Apply, Cancel, Save x3",
            got == want, str(got))
         ck("T-ids: every id in the top bar is unique", len(ids) == len(set(ids)))
-        ck("T-labels: existing labels unchanged", all(t in top for t in (">Load…<", ">Recent…<", "✥ Setup", "▭ iPad preview", "Tools ▾", "Apply to draft (0)", "Cancel draft", ">Save project<", ">Save new version<", ">Save as new project<")))
+        ck("T-labels: existing labels unchanged", all(t in top for t in (">Load…<", ">Recent…<", "✥ Setup", "▭ iPad preview", "Tools ▾", "Apply to draft (0)", "Discard not applied", ">Save project<", ">Save new version<", ">Save as new project<")))
         ck("T-bottom: the bottom Mixer button is gone", 'id="mxbtn"' not in html and 'id="temixtop"' in html)
         # Controllers / Plugins are inserted by their pages between Widgets and Mixer: check the anchors
         lib = HERE.parent / "editor" / "lib"

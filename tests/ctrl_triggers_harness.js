@@ -36,7 +36,7 @@ for (let di = 0; di < n; di++){
   F(`st.dev=${di}`);
   const key = F("dev().key");
   const emit = () => {
-    const list = JSON.parse(F(`JSON.stringify(controls().map(c=>({id:c.id, shape:c.shape||c.id, noNum:!!c.noNum, trigs:["Press","Double press","Long press","Turn"].map(g=>{ if (c.noNum||c.num==null) return null; return newBinding(c, g, ${T}, "Press").trig; })})))`));
+    const list = JSON.parse(F(`JSON.stringify(controls().map(c=>({id:c.id, shape:c.shape||c.id, noNum:!!c.noNum, trigs:Object.keys(GPREFIX).map(g=>{ if (c.noNum||c.num==null) return null; return newBinding(c, g, ${T}, "Press").trig; })})))`));
     list.forEach(c => c.trigs.forEach((t, gi) => { if (t) out.add([key, c.shape, ["Press", "Double press", "Long press", "Turn"][gi], t].join(" | ") + (c.id.includes("~b") ? "  [" + c.id.split("~b")[1] + "]" : "")); }));
   };
   if (mode === "old"){

@@ -38,7 +38,9 @@ MIDI_TYPES = {0x80: "Note Off", 0x90: "Note On", 0xA0: "Poly Pressure", 0xB0: "C
 
 
 def gesture_word(g):
-    """The word Loopy shows for a stored gesture name; the file keeps "Hold"."""
+    """The shown word for a stored gesture name; the file keeps "Hold" and "Double-Tap"."""
+    if str(g) == "Double-Tap" or str(g).startswith("Double-Tap#"):
+        return "Double Tap" + g[10:]
     return "Press/Release" + g[4:] if g == "Hold" or str(g).startswith("Hold#") else g
 
 
@@ -100,8 +102,10 @@ def subject_name(subject, objs):
 # Words the user sees for stored values (the stored values themselves never change).
 TIMING_WORDS = {"Simultaneous": "With last", "Sequential": "After last", "Next Trigger": "Next trigger"}
 # Mute actions: "Type" measured on the iPad: 0 = toggle, 1 = UNMUTE, 2 = MUTE, 3 = follows the button.
+# Buses and audio sources store it the other way round: 1 = MUTE, 2 = UNMUTE.
 MUTE_IDS = ("Mute", "Group Mute", "Audio Source Mute", "MIDI Source Mute", "Audio Bus Mute")
 MUTE_WORDS = ("Toggle mute", "Unmute", "Mute", "Mute on/off")
+MUTE_SWAPPED = ("Audio Source Mute", "Audio Bus Mute")
 
 
 def timing_word(t):
@@ -116,6 +120,8 @@ def mute_word(ident, params):
     code = p.get("Type", p.get("Action", 0))
     if isinstance(code, bool) or not isinstance(code, int):
         return ""
+    if ident in MUTE_SWAPPED:
+        code = {1: 2, 2: 1}.get(code, code)
     return MUTE_WORDS[code] if 0 <= code < len(MUTE_WORDS) else ""
 
 

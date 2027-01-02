@@ -78,8 +78,10 @@ function frPlugGroups(){                                              // every p
 }
 const FR_DEL = "@del", FR_SKIP = "@skip", FR_MERGE = "@merge";
 function frTokOf(t){ const m = String(t).trim().match(/^#(\d+)(?::(.*))?$/); return m ? {id:m[1], p:m[2] == null ? null : m[2]} : null; }
-function frKnown(ids){                                                // the parameter names the editor knows for these plugin instances (only effects have any)
-  const out = []; ids.forEach(id=>{ if ((mo(id) || {}).t == "Effect") rpNames(id).forEach(n=>{ if (!out.some(x=>x.toLowerCase() == n.toLowerCase())) out.push(n); }); }); return out; }
+function frParIds(id){ const L = teParAll(id); return L.length ? L : rpNames(id); }   // every parameter of a plugin, not only those with a stored value
+function frKnown(ids){                                                // the parameters of these plugin instances, each once
+  const out = new Map(); ids.forEach(id=>frParIds(id).forEach(n=>{ if (!out.has(n.toLowerCase())) out.set(n.toLowerCase(), n); })); return [...out.values()]; }
+const frLibObj = C=>({t:C.grp == "Effects" ? "Effect" : C.grp == "MIDI" ? "PluginMIDISource" : "PluginAudioSource", comp:C.grp == "Effects" ? C.lib.identifier : String(C.lib.identifier).replace(/^AudioUnit\./, "")});
 function frNewIds(){                                                  // the plugin the parameter names are matched against
   const g = frPG(); if (!g) return [];
   const S = FR.repl && FR.repl != FR_MERGE ? frSwapGroup(FR.repl) : null, src = S ? frSwapSrc() : null;
@@ -87,14 +89,15 @@ function frNewIds(){                                                  // the plu
 }
 function frNewKnown(){
   const S = FR.repl && FR.repl != FR_MERGE ? frSwapGroup(FR.repl) : null, src = S && S.grp == "Effects" ? frSwapSrc() : null;
-  return src !== null ? Object.keys(MO[src].params || {}) : frKnown(frNewIds());   // a swap: the names of the copied state itself
+  if (S && S.lib) return teParAll(frLibObj(S));
+  return src !== null ? frParIds(src) : frKnown(frNewIds());   // a swap: the parameters of the copied plugin
 }
 function frUsedParams(){                                              // [{k, name, n}]: the parameters named by the copies that change, one entry per name (capitals ignored)
   const g = frPG(), out = [], seen = {}; if (!g) return out;
   const ids = frPlugIds();
   frCollectAll(ids).forEach(r=>{
     String(r.old).split(",").forEach(t=>{ const x = frTokOf(t); if (!x || x.p == null || ids.indexOf(x.id) < 0) return;
-      const k = x.p.toLowerCase(); if (!seen[k]){ seen[k] = {k:k, name:x.p, n:0}; out.push(seen[k]); } seen[k].n++; }); });
+      const k = x.p.toLowerCase(); if (!seen[k]){ seen[k] = {k:k, name:x.p, n:0, olds:[]}; out.push(seen[k]); } seen[k].n++; seen[k].olds.push("#" + x.id); }); });
   return out;
 }
 function frSlotBuses(subjs, n){                                       // the buses slot n sends to on these targets
@@ -103,22 +106,34 @@ function frSlotBuses(subjs, n){                                       // the bus
 }
 function frMatchParam(name, known, picked, olds, to){                 // what was picked, else the same name on the new target (capitals ignored), else ""; a send (olds, to given): the send to the same bus, never the same slot
   if (picked) return known.find(n=>n.toLowerCase() == String(picked).toLowerCase()) || picked;   // typed with other capitals: the known spelling
-  const m = String(name).match(/^Send (\d+)$/i), was = m && to ? frSlotBuses(olds, +m[1]) : [];
+  const m = teSendOf(name), was = m && to ? frSlotBuses(olds, m.n) : [];
   const has = t=>teSendStrips({subj:t}).some(id=>teSendsOf(id));
+  if (m && to && has(to) && !teSendBusOf(teSendStrips({subj:(olds || []).join(",")}), m.n)) return "";   // no known bus (the strip is gone): it has to be picked
   if (m && to && has((olds || []).filter(Boolean).join(",")) && has(to))
     return was.length != 1 ? "" : known.find(n=>{ const k = String(n).match(/^Send (\d+)$/i), b = k ? frSlotBuses([to], +k[1]) : []; return b.length == 1 && b[0] == was[0]; }) || "";
+  // from one plugin to another: the rule of the action cards (teKeepPar): the same plugin keeps it, another one has it only by the same name
+  const nid = to && typeof to == "object" ? to : (String(to || "").match(/^#(\d+)$/) || [])[1];
+  const oids = (olds || []).map(t=>(String(t).match(/^#(\d+)/) || [])[1]).filter(x=>x && !STRIP_T.includes((mo(x) || {}).t) || ["PluginAudioSource", "PluginMIDISource"].includes((mo(x) || {}).t));
+  if (!m && nid && oids.length && teParList(nid).length && (teParNumOnly(name) || oids.some(x=>teParList(x).includes(name)))){   // not a strip's own "Gain" …
+    const kept = [...new Set(oids.map(x=>teKeepPar(x, name, nid).toLowerCase()))];
+    return kept.length == 1 && kept[0] ? known.find(n=>n.toLowerCase() == kept[0]) || "" : "";
+  }
   return known.find(n=>n.toLowerCase() == String(name).toLowerCase()) || "";
 }
-function frLineVal(L){ return frMatchParam(L.k, frNewKnown(), (FR.pmap || {})[L.k]); }   // the new parameter of one line (Plugin type)
+function frLineVal(L){                                                // the new parameter of one line (Plugin type)
+  const S = FR.repl && FR.repl != FR_MERGE ? frSwapGroup(FR.repl) : null, src = S && !S.lib ? frSwapSrc() : null;
+  const to = S && S.lib ? frLibObj(S) : src !== null ? "#" + src : "";
+  return frMatchParam(L.name, frNewKnown(), (FR.pmap || {})[L.k], to ? L.olds : [], to);
+}
 function frParamTableHTML(lines, o){                                  // old -> new, one line per old parameter; also used by Fix all (lib/fix_all_page.js)
   let h = '<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px">';
   lines.forEach(x=>{ const known = o.known(x), v = o.val(x);
-    const opts = known.map(n=>'<option value="'+esc(n)+'"'+(v == n ? " selected" : "")+'>'+esc(o.label(n, x, true))+'</option>').join("")
+    const opts = teParOrder(known.map(n=>({v:n, text:o.label(n, x, true)}))).map(p=>'<option value="'+esc(p.v)+'"'+(v == p.v ? " selected" : "")+'>'+esc(p.text)+'</option>').join("")
       + '<option value="'+FR_DEL+'"'+(v == FR_DEL ? " selected" : "")+'>delete these actions</option>'
       + (o.skip ? '<option value="'+FR_SKIP+'"'+(v == FR_SKIP ? " selected" : "")+'>don\'t replace this one</option>' : "");
     const tag = !known.length ? '<span style="color:#cc6">parameter not known yet</span>' : (!v ? '<span style="color:#f88">pick one</span>' : "");
     h += '<tr style="border-bottom:1px solid #1c1c22"><td style="padding:3px">'+esc(o.label(x.name, x))+' <span style="color:var(--dim)">('+x.n+')</span></td><td>→</td>'
-      + '<td style="padding:3px"><select data-frl="'+esc(x.k)+'" style="min-width:0;max-width:100%"><option value="">- pick one -</option>'+opts+'</select> '+tag+'</td></tr>'; });
+      + '<td style="padding:3px"><select data-tl="par" data-frl="'+esc(x.k)+'" style="min-width:0;max-width:100%"><option value="">- pick one -</option>'+opts+'</select> '+tag+'</td></tr>'; });
   return h + '</table>';
 }
 function frLinesOk(){ return frUsedParams().every(L=>!!frLineVal(L)); }
@@ -158,7 +173,7 @@ function frSwapSrc(){                                                 // the ins
 }
 function frSwapOptions(){                                             // the plugins of the same group that can take the place: the project's [[key, label]]
   const g = frPG(); if (!g) return [];
-  return frPlugGroups().all.filter(x=>x.grp == g.grp && x.key !== g.key && !x.dead && frSrcIds(x).length)
+  return frPlugGroups().all.filter(x=>x.grp == g.grp && x.key !== g.key && !x.dead && frSrcIds(x).length && !teArchivedId(frSrcIds(x)[0]))
     .map(x=>[x.key, x.name + " (" + x.ids.length + " " + x.unit + (x.ids.length == 1 ? "" : "s") + ")"]);
 }
 function frInstLabel(id){ return fxName(id) + fxLetter(id) + (plWhere(id) ? " · " + plWhere(id) : ""); }
@@ -168,6 +183,7 @@ const frOnStrips = (strips)=>[...new Set([].concat(...strips.map(s=>{ const o = 
 function frStripNames(L){ const n = L.map(mxName); return n.slice(0, 3).join(", ") + (n.length > 3 ? " +" + (n.length - 3) : ""); }
 function frStripTakes(s){ const o = mo(s) || {}; return !isNewMx(s) && !!MX_PATCH_TYPES[o.t] && MX_PATCH_TYPES[o.t].indexOf("pre") >= 0; }
 function frNewEffect(C){                                              // the row of a new instance of plugin group C (null: nothing to make it from)
+  if (!C.lib && C.ids.some(teArchivedId)) return null;                   // in the Archive: no new instance of it
   if (C.lib) return {t:"Effect", name:C.name, comp:C.lib.identifier, builtin:C.lib.form == "builtin", on:true, params:{}, lib:C.lib.key};
   for (const id of C.ids){ const o = mo(id); if (mxBlobFrom(o.comp) !== null) return {t:"Effect", name:o.name, comp:o.comp, builtin:!!o.builtin, on:true, params:{}}; }
   for (const id of C.ids){ const a = teMxAdd()[id]; if (a && a.lib) return {t:"Effect", name:a.name, comp:a.comp, builtin:!!a.builtin, on:true, params:{}, lib:a.lib}; }
@@ -227,7 +243,7 @@ function frApplyPlug(){
       mxOrder().forEach(sid=>{ ["pre", "post"].forEach(w=>{ const L = (mo(sid)[w] || []); if (!gone.some(id=>L.includes(id))) return;
         const out = []; L.forEach(f=>{ const n = gone.includes(f) ? own : f; if (!out.includes(n)) out.push(n); }); mxPut(sid, {[w]:out}); }); });
       gone.forEach(frDropOrphan); });
-    toast("Merged " + gone.length + " instance(s) into " + fxName(own) + fxLetter(own), "One Ctrl+Z undoes it.");
+    toast("Merged " + gone.length + " instance(s) into " + fxName(own) + fxLetter(own), "Ctrl+Z = undo");
     closeModal(); return;
   }
   const S = frSwapGroup(FR.repl), ids = frPlugIds(), vals = {};
@@ -240,7 +256,7 @@ function frApplyPlug(){
         if (g.grp == "Effects") Object.assign(patch, {params:{}, builtin:e.form == "builtin"}); else patch.module = patch.name;
         mxPut(id, patch); T.nSwap++; }); }
     else { const src = frSwapSrc(); ids.forEach(id=>{ const o = {blobFrom:src}; if (g.grp == "Effects" && MO[id] && rpState(MO[id]) == "external") o.dropResource = true; mxPut(id, o); T.nSwap++; }); } });
-  toast("Replaced " + g.name + " by " + S.name + " (" + T.nSwap + " " + g.unit + (T.nSwap == 1 ? "" : "s") + ")", "One Ctrl+Z undoes it.");
+  toast("Replaced " + g.name + " by " + S.name + " (" + T.nSwap + " " + g.unit + (T.nSwap == 1 ? "" : "s") + ")", "Ctrl+Z = undo");
   closeModal();
 }
 function frNewLabel(l, ft, mode, repl){                               // the new name: "is exactly" = the whole name, "contains" = the matched part(s); new text exactly as typed
@@ -252,10 +268,10 @@ function frFxCand(){                                                 // the effe
   if (m[1].indexOf("lib:") === 0){ const x = frLibPlugins("Effects").find(y=>y[0] == m[1]); return x ? {key:m[1], name:x[1], grp:"Effects", ids:[], lib:x[2]} : null; }
   return frPlugGroups().by[m[1]] || null;
 }
-const frFxKnown = (C, L)=>C.lib ? (String(L.name).toLowerCase() == "mix" ? ["mix"] : []) : fxKnownParams("#" + C.ids[0], L.src, L);   // of a library effect only "mix" is known (every effect has it)
+const frFxKnown = (C, L)=>C.lib ? teParAll(frLibObj(C)) : fxKnownParams("#" + C.ids[0], L.src, L);
 function frFxLines(){ const C = frFxCand(); if (!C) return [];
   return fxLines(frFitRows(frTicked().map(x=>x.r)).filter(x=>x.par && x.t.kind == "effect" && C.ids.map(String).indexOf(x.t.id) < 0)); }
-function frFxVal(L){ const C = frFxCand(); return frMatchParam(L.name, frFxKnown(C, L), (FR.pmap || {})[L.k], L.olds, C.lib ? "" : "#" + C.ids[0]); }
+function frFxVal(L){ const C = frFxCand(); return frMatchParam(L.name, frFxKnown(C, L), (FR.pmap || {})[L.k], L.olds, C.lib ? frLibObj(C) : "#" + C.ids[0]); }
 function frFxPlan(){                                                  // every row goes to the picked effect on its own strip: {by, n, ok, locs: strips with two copies, addTo, olds}
   const C = frFxCand(), out = {by:{}, n:0, ok:false, locs:{}, addTo:[], olds:new Set()}; if (!C) return out;
   const ids = C.ids.map(String), vals = {}; let blocked = false;
@@ -275,16 +291,18 @@ function frFxPlan(){                                                  // every r
       if (have.length > 1){ out.locs[key] = {key:key, strips:st, have:have}; to = (FR.pick || {})[key];
         if (have.indexOf(to) < 0){ why = "pick one"; blocked = true; break; } }
       else if (!have.length){
-        const S = frCandState(C, [{strips:st, olds:[t.id]}]); if (S.state == "no"){ why = S.why; break; }
-        S.addTo.forEach(x=>{ if (out.addTo.indexOf(x) < 0) out.addTo.push(x); });
-        if (!FR.addOk){ why = "not on " + frStripNames(st); blocked = true; break; }
-        to = "NEW" + key; add.push({key:key, strips:st, old:t.id}); }
+        const S = frCandState(C, [{strips:st, olds:[t.id]}]), one = !C.lib && ids.length == 1;   // one copy in the project: unticked = the action points at it, as the action card does
+        if (S.state != "no") S.addTo.forEach(x=>{ if (out.addTo.indexOf(x) < 0) out.addTo.push(x); });
+        if (one && !FR.addOk) to = ids[0];
+        else if (S.state == "no"){ why = S.why; break; }
+        else if (!FR.addOk){ why = "not on " + frStripNames(st); blocked = true; break; }
+        else { to = "NEW" + key; add.push({key:key, strips:st, old:t.id}); } }
       if (t.par && !v){ why = "pick a parameter"; blocked = true; break; }
       if (at < 0) continue;
       olds.push(t.name);
       toks[at] = "#" + to + (t.psrc == "subj" ? ":" + v : t.tok.replace(/^#\w+/, ""));
       if (t.psrc == "p") a.p = Object.assign({}, a.p, {Parameter:v});
-      words.push((mo(to) ? fxName(to) + fxLetter(to) : C.name) + (v ? " · " + frParWord(v) : "") + (mo(to) ? "" : " (added)"));
+      words.push((mo(to) ? fxName(to) + fxLetter(to) : C.name) + (v ? " · " + frParWord(v, to) : "") + (mo(to) ? "" : " (added)"));
     }
     if (!why && !hit) why = "not an effect";
     if (!why && !olds.length) why = "stays as it is";
@@ -316,14 +334,22 @@ function frFxApply(){
         L[x.r.bi].a[x.r.ai] = x.a; });
       gone.sort((a, b)=>b[0] - a[0] || b[1] - a[1]).forEach(g=>{ L[g[0]].a.splice(g[1], 1); nGone++; });
       E.drafts[uid] = L.filter(b=>b.a.length); }); });
-  toast("Replaced " + n + " action(s) on " + Object.keys(per).length + " widget(s)", (nAdd ? "Added the plugin to " + nAdd + " strip(s). " : "") + (nGone ? nGone + " action(s) removed. " : "") + "One Ctrl+Z undoes it.");
+  toast("Replaced " + n + " action(s) on " + Object.keys(per).length + " widget(s)", (nAdd ? "Added the plugin to " + nAdd + " strip(s). " : "") + (nGone ? nGone + " action(s) removed. " : "") + "Ctrl+Z = undo");
   closeModal();
 }
-function frPlainNames(sel){                                           // the picker list: effects once by name; clips and widgets show their page only when the name is not unique
+function frEffectCopies(offered){                                    // [["#id", "Name A"]]: every single effect of a plugin that is there more than once
+  const rows = frTicked().map(x=>x.r.m.filter(t=>t.kind == "effect")), same = id=>rows.every(l=>l.length && l.every(t=>t.id === id));   // picking it would change nothing
+  return [].concat(...frPlugGroups().all.filter(g=>g.grp == "Effects" && !g.dead && g.ids.length > 1).map(g=>g.ids))
+    .filter(id=>offered.has("#" + id) && !same(id)).map(id=>["#" + id, fxName(id) + fxLetter(id)])
+    .sort((a, b)=>a[1].toLowerCase() < b[1].toLowerCase() ? -1 : 1);
+}
+function frPlainNames(sel){                                           // the picker list: effects once by name (and each copy when there are several); clips and widgets show their page only when the name is not unique
   const tg = [].concat(...frTicked().map(x=>x.r.m));
-  const group = (label, list)=>list.length ? '<optgroup label="' + label + '">' + list.map(x=>'<option value="' + esc("fx:" + x[0]) + '">' + esc(x[1]) + '</option>').join("") + '</optgroup>' : "";
+  const opts = list=>list.map(x=>'<option value="' + esc(x[0]) + '">' + esc(x[1]) + '</option>').join("");
+  const group = (label, list)=>list.length ? '<optgroup label="' + label + '">' + opts(list) + '</optgroup>' : "";
+  const offered = new Set();                                          // the effects the list would offer one by one
   let out = sel.replace(/<optgroup label="([^"]*)">([\s\S]*?)<\/optgroup>/g, (all, label, body)=>{
-    if (label == "Effects") return "";
+    if (label == "Effects"){ (body.match(/value="[^"]*"/g) || []).forEach(v=>offered.add(v.slice(7, -1))); return ""; }
     if (label != "Clips" && label.indexOf("Widgets") !== 0) return all;
     const re = /(<option [^>]*>)([\s\S]*?)(<\/option>)/g, parts = t=>t.match(/^(.*?) &quot;(.*)&quot; on page &quot;(.*)&quot;$/), n = {};
     let m; while ((m = re.exec(body))){ const x = parts(m[2]); if (x) n[x[2].toLowerCase()] = (n[x[2].toLowerCase()] || 0) + 1; }
@@ -333,7 +359,7 @@ function frPlainNames(sel){                                           // the pic
     const only = new Set(tg.map(t=>t.kind == "effect" ? t.name.toLowerCase() : ""));
     const L = frPlugGroups().all.filter(x=>x.grp == "Effects" && !x.dead && !(only.size == 1 && only.has(String(x.name).toLowerCase())))
       .sort((a, b)=>a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
-    const groups = group("Project", L.map(x=>[x.key, x.name])) + group("Library", frLibPlugins("Effects").map(x=>[x[0], x[1]]));
+    const groups = group("Project", L.map(x=>["fx:" + x.key, x.name]).concat(frEffectCopies(offered))) + group("Library", frLibPlugins("Effects").map(x=>["fx:" + x[0], x[1]]));
     const at = out.indexOf("<optgroup"), end = at < 0 ? out.lastIndexOf("</select>") : at;
     out = out.slice(0, end) + groups + out.slice(end);
   }
@@ -341,12 +367,12 @@ function frPlainNames(sel){                                           // the pic
 }
 function frFxHTML(){                                                  // under the picked effect: which copy, the strips that lack it, the parameters
   const P = frFxPlan(), C = frFxCand(); let h = "";
-  Object.values(P.locs).forEach(L=>{ h += '<div class="k">Which one on ' + esc(frStripNames(L.strips)) + '</div><select data-frpick="' + L.key + '" style="' + FR_SELCSS + '"><option value="">- pick one -</option>'
+  Object.values(P.locs).forEach(L=>{ h += '<div class="k">Which one on ' + esc(frStripNames(L.strips)) + '</div><select data-tl="id" data-frpick="' + L.key + '" style="' + FR_SELCSS + '"><option value="">- pick one -</option>'
     + L.have.map(id=>'<option value="' + id + '"' + ((FR.pick || {})[L.key] == id ? " selected" : "") + '>' + esc(frFileName(id)) + '</option>').join("") + '</select>'; });
   if (P.addTo.length) h += '<label style="display:block;margin-top:4px"><input type="checkbox" id="fradd"' + (FR.addOk ? " checked" : "") + '> Add it to ' + esc(mxName(P.addTo[0]))
     + (P.addTo.length > 1 ? " (and " + (P.addTo.length - 1) + " more)" : "") + '?</label>';
   const lines = frFxLines(), to = C.lib ? null : "#" + C.ids[0];
-  if (lines.length) h += frParamTableHTML(lines, {known:L=>frFxKnown(C, L), val:frFxVal, label:(n, L, isNew)=>isNew && !to ? fxParLabel(n) : fxParamWord(n, isNew ? [to] : L.olds), skip:false});
+  if (lines.length) h += frParamTableHTML(lines, {known:L=>frFxKnown(C, L), val:frFxVal, label:(n, L, isNew)=>isNew && !to ? (teParKnown(frLibObj(C)) || {})[n] || fxParLabel(n) : fxParamWord(n, isNew ? [to] : L.olds), skip:false});
   return h;
 }
 const frHeadHTML = names=>'<thead><tr>' + names.map(n=>'<th style="position:sticky;top:0;z-index:1;background:#121218;border-bottom:1px solid #2a2a33;padding:3px;text-align:left;font-weight:600;color:var(--dim)">' + esc(n) + '</th>').join("") + '</tr></thead>';
@@ -365,17 +391,17 @@ function frPickerHTML(id, type, o){                                    // o (Fix
   const midi = type != "colors" && o && o.fit && o.fit("@midi") ? frMidDests() : null;   // the actions send MIDI: the grouped list of type MIDI
   const idx = (type == "colors" ? (RT.colors||[]).map(c=>({g:"Colors", v:"Group #"+c.id, label:c.name})) : frTargets().concat((o && o.extra) || [])).filter(x=>!o || !o.fit || o.fit(x.v))
     .filter(x=>!midi || (x.g != "MIDI out" && !midi.some(e=>e.subj === x.v)))
-    .map(x=>x.g == "Colours" ? {g:"Colors", v:x.v, label:x.label.replace(/^Colour /, "Color ")} : x), groups = [];
+    .map(x=>x.g == "Colors" ? {g:"Colors", v:x.v, label:x.label.replace(/^Colou?r /, "Color ")} : x), groups = [];
   idx.forEach(x=>{ if (groups.indexOf(x.g)<0) groups.push(x.g); });
   const opts = g => idx.filter(x=>x.g==g).map(x=>'<option value="'+esc(x.v)+'">'+esc(x.label)+'</option>').join("");
-  return '<select id="'+id+'" style="'+FR_SELCSS+'">'
+  return '<select data-tl="tg" id="'+id+'" style="'+FR_SELCSS+'">'
     + '<option value="">- pick one from this project -</option>' + (o && o.any === false ? "" : FR_ANYOPT)
     + (type == "colors" ? opts("Colors") : groups.map(g=>'<optgroup label="'+esc(g)+'">'+opts(g)+'</optgroup>').join(""))
     + (midi ? frMidOptionsHTML(midi.filter(e=>e.why || !e.subj || o.fit(e.subj)), (o && o.cur) || "") : "") + '</select>';
 }
 
 /* ---- the popup: the Type says what one result row IS; every filter says whose property it is (FIND_REPLACE_TYPES.md, SPEC) ---- */
-const FR_TYPES = [["widget", "Widget / clip"], ["plugin", "Plugin"], ["target", "Target"], ["action", "Action"], ["gesture", "Gesture"], ["bindings", "Controller bindings"], ["midi", "MIDI"]];
+const FR_TYPES = [["widget", "Widget / clip"], ["plugin", "Plugin"], ["target", "Target"], ["action", "Action"], ["gesture", "Gesture"], ["bindings", "Controller mappings"], ["midi", "MIDI"]];
 const FR_TKINDS = [["Mixer", [["colorgroup", "Color group"], ["send", "Send"], ["bus", "Bus"], ["input", "Input"], ["instrument", "Instrument"], ["effect", "Effect"], ["midiplugin", "MIDI plugin"]]],
   ["Clips", [["clip", "Clip"], ["clipplay", "Clip chosen while playing"], ["colorplay", "Color chosen while playing"], ["playgroup", "Play group"]]],
   ["Other", [["mididest", "MIDI destination"], ["widget", "Widget"], ["page", "Page"], ["profile", "Control profile"], ["project", "Project"], ["keyboard", "MIDI keyboard"], ["none", "No target"]]]];
@@ -385,19 +411,19 @@ function frFilterOn(f){ return false; }                               // frShown
 const frColorWord = s=>String(s == null ? "" : s).replace(/Colour/g, "Color").replace(/colour/g, "color");
 Object.keys(KLABEL).forEach(k=>{ KLABEL[k] = frColorWord(KLABEL[k]); });   // the target kinds of the action card read "Color" too
 if (typeof spTargetChoices == "function"){ const _spTargetChoices = spTargetChoices;
-  spTargetChoices = function(){ const o = _spTargetChoices.apply(this, arguments); o.list = o.list.map(x=>[x[0], String(x[1]).replace(/^Colour(?=[ :])/, "Color")]); return o; }; }
+  spTargetChoices = function(){ const o = _spTargetChoices.apply(this, arguments); o.list = o.list.map(x=>[x[0], String(x[1]).replace(/^Colou?r(?=[ :])/, "Color")]); return o; }; }
 
 /* ---- what an action points at: one entry per target, with what the filters ask about ---- */
 const frStripCols = id=>{ const o = mo(id); if (!o) return []; return o.t == "Group" ? [String(id)] : (o.targets || []).map(String).filter(g=>(mo(g) || {}).t == "Group"); };
 function frSendSlot(id, n){ const o = mo(id), s = o && o.sends && o.sends[n - 1]; return s ? {bus:frSendBus(s), name:mxName(frSendBus(s))} : null; }
 const frSendBus = sid=>String((mo(sid) || {}).bus);
-function frParWord(n){ return fxParLabel(n); }
+function frParWord(n, of){ return fxParLabel(n, of); }
 function frTargetsOf(a){
   const r = resolveR(a), subj = String(a.subj == null ? "" : a.subj).trim(), p = a.p || {}, k0 = kindOf(a, r);
   const stored = p.Parameter === undefined || p.Parameter === null ? "" : String(p.Parameter);
   const T = (kind, o)=>Object.assign({kind:kind, tok:"", id:"", name:"", label:"", cols:[], strips:[], par:"", psrc:"", page:null, ck:""}, o);
   const place = (k, tok)=>{
-    const words = tok && tok[0] != "[" ? tok : frColorWord(KLABEL[k] || tok);
+    const words = tok && tok[0] != "[" ? teTargetWord(tok) : frColorWord(KLABEL[k] || tok);
     const kind = /^play_group/.test(k) ? "playgroup" : /^clip_/.test(k) ? "clipplay" : /^color_/.test(k) ? "colorplay" : k == "project" ? "project" : k == "midi_keyboard" ? "keyboard" : "";
     return kind ? T(kind, {tok:tok, name:frColorWord(words), label:frColorWord(words)}) : null; };
   if (!subj) return [place(k0, "") || T("none", {label:"no target"})];
@@ -413,11 +439,11 @@ function frTargetsOf(a){
     }
     const id = m[1], suf = m[2] === undefined || m[2] == "AUDIO" ? "" : m[2], o = mo(id), it = o ? null : (itemByUid(id) || BYID[id]);
     const par = suf || (toks.length == 1 ? stored : ""), psrc = suf ? "subj" : par ? "p" : "";
-    const sm = par.match(/^Send (\d+)$/);
+    const sm = teSendOf(par);
     const strip = o && STRIP_T.indexOf(o.t) >= 0 ? id : it && it.kind == "track" && trackGid(it) ? String(trackGid(it)) : "";
     if (sm && strip && a.act != "Send MIDI"){
-      const s = frSendSlot(strip, +sm[1]), bus = s ? s.name : "(no send " + sm[1] + ")";
-      return T("send", {tok:tok, id:id, strip:strip, slot:+sm[1], bus:s ? s.bus : "", psrc:psrc, name:bus, label:mxName(strip) + " send to " + bus, cols:frStripCols(strip), strips:[strip]});
+      const s = frSendSlot(strip, sm.n), bus = s ? s.name : "(no send " + sm.n + ")";
+      return T("send", {tok:tok, id:id, strip:strip, slot:sm.n, bus:s ? s.bus : "", psrc:psrc, name:bus, label:mxName(strip) + " send to " + bus, cols:frStripCols(strip), strips:[strip]});
     }
     const P = {tok:tok, id:id, par:par, psrc:psrc};
     const L = (name, extra)=>Object.assign(P, {name:name, label:name}, extra);
@@ -444,7 +470,7 @@ function frTargetsOf(a){
     return T(k, L("a deleted object"));
   });
 }
-function frTgLabel(t){ return t.label + (t.par && t.kind != "send" ? " · " + frParWord(t.par) : ""); }
+function frTgLabel(t){ return t.label + (t.par && t.kind != "send" ? " · " + frParWord(t.par, t.id) : ""); }
 function frTgList(l){ return l.slice(0, 3).map(frTgLabel).join(", ") + (l.length > 3 ? " +" + (l.length - 3) : ""); }
 function frActWords(a){                                               // the action and its direction, without parameter and target
   const r = resolveR(a), x = r ? teDirOf(a, r) : null;
@@ -459,10 +485,14 @@ function frDirWord(a){                                                // the dir
 function frDesc(a){ return frActWords(a) + " → " + frTgList(frTargetsOf(a)); }
 
 /* ---- name filters and the filter state ---- */
-const frNF = k=>FR.f[k] || (FR.f[k] = {m:"is", t:""});
+// a typed name or parameter starts on "contains", the fixed lists (action, gesture) on "is exactly"; a mode the user picked is kept (FR.md) while the window is open
+const frMode = k=>(FR.md || {})[k] || (/^(wname|tname|par|apar|pname)$/.test(k) ? "has" : "is");
+const frSetMode = (k, m)=>{ (FR.md = FR.md || {})[k] = m; frNF(k).m = m; };
+const frNF = k=>FR.f[k] || (FR.f[k] = {m:frMode(k), t:""});
 function frNameOk(values, k){
   const f = FR.f[k], t = f ? String(f.t).trim().toLowerCase() : ""; if (!t) return true;
   const l = values.map(v=>String(v).toLowerCase());
+  l.slice().forEach(v=>{ if (v.includes("double tap")) l.push(v.replace("double tap", "double-tap")); });   // the file's spelling finds it too
   return f.m == "is" ? l.indexOf(t) >= 0 : f.m == "has" ? l.some(v=>v.indexOf(t) >= 0) : !l.some(v=>v.indexOf(t) >= 0);
 }
 function frApplies(){                                                 // the filter keys of this Type: the levels of the What line and the Where filters
@@ -492,7 +522,7 @@ function frTgOk(t){                                                   // one tar
   if (f.tstrip && !t.strips.some(s=>mxName(s).toLowerCase() == f.tstrip.toLowerCase())) return false;
   if (f.tpage !== undefined && f.tpage !== "" && t.page !== +f.tpage) return false;
   if (f.tclip && t.ck != f.tclip) return false;
-  return frNameOk(t.par && t.kind != "send" ? [t.par, frParWord(t.par)] : [], "par");
+  return frNameOk(t.par && t.kind != "send" ? [t.par, frParWord(t.par, t.id)] : [], "par");
 }
 function frRowOk(r){
   if (r.bnd || r.mid) return frBndOk(r);                              // Controller bindings / MIDI have their own filters
@@ -568,7 +598,7 @@ function frSuggest(k){                                                // the val
     if (k == "gsel" || k == "ges") return uniq(rows.map(r=>gWord(String(r.g).split("#")[0])));
     const T = frHitTargets(rows);
     if (k == "tname") return uniq(T.filter(t=>t.kind != "none" && !t.noName).map(t=>t.name));
-    if (k == "par") return uniq(T.filter(t=>t.par && t.kind != "send").map(t=>frParWord(t.par)));
+    if (k == "par") return uniq(T.filter(t=>t.par && t.kind != "send").map(t=>frParWord(t.par, t.id)));
     if (k == "tstrip") return uniq([].concat(...T.map(t=>t.strips.map(mxName))));
     if (k == "tkind") return [].concat(...FR_TKINDS.map(g=>g[1])).filter(x=>T.some(t=>t.kind == x[0]));
     if (k == "tcol") return (RT.colors || []).filter(c=>T.some(t=>t.cols.indexOf(String(c.id)) >= 0)).map(c=>[String(c.id), c.name]);
@@ -605,8 +635,8 @@ function frChoiceWord(a, c){ return /^Send \d+$/.test(c.id) ? teParamName(a, c.i
 function frParamWords(r){                                             // the words of the parameter of one action ([] = it stores none)
   if (FR.type != "action") return [];
   const f = frParamField1(r); if (!f) return [];
-  if (f.type == "par") return String(f.id).split(", ").map(fxParLabel);
-  if (f.type == "sel") return [frChoiceWord(frAct(r), {id:f.id, text:frClean(f.text)})];
+  if (f.type == "par") return String(f.id).split(", ").map(n=>fxParLabel(n, f.of));
+  if (f.type == "sel") return [gWord(frChoiceWord(frAct(r), {id:f.id, text:frClean(f.text)}))];
   return [];
 }
 const FR_WHERE = ["wpage", "wcol", "wname", "wkind", "tkind", "tname", "tcol", "tstrip", "par", "tpage", "tclip", "act", "ges", "sits", "prepost"];
@@ -635,7 +665,7 @@ function frLibPlugins(grp){                                           // library
   const have = new Set();
   frPlugGroups().all.filter(g=>g.grp == grp).forEach(g=>{ have.add(norm(g.name)); g.ids.forEach(id=>{ const o = mo(id); if (o && o.comp) have.add(norm(o.comp)); }); });
   const seen = new Set(), out = [];
-  (PL.entries || []).forEach(e=>{ if (e.type != type || !e.stateOk) return;
+  (PL.entries || []).forEach(e=>{ if (e.type != type || !e.stateOk || e.archived) return;
     const k = norm(e.identifier), name = (PL.names || {})[e.key] || e.name;
     if (have.has(k) || seen.has(k) || (grp == "MIDI" && have.has(norm(name)))) return;
     seen.add(k); out.push(["lib:" + e.key, name, e]); });
@@ -652,16 +682,54 @@ function frBusList(){                                                 // the bus
 function frFitRows(rows){                                             // [{a, total, old, par}] as the pickers of the editor ask for
   const out = [];
   rows.forEach(r=>{ const toks = String(r.a.subj).split(",").filter(x=>x.trim());
+    const whole = /^(Endpoint|Plugin):/.test(String(r.a.subj)) || (r.m.length == toks.length && r.m.every(t=>t.kind == "clip"));   // a whole list of clips can become one target, as on the card
     r.m.forEach(t=>{ if (t.kind == "send" || t.kind == "none") return;
-      out.push({r:r, t:t, a:r.a, total:/^(Endpoint|Plugin):/.test(String(r.a.subj)) ? 1 : toks.length, old:fxBase(t.tok), par:t.par && t.kind != "profile" ? {name:t.par, src:t.psrc} : null}); }); });
+      out.push({r:r, t:t, a:r.a, total:whole ? 1 : toks.length, old:fxBase(t.tok), par:t.par && t.kind != "profile" ? {name:t.par, src:t.psrc} : null}); }); });
   return out;
 }
 const frTgVal = L=>frMatchParam(L.name, fxKnownParams(FR.repl, L.src, L), (FR.pmap || {})[L.k], L.olds, FR.repl);
 function frBusOf(){ const m = String(FR.repl || "").match(/^bus:(.+)$/); return m ? m[1] : ""; }
+/* Kind Send: "Target strip" (FR.nstrip, the strip a send is on) next to the bus it goes to (FR.repl). A send only moves to a strip of its own kind. */
+const frNewStrip = ()=>FR.type == "target" && frLevel() == "send" ? String(FR.nstrip || "") : "";
+function frStripKind(id){ const t = (mo(id) || {}).t || ""; return t == "Group" ? "color" : t == "AudioBus" || t == "MasterOutputChannel" ? "bus" : t == "HardwareAudioSource" || t == "PluginAudioSource" ? "source" : t; }
+const frSendFits = (t, to)=>t.strip == to || (t.id == t.strip && frStripKind(t.strip) == frStripKind(to));   // through a clip (t.id) a send stays on its strip
+function frStripSelHTML(){                                            // the strips that have sends and fit a ticked send, in mixer order; the picked one stays listed
+  const sends = [].concat(...frTicked().map(x=>x.r.m)).filter(t=>t.kind == "send");
+  const ids = mxOrder().filter(id=>id == FR.nstrip || (((mo(id) || {}).sends || []).some(Boolean) && sends.some(t=>frSendFits(t, id))));
+  const grp = (name, kind)=>{ const L = ids.filter(id=>frStripKind(id) == kind);
+    return L.length ? '<optgroup label="' + name + '">' + L.map(id=>'<option value="' + esc(id) + '"' + (FR.nstrip == id ? " selected" : "") + '>' + esc(mxName(id)) + '</option>').join("") + '</optgroup>' : ""; };
+  return '<select data-tl="tg" id="frst" style="' + FR_SELCSS + '"><option value="">- unchanged -</option>' + grp("Colors", "color") + grp("Buses", "bus") + grp("Audio sources", "source") + '</select>';
+}
+function frPlanSendStrip(r, a, toks, sends, ns, bus){                 // a new strip (and maybe a new bus): the send to the same bus there, never the same slot number
+  if (!sends.length) return {why:"not a send"};
+  let pslot = 0, shift = false, touched = false;
+  for (const t of sends){
+    const moves = ns != t.strip, want = bus || t.bus;
+    let n = t.slot;
+    if (moves || want != t.bus){
+      if (!frSendFits(t, ns)) return {why:"can't point at it"};
+      if (!want) return {why:"no send " + t.slot};
+      const i = ((mo(ns) || {}).sends || []).findIndex(s=>s && frSendBus(s) == want);
+      if (i < 0) return {why:"no send to " + mxName(want)};
+      n = i + 1; touched = true;
+      const group = (mo(ns) || {}).t == "Group", at = toks.indexOf(t.tok);
+      const base = moves ? (group ? "Group #" : "#") + ns : t.tok.replace(/:.*$/, "");
+      if (t.psrc == "subj") toks[at] = base + ":Send " + n;
+      else { toks[at] = moves ? base + (group && /:AUDIO$/.test(t.tok) ? ":AUDIO" : "") : t.tok; a.p = Object.assign({}, a.p, {Parameter:"Send " + n}); }
+    }
+    if (t.psrc != "subj"){ if (pslot && pslot != n) return {why:"slots differ per strip"}; pslot = n; if (n != t.slot) shift = true; }
+  }
+  if (!touched) return {why:"stays as it is"};
+  if (shift && r.tl.length > sends.length) return {why:"other targets share it"};
+  const key = x=>x.replace(/(:Send \d+)#\d+$/, "$1");
+  a.subj = toks.filter((x, i)=>toks.findIndex(y=>key(y) == key(x)) == i).join(",");
+  return {a:a};
+}
 function frPlanTarget(r, fit, vals){                                  // {a: the new action | null = action removed} or {why}
   const repl = String(FR.repl || ""), bus = frBusOf(), a = clone(r.a);
   const toks = /^(Endpoint|Plugin):/.test(String(a.subj)) ? [String(a.subj)] : String(a.subj == null ? "" : a.subj).split(",").map(x=>x.trim()).filter(Boolean);
-  const sends = r.m.filter(t=>t.kind == "send");
+  const sends = r.m.filter(t=>t.kind == "send"), ns = frNewStrip();
+  if (ns) return frPlanSendStrip(r, a, toks, sends, ns, bus);
   if (bus){
     if (!sends.length) return {why:"not a send"};
     let pslot = 0; const bn = (frBusList().find(x=>x[0] == bus) || [])[1];
@@ -676,6 +744,11 @@ function frPlanTarget(r, fit, vals){                                  // {a: the
     a.subj = [...new Set(toks)].join(",");
   } else {
     const rows = frFitRows([r]); if (!rows.length) return {why:sends.length ? "pick a bus" : "has no target"};
+    if (a.act == "Switch Control Profile" && (RT.profiles || []).indexOf(repl) >= 0){   // as "Switch to" on the card: the List and Context follow
+      if (String(a.subj) === repl) return {why:"stays as it is"};
+      if (!rows.every(fit)) return {why:"can't point at it"};
+      teProfSet(a, {to:repl}); return {a:a};
+    }
     for (const x of rows){
       if (x.old === repl) continue;
       if (!fit(x)) return {why:"can't point at it"};
@@ -689,13 +762,28 @@ function frPlanTarget(r, fit, vals){                                  // {a: the
   }
   return JSON.stringify(a) === JSON.stringify(r.a) ? {why:"stays as it is"} : {a:a};
 }
+/* the part of a Color target, the card's second field: "" = unchanged */
+const FR_PARTS = [["mix", "Audio + MIDI part"], ["audio", "Audio part only"]];
+const frColorTok = /^(Group #\d+)(:AUDIO)?$/;
+function frPartWanted(){ return FR.type == "target" && (frLevel() == "target" || frLevel() == "send") && frTicked().some(x=>x.r.m.some(t=>frColorTok.test(t.tok))); }
+function frPartWord(){ return frPartWanted() ? (FR_PARTS.find(x=>x[0] == FR.part) || [])[1] || "" : ""; }
+function frWithPart(r, x){                                            // {a} / {why} with the part set on the Color targets this row replaces
+  if (x.why && x.why !== "stays as it is") return x;
+  if (x.a === null) return x;
+  const a = clone(x.a || r.a), hit = new Set(r.m.filter(t=>frColorTok.test(t.tok)).map(t=>t.tok)), repl = String(FR.repl || ""), ns = frNewStrip();
+  a.subj = [...new Set(String(a.subj).split(",").map(t=>t.trim()).filter(Boolean).map(t=>{
+    const m = t.match(frColorTok); if (!m) return t;
+    const ours = [...hit].some(h=>h.match(frColorTok)[1] == m[1]) || m[1] === repl || m[1] === "Group #" + ns;
+    return ours ? m[1] + (FR.part == "audio" ? ":AUDIO" : "") : t; }))].join(",");
+  return JSON.stringify(a) === JSON.stringify(r.a) ? {why:"stays as it is"} : {a:a};
+}
 function frFileName(id){ return fxName(id) + fxLetter(id); }
 const frParamKnownFor = x=>fxKnownParams(fxBase(x.t.tok), x.par.src, {name:x.par.name, olds:[fxBase(x.t.tok)]});
 function frPlanParam1(r){                                             // Type Target, level Parameter: the same target, the one new parameter
   const a = clone(r.a), toks = String(a.subj).split(",").map(x=>x.trim()).filter(Boolean);
   const rows = frFitRows([r]).filter(x=>x.par); if (!rows.length) return {why:"no parameter"};
   for (const x of rows){
-    const v = frParamKnownFor(x).find(n=>frParWord(n).toLowerCase() == String(FR.repl).toLowerCase());
+    const v = frParamKnownFor(x).find(n=>frParWord(n, x.t.id).toLowerCase() == String(FR.repl).toLowerCase());
     if (!v) return {why:"no " + FR.repl};
     if (x.par.src == "subj"){ const at = toks.indexOf(x.t.tok); if (at >= 0) toks[at] = fxBase(x.t.tok) + ":" + v; a.subj = [...new Set(toks)].join(","); }
     else a.p = Object.assign({}, a.p, {Parameter:v});
@@ -706,7 +794,7 @@ function frActParamChoices(rows){                                     // the par
   const out = [], add = w=>{ if (w && w.indexOf("⚠") < 0 && out.indexOf(w) < 0) out.push(w); };
   rows.forEach(r=>{ const f = frParamField1(r); if (!f) return;
     if (f.type == "sel") f.choices.forEach(c=>add(frChoiceWord(frAct(r), c)));
-    else if (f.type == "par") (f.known || []).forEach(n=>add(fxParLabel(n))); });
+    else if (f.type == "par") (f.known || []).forEach(n=>add(fxParLabel(n, f.of))); });
   return out;
 }
 function frPlanActParam(r){                                           // Type Action, level Parameter
@@ -714,7 +802,7 @@ function frPlanActParam(r){                                           // Type Ac
   const want = String(FR.repl);
   if (frParamWords(r).join(", ") === want) return {why:"stays as it is"};
   if (f.type == "sel"){ const c = f.choices.filter(c=>frChoiceWord(a, c) === want).sort((x, y)=>(x.v === "") - (y.v === ""))[0]; if (!c) return {why:"no " + want}; f.apply(a, c.id); }
-  else if (f.type == "par"){ const n = (f.known || []).find(n=>fxParLabel(n) === want); if (!n || f.why(n)) return {why:"no " + want}; f.apply(a, n); }
+  else if (f.type == "par"){ const n = (f.known || []).find(n=>fxParLabel(n, f.of) === want); if (!n || f.why(n)) return {why:"no " + want}; f.apply(a, n); }
   else return {why:"no parameter"};
   return JSON.stringify(a) === JSON.stringify(frAct(r)) ? {why:"stays as it is"} : {a:a};
 }
@@ -752,7 +840,7 @@ function frGestureApply(P){
       if (FR.gmode == "replace") L = L.filter(b=>!per[uid].some(m=>m.to === b.g));
       moved.forEach(m=>m.b.forEach(b=>{ const t = L.find(y=>y.g === m.to); if (t) t.a = t.a.concat(b.a); else L.push(Object.assign({}, b, {g:m.to})); }));
       E.drafts[uid] = L; }); });
-  toast("Moved the actions of " + P.n + " gesture(s)", Object.keys(per).length + " widget(s). One Ctrl+Z undoes it.");
+  toast("Moved the actions of " + P.n + " gesture(s)", Object.keys(per).length + " widget(s). Ctrl+Z = undo");
   closeModal();
 }
 const frLoses = (it, kk)=>it.kind == "track" && !!it.filled && !(kk.indexOf("track:") === 0 && (kk.split(":")[1] == "midi") === !!it.midiclip);   // the recording in a clip would be lost
@@ -800,38 +888,44 @@ function frPlan(){   // {by:{row index: {neu, why, a}}, n: ticked rows that chan
     if (out.n) say("parameters", FR.repl, "action", "");
   } else if (T == "action"){
     const P = frOptPlan(), news = new Set();
-    const send = (r, t)=>{ const m = String(t).match(/^Send (\d+)/); if (!m) return t; const n = teSendNames(r.a, +m[1]); return n.length ? "send to " + n.join(" / ") : t; };
+    const send = (r, t)=>{ const m = String(t).match(/^Send (\d+)/); if (!m) return t; const n = teSendNames(r.a, +m[1]); return n.length ? "send to " + n.join(" / ") : String(t).replace(/^(Send \d+)#\d+/, "$1"); };
     L.forEach(({r, i})=>{ const x = P.by[i]; if (!x) return; const neu = x.neu ? send(r, x.neu) : "";
       out.by[i] = {now:send(r, x.now), neu:x.why ? "" : neu, why:x.why.replace(/^(no send \d+ on [^,]+),.*/, "$1"), a:x.a};
       if (x.a){ out.n++; olds.add(send(r, x.now)); news.add(neu); } });
     out.ok = out.n > 0;
     if (out.n) out.say = FR.aopt + ": " + one(olds, "values") + (olds.size == 1 ? " becomes " : " become ") + one(news, "values") + ", on " + count("action");
   } else if (T == "target"){
-    if (!FR.repl || String(FR.repl).indexOf(FR_ANY) >= 0) return out;
+    const ns = frNewStrip();
+    const part = frPartWord();
+    if ((!FR.repl && !ns && !part) || String(FR.repl || "").indexOf(FR_ANY) >= 0) return out;
     if (level == "target" && frFxCand()){
       const P = frFxPlan(); out.by = P.by; out.n = P.n; out.ok = P.ok;
       if (P.n) out.say = (P.olds.size > 1 ? P.olds.size + " different effects become " : [...P.olds][0] + " becomes ") + frFxCand().name + ", on " + count("action");
       return out;
     }
     let fit = null, vals = {};
-    if (level != "param" && !frBusOf()){
+    if (level != "param" && FR.repl && !frBusOf() && !ns){
       const F = frFitRows(L.map(x=>x.r)), seen = new Map();
       fit = x=>{ const k = JSON.stringify([fxAllowedKinds(x.a), x.old, x.total > 1]); if (!seen.has(k)) seen.set(k, fxFitFn([x])(FR.repl)); return seen.get(k); };
       fxLines(F.filter(x=>x.old !== FR.repl && x.par && fit(x))).forEach(l=>{ vals[l.k] = frTgVal(l); });
     }
     const news = new Set();
-    L.forEach(({r, i})=>{ const x = level == "param" ? frPlanParam1(r) : frPlanTarget(r, fit, vals);
+    L.forEach(({r, i})=>{ let x = level == "param" ? frPlanParam1(r) : FR.repl || ns ? frPlanTarget(r, fit, vals) : {why:"stays as it is"};
+      if (part) x = frWithPart(r, x);
       if (x.why) return put(i, {why:x.why});
       const nt = x.a ? frTargetsOf(x.a) : [];
-      const word = t=>level == "param" ? frParWord(t.par) : t.kind == "send" ? t.name : t.label;
-      const changed = l=>l.filter(t=>!r.tl.some(o=>frTgLabel(o) == frTgLabel(t)));
-      r.m.filter(t=>level != "param" || (t.par && t.kind != "send")).forEach(t=>{ if (level == "param" || !x.a || !nt.some(n=>frTgLabel(n) == frTgLabel(t))) olds.add(word(t)); });
-      if (x.a) changed(nt).forEach(t=>news.add(word(t))); else news.add("action removed");
-      put(i, {neu:x.a ? frDesc(x.a) : "action removed", a:x.a}); });
+      const word = t=>level == "param" ? frParWord(t.par, t.id) : t.kind == "send" ? (ns ? t.label : t.name) : t.label;   // a new strip: the send by strip and bus
+      const key = t=>ns && t.kind == "send" ? t.strip + "|" + t.bus : frTgLabel(t);   // two strips may have the same name
+      const changed = l=>l.filter(t=>!r.tl.some(o=>key(o) == key(t)));
+      r.m.filter(t=>level != "param" || (t.par && t.kind != "send")).forEach(t=>{ if (level == "param" || !x.a || !nt.some(n=>key(n) == key(t))) olds.add(word(t)); });
+      if (x.a){ let L2 = changed(nt); if (ns && !L2.length) L2 = nt.filter(t=>t.strip == ns);   // the target was listed already
+        L2.forEach(t=>news.add(word(t))); } else news.add("action removed");
+      put(i, {neu:x.a ? frDesc(x.a) + (part ? " · " + part : "") : "action removed", a:x.a}); });
     out.ok = out.n > 0;
-    if (out.n){ const things = level == "send" ? "sends" : level == "param" ? "parameters" : "targets";
-      const neu = one(news, "targets");
-      out.say = (olds.size > 1 ? olds.size + " different " + things + " become " : (level == "send" ? "Send to " : level == "param" ? "Parameter " : "") + [...olds][0] + " becomes ") + neu + ", on " + count("action"); }
+    if (out.n && !olds.size) out.say = part + ", on " + count("action");
+    else if (out.n){ const things = level == "send" ? "sends" : level == "param" ? "parameters" : "targets";
+      const neu = ns && news.size > 1 ? "sends on " + mxName(ns) : one(news, "targets");
+      out.say = (olds.size > 1 ? olds.size + " different " + things + " become " : (ns ? "" : level == "send" ? "Send to " : level == "param" ? "Parameter " : "") + [...olds][0] + " becomes ") + neu + ", on " + count("action"); }
   } else if (T == "plugin"){
     const g = frPG();
     if (!g){ if (L.length) out.warn = "Tick one group"; return out; }
@@ -855,9 +949,11 @@ function frCount(){
   if (cn){ const shownI = new Set(frShown().map(x=>x.i)), hid = [...FR.tick].filter(i=>!shownI.has(i)).length; cn.textContent = n+" ticked"+(hid?" ("+hid+" of them hidden by the filters)":""); }
   if (go){ go.disabled = !n || !frCanRepl(); go.textContent = "Replace ticked"; }
   if (sb) sb.disabled = ![...FR.tick].some(i=>FR.rows[i] && !FR.rows[i].hw);
+  const rb = document.getElementById("frrepl");
+  if (rb) rb.disabled = !n && !frIsBnd() && !FR.repOpen;   // mappings / MIDI: the new values can be chosen before rows are ticked
 }
 function frNone(){
-  if (FR.type == "bindings") return 'No binding of this controller matches';
+  if (FR.type == "bindings") return 'No mapping of this controller matches';
   if (FR.type == "midi") return 'No action in this project sends or receives MIDI like this';
   return 'Nothing found';
 }
@@ -962,7 +1058,7 @@ function frList(box, head, SH, row, top){                             // head = 
 }
 
 /* ---- the Replace panel ---- */
-const frSelH = (id, opts, cur, first)=>'<select id="'+id+'" style="'+FR_SELCSS+'"><option value="">'+(first || "- pick one -")+'</option>'
+const frSelH = (id, opts, cur, first, tl)=>'<select ' + (tl ? 'data-tl="' + tl + '" ' : "") + 'id="'+id+'" style="'+FR_SELCSS+'"><option value="">'+(first || "- pick one -")+'</option>'
   + opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(cur) == String(o[0]) ? " selected" : "")+'>'+esc(o[1])+'</option>').join("") + '</select>';
 function frRepHTML(){
   const go = '<div class="row" style="margin-top:6px"><button class="tb primary" id="frgo" disabled>Replace ticked</button></div>';
@@ -976,7 +1072,7 @@ function frRepHTML(){
     if (level == "action") return '<div id="frnabox"></div>' + go;
     if (level == "option") return K + '<div id="frovbox"></div>' + go;
     const opts = frActParamChoices(frTicked().map(x=>x.r)).filter(w=>frTicked().some(x=>frParamWords(x.r).join(", ") !== w));
-    return K + (opts.length ? frSelH("frpr", opts.map(w=>[w, w]), FR.repl) : none("no other parameter")) + go;
+    return K + (opts.length ? frSelH("frpr", opts.map(w=>[w, w]), FR.repl, null, "par") : none("no other parameter")) + go;
   }
   if (T == "gesture"){
     const L = frGestureChoices();
@@ -995,17 +1091,19 @@ function frRepHTML(){
     const own = frSwapOptions(), lib = frLibPlugins(g.grp);
     if (g.grp == "Effects" && g.key && g.ids.length > 1) own.unshift([FR_MERGE, "one shared instance of " + g.name]);
     const grp = (name, L)=>L.length ? '<optgroup label="' + name + '">' + L.map(o=>'<option value="' + esc(o[0]) + '"' + (FR.repl === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>').join("") + '</optgroup>' : "";
-    h += K + (own.length + lib.length ? '<select id="frpr" style="' + FR_SELCSS + '"><option value="">- pick one -</option>' + grp("Project", own) + grp("Library", lib) + '</select>' : none("no other plugin"));
+    h += K + (own.length + lib.length ? '<select data-tl="tg" id="frpr" style="' + FR_SELCSS + '"><option value="">- pick one -</option>' + grp("Project", own) + grp("Library", lib) + '</select>' : none("no other plugin"));
     if (FR.repl == FR_MERGE){
-      h += '<div class="k">Instance that stays</div>' + frSelH("frmo", g.ids.map(id=>[id, frInstLabel(id)]), FR.mowner);
+      h += '<div class="k">Instance that stays</div>' + frSelH("frmo", g.ids.map(id=>[id, frInstLabel(id)]), FR.mowner, null, "id");
       if (FR.mowner) h += g.ids.filter(id=>id != FR.mowner).map(id=>'<label style="display:block"><input type="checkbox" data-frmc="'+id+'"'+(FR.mskip && FR.mskip.has(id) ? "" : " checked")+'> '+esc(frInstLabel(id))+'</label>').join("");
     } else if (FR.repl){ const L = frUsedParams(), known = frNewKnown(); if (L.length) h += frParamTableHTML(L, {known:()=>known, val:frLineVal, label:n=>n, skip:false}); }
   } else if (level == "send"){
-    h += K + frSelH("frpr", frBusList().map(b=>["bus:" + b[0], b[1]]), FR.repl);
+    if (FR.nstrip && !mo(FR.nstrip)) FR.nstrip = "";
+    h += K + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + frLevelBox("Target strip", frStripSelHTML())
+      + frLevelBox("Send", frSelH("frpr", frBusList().map(b=>["bus:" + b[0], b[1]]), FR.repl, "- unchanged -", "tg")) + '</div>';
   } else if (level == "param"){
-    const rows = frFitRows(frTicked().map(x=>x.r)).filter(x=>x.par), opts = [], cur = new Set(rows.map(x=>frParWord(x.par.name)));
-    rows.forEach(x=>frParamKnownFor(x).forEach(n=>{ const w = frParWord(n); if (opts.indexOf(w) < 0 && !(cur.size == 1 && cur.has(w))) opts.push(w); }));
-    h += K + (opts.length ? frSelH("frpr", opts.map(w=>[w, w]), FR.repl) : none("no other parameter"));
+    const rows = frFitRows(frTicked().map(x=>x.r)).filter(x=>x.par), opts = [], cur = new Set(rows.map(x=>frParWord(x.par.name, x.t.id)));
+    rows.forEach(x=>frParamKnownFor(x).forEach(n=>{ const w = frParWord(n, x.t.id); if (opts.indexOf(w) < 0 && !(cur.size == 1 && cur.has(w))) opts.push(w); }));
+    h += K + (opts.length ? frSelH("frpr", opts.map(w=>[w, w]), FR.repl, null, "par") : none("no other parameter"));
   } else {
     const tg = [].concat(...frTicked().map(x=>x.r.m)), F = frFitRows(frTicked().map(x=>x.r)), reps = new Map();
     F.forEach(x=>{ const k = JSON.stringify([fxAllowedKinds(x.a), x.old, x.total > 1]); if (!reps.has(k)) reps.set(k, x); });
@@ -1019,9 +1117,10 @@ function frRepHTML(){
     else if (FR.repl && !frBusOf()){ const lines = fxLines(F.filter(x=>x.par && x.old !== FR.repl && fxFitFn([x])(FR.repl)));
       if (lines.length) h += frParamTableHTML(lines, {known:L=>fxKnownParams(FR.repl, L.src, L), val:frTgVal, label:(n, L, isNew)=>fxParamWord(n, isNew ? [FR.repl] : L.olds), skip:false}); }
   }
+  if (frPartWanted()) h += frSelH("frpart", FR_PARTS, FR.part, "- unchanged -");
   return h + go;
 }
-function frNewValue(){ FR.nset = {}; FR.pmap = {}; FR.addOk = false; FR.pick = {}; FR.mowner = ""; FR.mskip = new Set(); FR.gmode = ""; FR.oval = null; }
+function frNewValue(){ FR.part = ""; FR.nset = {}; FR.pmap = {}; FR.addOk = false; FR.pick = {}; FR.mowner = ""; FR.mskip = new Set(); FR.gmode = ""; FR.oval = null; FR.nstrip = ""; }
 function frRepFill(){                                                 // (re)build the Replace panel and wire it
   const $ = id=>document.getElementById(id), P = $("frrp"), b = $("frrepl"), has = frHasRepl(); if (!P) return;
   if (b && b.style) b.style.display = has ? "" : "none";
@@ -1030,7 +1129,9 @@ function frRepFill(){                                                 // (re)bui
   P.innerHTML = has && FR.repOpen ? frRepHTML() : "";
   if (top) P.scrollTop = top;
   const e = $("frpr"); if (e && FR.repl) e.value = FR.repl;
-  if (e) e.onchange = ()=>{ FR.repl = e.value; frNewValue(); frDraw(); };
+  if (e) e.onchange = ()=>{ const strip = frNewStrip(); FR.repl = e.value; frNewValue(); FR.nstrip = strip; frDraw(); };   // Kind Send: the two lists are picked apart
+  const pt = $("frpart"); if (pt) pt.onchange = ()=>{ FR.part = pt.value; frDraw(); };
+  const st = $("frst"); if (st) st.onchange = ()=>{ FR.nstrip = st.value; frDraw(); };
   P.querySelectorAll("[name=frgm]").forEach(r=>r.onchange = ()=>{ FR.gmode = r.value; frDraw(); });
   P.querySelectorAll("[data-frl]").forEach(c=>c.onchange = ()=>{ FR.pmap = FR.pmap || {}; FR.pmap[c.dataset.frl] = c.value; frDraw(); });
   P.querySelectorAll("[data-frpick]").forEach(c=>c.onchange = ()=>{ FR.pick = FR.pick || {}; FR.pick[c.dataset.frpick] = c.value; frDraw(); });
@@ -1062,7 +1163,7 @@ function frApply(){
         E.edits[r.uid] = frSwapEdit(r.uid, repl); });
       if (cut.length){ const res = frDropAim(cut); nDel = res.del; nHw = res.hw; } });
     toast((level == "name" ? "Renamed " : "Changed ") + rows.length + " widget(s) / clip(s)" + (level == "name" ? "" : " to " + frKW(repl)),
-      (nDel ? nDel + " action(s) removed. " : "") + "One Ctrl+Z undoes it.");
+      (nDel ? nDel + " action(s) removed. " : "") + "Ctrl+Z = undo");
     closeModal(); return;
   }
   const per = {}; let n = 0, nGone = 0;
@@ -1072,7 +1173,7 @@ function frApply(){
       per[uid].forEach(x=>{ if (x.a === null) gone.push([x.r.bi, x.r.ai]); else L[x.r.bi].a[x.r.ai] = x.a; });
       gone.sort((a, b)=>b[0] - a[0] || b[1] - a[1]).forEach(g=>{ L[g[0]].a.splice(g[1], 1); nGone++; });
       E.drafts[uid] = L.filter(b=>b.a.length); }); });
-  toast("Replaced " + n + " action(s) on " + Object.keys(per).length + " widget(s)", (nGone ? nGone + " action(s) removed. " : "") + "One Ctrl+Z undoes it.");
+  toast("Replaced " + n + " action(s) on " + Object.keys(per).length + " widget(s)", (nGone ? nGone + " action(s) removed. " : "") + "Ctrl+Z = undo");
   closeModal();
 }
 function frSelectTicked(){                                            // select the widgets of the ticked rows, on every page, and close the popup
@@ -1093,7 +1194,7 @@ function frOptions(opts, cur, first){
   return (first === null ? "" : '<option value="">' + first + '</option>') + opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(cur) == String(o[0]) ? " selected" : "")+'>'+esc(o[1])+'</option>').join("");
 }
 function frNameBox(k, names){                                         // is exactly / contains / does not contain + a text that suggests the names that occur
-  const f = FR.f[k] || {m:"is", t:""};
+  const f = FR.f[k] || {m:frMode(k), t:""};
   return '<div style="display:flex;gap:3px;min-width:0"><select data-frm="'+k+'" style="'+FR_INCSS+';flex:0 0 auto">' + frOptions(FR_NAMEMODES, f.m, null) + '</select>'
     + '<input type="text" data-frt="'+k+'" id="frt_'+k+'" list="frdl_'+k+'" value="'+esc(f.t)+'" style="'+FR_INCSS+';flex:1;width:110px">'
     + '<datalist id="frdl_'+k+'">' + names.map(n=>'<option value="'+esc(n)+'">').join("") + '</datalist></div>';
@@ -1128,16 +1229,16 @@ function frOptNames(){                                                // the opt
   const out = [];
   frRowsAt("aopt").forEach(r=>{ const F = frFieldsOf(r); Object.keys(F).forEach(l=>{ const f = F[l];
     if (l == "Parameter" || l == "Plugin parameter" || /\((code|number|raw)\)$/.test(l) || (f.type == "raw" && f.ty != "b" && !f.words)) return;
-    if (out.indexOf(l) < 0 && frStored(f)) out.push(l); }); });
+    if (out.indexOf(l) < 0 && (f.always || frStored(f))) out.push(l); }); });
   return out;
 }
 function frLevelBox(label, inner, w){ return '<div style="display:flex;flex-direction:column;min-width:0;flex:' + (w || "1 1 170px") + '"><span class="k" style="margin:0;font-size:11px;color:var(--dim)">' + label + '</span>' + inner + '</div>'; }
 function frNameLevel(k, label){                                       // one name of the What line: is exactly (a list, first "Any") / contains / does not contain (a text)
-  const f = FR.f[k] || {m:"is", t:""}, names = frSuggest(k);
+  const f = FR.f[k] || {m:frMode(k), t:""}, names = frSuggest(k);
   const mode = '<select data-frm="' + k + '" style="' + FR_INCSS + ';flex:0 0 auto">' + frOptions(FR_NAMEMODES, f.m, null) + '</select>';
   let inner;
   if (f.m == "is"){ const L = names.slice(); if (f.t && !L.some(n=>String(n).toLowerCase() == String(f.t).toLowerCase())) L.push(f.t);
-    inner = '<select data-frw="' + k + '" id="frw_' + k + '" style="' + FR_INCSS + ';flex:1">' + frOptions(L.map(n=>[n, n]), f.t, "Any") + '</select>'; }
+    inner = '<select ' + ({tname:'data-tl="tg" ', pname:'data-tl="tg" ', par:'data-tl="par" ', apar:'data-tl="par" '}[k] || "") + 'data-frw="' + k + '" id="frw_' + k + '" style="' + FR_INCSS + ';flex:1">' + frOptions(L.map(n=>[n, n]), f.t, "Any") + '</select>'; }
   else inner = '<input type="text" data-frt="' + k + '" id="frt_' + k + '" list="frdl_' + k + '" value="' + esc(f.t) + '" placeholder="Any" style="' + FR_INCSS + ';flex:1;width:90px">'
     + '<datalist id="frdl_' + k + '">' + names.map(n=>'<option value="' + esc(n) + '">').join("") + '</datalist>';
   return frLevelBox(label, '<div style="display:flex;gap:3px;min-width:0">' + mode + inner + '</div>', "1 1 320px");
@@ -1148,7 +1249,7 @@ function frWhatHTML(){
   if (T == "midi"){
     const L = frMidWhat(), grps = []; L.forEach(o=>{ if (o[2] && grps.indexOf(o[2]) < 0) grps.push(o[2]); });
     const one = o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>';
-    return frLevelBox("What", sel(FR_ANYOPT + grps.map(g=>'<optgroup label="'+esc(g)+'">'+L.filter(o=>o[2] == g).map(one).join("")+'</optgroup>').join("")), "1");
+    return frLevelBox("What", sel(FR_ANYOPT + grps.map(g=>'<optgroup label="'+esc(g)+'">'+L.filter(o=>o[2] == g).map(one).join("")+'</optgroup>').join("")).replace("<select", '<select data-tl="tg"'), "1");
   }
   if (T == "plugin") return frNameLevel("pname", "Plugin");
   if (T == "gesture") return frNameLevel("gsel", "Gesture");
@@ -1191,7 +1292,7 @@ function frRenderFilters(){                                           // the Wha
   const redo = ()=>{ FR.tick = new Set(frShown().map(x=>x.i)); frDraw(); };
   const all = [what, box], each = (s, fn)=>all.forEach(b=>b.querySelectorAll(s).forEach(fn));
   each("[data-frf]", c=>c.onchange = ()=>{ const k = c.dataset.frf; if (c.value === "") delete FR.f[k]; else FR.f[k] = c.value; frPrune(); redo(); frRenderFilters(); });
-  each("[data-frm]", c=>c.onchange = ()=>{ const k = c.dataset.frm, f = frNF(k); f.m = c.value; if (f.m == "is" && !frSuggest(k).some(n=>String(n).toLowerCase() == String(f.t).toLowerCase())) f.t = ""; frLevelChanged(k); redo(); frRenderFilters(); });
+  each("[data-frm]", c=>c.onchange = ()=>{ const k = c.dataset.frm, f = frNF(k); frSetMode(k, c.value); if (f.m == "is" && !frSuggest(k).some(n=>String(n).toLowerCase() == String(f.t).toLowerCase())) f.t = ""; frLevelChanged(k); redo(); frRenderFilters(); });
   each("[data-frw]", c=>c.onchange = ()=>{ const k = c.dataset.frw; frNF(k).t = c.value; frLevelChanged(k); redo(); frRenderFilters(); });
   each("[data-frt]", c=>{ c.oninput = ()=>{ frNF(c.dataset.frt).t = c.value; frLevelChanged(c.dataset.frt); redo(); };
     c.onchange = ()=>{ frNF(c.dataset.frt).t = c.value; frLevelChanged(c.dataset.frt); redo(); setTimeout(frRenderFilters, 0); }; });
@@ -1224,7 +1325,7 @@ function frRender(){                                                  // the who
   if (wh && (FR.type == "bindings" || FR.type == "midi")) wh.onchange = ()=>{ FR.find = wh.value; reset(); frPrune(); if (frIsBnd()) frBndReset(false); frRender(); frFind(); };
   frBndWire();
   frRenderFilters();
-  if (frIsBnd()) document.getElementById("mbox").querySelectorAll("[data-frm],[data-frt]").forEach(c=>c.onchange = ()=>{ if (c.dataset.frm) frNF(c.dataset.frm).m = c.value; else frNF(c.dataset.frt).t = c.value; if (FR.find) frFind(); });
+  if (frIsBnd()) document.getElementById("mbox").querySelectorAll("[data-frm],[data-frt]").forEach(c=>c.onchange = ()=>{ if (c.dataset.frm) frSetMode(c.dataset.frm, c.value); else frNF(c.dataset.frt).t = c.value; if (FR.find) frFind(); });
   $("frfind").onclick = frFind;
   const fs = FR.type == "plugin" ? null : $("frselect"); if (fs) fs.onclick = frSelectTicked;
   $("frrepl").onclick = ()=>{ FR.repOpen = !FR.repOpen; frDraw(); };
@@ -1597,7 +1698,7 @@ function frBndLines(){                                                // the par
 const frBndParVal = L=>frMatchParam(L.name, fxKnownParams(FR.rtg, L.src, L), (FR.pmap || {})[L.k], L.olds, FR.rtg);
 function frBndNewTarget(r, lines){                                    // what New target does to one hit: {subj} / {del} / {skip: why} / {block: why}
   const v = FR.rtg, no = frBndNoTarget(r); if (no) return {skip:no};
-  if (!frBndFits(r)(v)){ const T = fxTarget(v); return {skip:"can't point at " + (T ? T.label.replace(/^Colour /, "Color ") : "this target")}; }
+  if (!frBndFits(r)(v)){ const T = fxTarget(v); return {skip:"can't point at " + (T ? T.label.replace(/^Colou?r /, "Color ") : "this target")}; }
   if (r.glob){ const g = frGlobals().find(x=>x.path === r.glob), pos = frGlobPos(g, v.slice(1)); return "#" + v.slice(1) === r.subj ? {skip:"stays as it is"} : {subj:v, pos:pos}; }
   const toks = String(r.subj).split(",").map(x=>x.trim()).filter(Boolean), pars = frBndPars(r), out = [];
   if (toks.length == 1 && fxBase(toks[0]) === v) return {skip:"stays as it is"};
@@ -1608,7 +1709,7 @@ function frBndNewTarget(r, lines){                                    // what Ne
       if (!p) return {block:"pick a parameter"};
       if (p === FR_DEL){ if (toks.length == 1) return {del:true}; continue; }
       if (x.src == "subj") n = v + ":" + p;
-      else if (p.toLowerCase() != x.name.toLowerCase()) return {skip:"its parameter can't change in a binding"}; }
+      else if (p.toLowerCase() != x.name.toLowerCase()) return {skip:"its parameter can't change in a mapping"}; }
     if (out.indexOf(n) < 0) out.push(n);
   }
   if (!out.length) return {del:true};
@@ -1707,7 +1808,7 @@ function frMidSelectHTML(cur){                                        // the Act
   return (L.some(e=>e.subj === s) ? "" : '<option value="'+esc(s)+'" selected>'+esc(s ? frEpName(s) : "- pick one -")+'</option>') + frMidOptionsHTML(L, s);
 }
 function frMidDestHTML(){                                            // type MIDI: the new destination
-  return '<select id="frrdest" style="'+FR_SELCSS+'"><option value="">- unchanged -</option>' + frMidOptionsHTML(frMidDests(), FR.rdest) + '</select>';
+  return '<select data-tl="tg" id="frrdest" style="'+FR_SELCSS+'"><option value="">- unchanged -</option>' + frMidOptionsHTML(frMidDests(), FR.rdest) + '</select>';
 }
 function frBndRepWire(){
   if (!frIsBnd()) return;
@@ -1725,7 +1826,7 @@ function frBndFilters(fsel){                                          // the fil
       + '<div style="opacity:.4">' + lab("Target strip", fsel("frfst", [["", "Any"]], "", true)) + '</div></div>';
   }
   const tg = frBndTargets(), grps = []; tg.forEach(t=>{ if (grps.indexOf(t[2]) < 0) grps.push(t[2]); });
-  const tsel = '<select id="frfbt" style="'+FR_INCSS+';max-width:100%"><option value="">any</option>'
+  const tsel = '<select data-tl="tg" id="frfbt" style="'+FR_INCSS+';max-width:100%"><option value="">any</option>'
     + grps.map(g=>'<optgroup label="'+esc(g)+'">'+tg.filter(t=>t[2] == g).map(t=>'<option value="'+esc(t[0])+'"'+(FR.btg == t[0] ? " selected" : "")+'>'+esc(t[1])+'</option>').join("")+'</optgroup>').join("") + '</select>';
   const L = FR.find ? frBndCtls() : [];
   const profs = [...new Set((FR.find ? frBndScoped(frBndRows(FR.find, {glob:true})) : []).map(r=>r.prof))];
@@ -1733,7 +1834,7 @@ function frBndFilters(fsel){                                          // the fil
     + lab("Target (Color, instrument, effect)", tsel) + lab("Message kind", fsel("frfbk", kinds, FR.bkind))
     + lab("Target strip", fsel("frfst", [["", "Any"]].concat(frStripList()), FR.fst)) + lab("Profile", fsel("frfpr", [["", "Any"]].concat(profs.map(p=>[p, p])), FR.bprof)) + lab("Target name", frNameBox("tname", [...new Set(frBndTargets().map(t=>t[1]))])) + '</div>'
     + '<div class="row" style="justify-content:flex-start;gap:6px;margin-top:6px"><span class="k" style="margin:0;font-size:11px;color:var(--dim)">Controls</span>'
-    + '<button type="button" class="tb tbs" id="frcall">Tick all</button><button type="button" class="tb tbs" id="frcnone">Clear</button></div>'
+    + '<button type="button" class="tb tbs" id="frcall">Select all</button><button type="button" class="tb tbs" id="frcnone">Select none</button></div>'
     + '<div id="frbctl" style="max-height:110px;overflow:auto;border:1px solid #2a2a33;border-radius:6px;padding:3px;columns:2">'
     + L.map((c, i)=>'<label style="display:block;break-inside:avoid"><input type="checkbox" data-frc="'+i+'"'+(FR.bctl.has(c.key) ? " checked" : "")+'> '+esc(c.name)+'</label>').join("") + '</div>';
 }
@@ -1762,20 +1863,20 @@ function frBndDraw(pl){                                               // the hit
   const aB = FR.rows.filter(r=>r.bnd).length, sB = SH.filter(x=>x.r.bnd).length, nS = SH.length - sB;
   const uB = new Set(FR.rows.filter(r=>r.bnd).map(frBndId)).size, vB = new Set(SH.filter(x=>x.r.bnd).map(x=>frBndId(x.r))).size;
   const count = (n, all, w)=>frOf(n, all) + " " + w + (all == 1 ? "" : "s");
-  const sent = isM ? count(nS, FR.rows.length - aB, "action") + " that " + (nS == 1 ? "sends" : "send") + " MIDI and " + count(vB, uB, "binding") + " that " + (vB == 1 ? "receives" : "receive") + " it"
-    : count(vB, uB, "controller binding") + (aB > uB ? " with " + count(sB, aB, "action") : "");
+  const sent = isM ? count(nS, FR.rows.length - aB, "action") + " that " + (nS == 1 ? "sends" : "send") + " MIDI and " + count(vB, uB, "mapping") + " that " + (vB == 1 ? "receives" : "receive") + " it"
+    : count(vB, uB, "controller mapping") + (aB > uB ? " with " + count(sB, aB, "action") : "");
   const say = frBndSay(plan);
   let h = pl + '<div id="frsent" style="font-size:13px;font-weight:600">' + esc(sent) + '</div>' + (say ? '<div id="frsent2" style="font-size:13px;color:#9cf">' + esc(say) + '</div>' : "")
     + '<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:4px 0"><button type="button" class="tb tbs" id="frsa">Select all shown</button><button type="button" class="tb tbs" id="frsn">Select none shown</button>'
     + '<span id="frnt" style="color:var(--dim)"></span></div>';
   if (!SH.length) h += '<div class="warn">The filters hide all '+FR.rows.length+' hit(s). <button type="button" class="tb tbs" id="frclr">Clear filters</button></div>';
-  if (plan.clash) h += '<div class="warn">Two bindings would end up on the same message: ' + esc(plan.clash) + '</div>';
+  if (plan.clash) h += '<div class="warn">Two mappings would end up on the same message: ' + esc(plan.clash) + '</div>';
   else if (plan.why) h += '<div class="warn">' + esc(plan.why) + '</div>';
   else if (plan.bad) h += '<div class="warn">' + plan.bad + ' ticked row(s) would get a number outside 0 to 127</div>';
   h += '<div id="frlist" style="max-height:' + (FR.repOpen ? "22vh" : "36vh") + ';overflow:auto;border:1px solid #2a2a33;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:11px">';
   const td = (x, st)=>'<td style="padding:3px'+(st || "")+'">'+x+'</td>';
   h += frHeadHTML(["", "Found", "Where", "Now"].concat(FR.repOpen ? ["New"] : []));
-  const tgHTML = subj=>frNames(subj).replace(/colour (?="|&quot;)/g, "Color ");
+  const tgHTML = subj=>frNames(subj).replace(/colou?r (?="|&quot;)/g, "Color ");
   const row = ({r, i})=>{ const o = plan.by[i];
     let found, where, now, neu = [], red = false;
     if (r.bnd){ const msg = frMsgWords(r.p), tgt = tgHTML(r.subj) + (r.act ? ' <span style="color:var(--dim)">· ' + esc(r.act) + '</span>' : "");
@@ -1785,7 +1886,7 @@ function frBndDraw(pl){                                               // the hit
         if (o.msg) neu.push(esc(o.msg)); else if (o.msgWhy) neu.push(esc(o.msgWhy));
         if (o.tg) neu.push(o.tg.del ? "action removed" : tgHTML(o.tg.subj)); else if (o.tgWhy) neu.push(esc(o.tgWhy)); } }
     else { const it = r.hw ? null : itemByUid(r.uid), msg = r.msg && r.msg.kind ? frMsgWords({kind:r.msg.kind, ch:r.msg.ch, num:r.msg.num, q:"", off:false}) : "custom message";
-      found = msg; where = r.hw ? frCtlLabel(r.device) + " · " + r.prof + " · binding" : frWName(r, it) + (it ? " · " + pageName(it.page) : "");
+      found = msg; where = r.hw ? frCtlLabel(r.device) + " · " + r.prof + " · mapping" : frWName(r, it) + (it ? " · " + pageName(it.page) : "");
       now = esc("to " + frEpName(r.dest)) + ' <span style="color:var(--dim)">· ' + esc(r.act) + '</span>';
       if (o){ if (o.bad){ neu.push(esc(o.bad)); red = true; } else neu.push(esc((o.msg || msg) + (o.dest ? " · to " + frEpName(o.dest) : ""))); } }
     const grey = FR.repOpen && o && !o.bad && !o.trig && !o.tg && (o.msgWhy || o.tgWhy);
@@ -1818,7 +1919,7 @@ function frGlobStage(rows){                                           // global 
     if (!(specs.length == orig.length && specs.every((s, n)=>s.keep === n && s.pos == null && s.wa == null && s.from == null))) edits.push({trig:trig, actions:specs});
     E.ctrlGlobals = E.ctrlGlobals || {};
     if (!edits.length) delete E.ctrlGlobals[path];
-    else E.ctrlGlobals[path] = Object.assign({}, cur, {token:cur.token || g.token, edits:edits, label:g.name, sum:edits.length + " binding change(s) in " + g.name});
+    else E.ctrlGlobals[path] = Object.assign({}, cur, {token:cur.token || g.token, edits:edits, label:g.name, sum:edits.length + " mapping change(s) in " + g.name});
     if (!Object.keys(E.ctrlGlobals).length) delete E.ctrlGlobals;
   });
 }
@@ -1850,11 +1951,11 @@ function frBndApply(){
           a.midi = [MIDI_T[o.m.t] || "?", String(o.m.ch), String(o.m.d1), o.m.d2 === null || o.m.t == 12 ? "" : String(o.m.d2)]; } });
       E.drafts[uid] = L; }); });
   if (window.teSyncCtrl && glob.length) window.teSyncCtrl();
-  const parts = [], nB = new Set([...msgs, ...tgs]).size; if (nB) parts.push(nB + " controller binding(s)"); if (nS) parts.push(nS + " Send MIDI action(s)");
-  toast("Replaced " + parts.join(" and "), (msgs.size ? "Bindings on a new message keep their actions. " : "") + (nT ? "New target on " + nT + " action(s). " : "")
+  const parts = [], nB = new Set([...msgs, ...tgs]).size; if (nB) parts.push(nB + " controller mapping(s)"); if (nS) parts.push(nS + " Send MIDI action(s)");
+  toast("Replaced " + parts.join(" and "), (msgs.size ? "Mappings on a new message keep their actions. " : "") + (nT ? "New target on " + nT + " action(s). " : "")
     + (plan.skipped ? plan.skipped + " custom message(s) kept their channel and number. " : "")
     + (glob.length ? "Global profile changes are in the Changes list; they are written when you save. " : "")
-    + (nS || msgs.size || nT > glob.length ? "Saved as drafts. Apply them (\"Apply all drafts\"), then save. " : "") + "One Ctrl+Z undoes it.");
+    + (nS || msgs.size || nT > glob.length ? "Saved as drafts. Use Apply to draft (top row), then save. " : "") + "Ctrl+Z = undo");
   closeModal();
 }
 
@@ -1868,7 +1969,7 @@ const FR_NEW_P = {"Group Mixer Solo":{"All Channels":false}};          // what L
 function frTokKind(a, r, tok){                                        // the catalog's target kind of one target
   const k = kindOf({act:a.act, rname:a.rname, p:a.p, subj:tok}, r), m = String(tok).match(/^#(\w+)(?::(.*))?$/);
   if (!m || (r && r.target_kinds.join() == "midi_send_target") || k == "midi_destination") return k;
-  const o = mo(m[1]), own = m[2] !== undefined && m[2] !== "AUDIO" && !/^Send \d+$/.test(m[2]);   // "#id:name" = a parameter of the plugin
+  const o = mo(m[1]), own = m[2] !== undefined && m[2] !== "AUDIO" && !teSendOf(m[2]);   // "#id:name" = a parameter of the plugin
   if (o) return o.t == "Group" ? "color_specific" : o.t == "AudioBus" || o.t == "MasterOutputChannel" ? "bus" : o.t == "HardwareAudioSource" ? "audio_source"
     : o.t == "PluginAudioSource" ? (own ? "audio_source_parameter" : "audio_source") : o.t == "Effect" ? (own ? "effect_parameter" : "effect")
     : o.t == "KeyboardMIDISource" ? "midi_keyboard" : "midi_source";
@@ -1894,23 +1995,25 @@ function frNewAction(a, r2, g){                                       // {na, lo
   const p1 = a.p || {}, p = {}, d1 = r1 ? teDirOf(a, r1) : null, d2 = teDirOf({act:id, p:{}}, r2), used = new Set(["Message Is Custom"]);
   const old = r1 ? teOptFields(a, r1, g).specs : [];
   const next = teOptFields({act:id, rname:r2.name, subj:a.subj, t:a.t, p:clone(p1), x:clone(a.x || {}), o:{}}, r2, g).specs;
-  let keepX = false;
+  const keepX = new Set();                                            // which ranges of the old action the new one has
   if (d1 && d1.key){                                                  // the direction
     used.add(d1.key);
     const code = d1.code == null ? 0 : d1.code, key = d2 && (d2.key || "Type");
-    if (d2 && (code !== 3 || teFollows(g))){ if (d1.code != null) p[key] = d1.code; }
+    const swap = d2 && d1.d && d2.d && [TE_DIR.mute, TE_DIR.unmute].indexOf(d1.d) >= 0 && [TE_DIR.mute, TE_DIR.unmute].indexOf(d2.d) >= 0 && d1.d !== d2.d;   // mute stays mute
+    if (d2 && (code !== 3 || teFollows(g))){ if (d1.code != null) p[key] = swap ? ({1: 2, 2: 1})[d1.code] || d1.code : d1.code; }
     else if (code) lost.push(teTypeWords(d1)[code] || "Action");
   }
   if (teSIsAdjust(r1) && p1.Action !== undefined){ used.add("Action"); if (teSIsAdjust(r2)) p.Action = p1.Action; else if (p1.Action) lost.push("Action"); }
   old.forEach(s=>{
-    const keys = s.ctl.map(c=>c.k == "vr" ? "Value Range" : c.key).filter(k=>!used.has(k) && (k == "Value Range" ? !!a.x : p1[k] !== undefined));
+    const inX = k=>k == "Value Range" || k == "Range";   // c.raw: the stored key(s) behind a control with a way of writing of its own
+    const keys = [].concat(...s.ctl.map(c=>c.k == "vr" ? "Value Range" : c.raw || c.key)).filter((k, i, l)=>l.indexOf(k) == i && !used.has(k) && (inX(k) ? !!(a.x && a.x[k]) : p1[k] !== undefined));
     if (!keys.length) return;
     const t = next.find(y=>y.label === s.label);
     keys.forEach(k=>{
       used.add(k);
-      if (k == "Value Range"){ if (t) keepX = true; else lost.push(s.label); return; }
-      let ok = !!t && t.ctl.some(c=>c.key === k);
-      if (ok && k == "Parameter"){ const q = teOptPs(r2).find(x=>/^Parameter/.test(x.file_key || "")), v = q && q.values || []; ok = v.indexOf(p1[k]) >= 0 || (v.indexOf("Send N") >= 0 && /^Send \d+$/.test(p1[k])); }
+      if (inX(k)){ if (t) keepX.add(k); else lost.push(s.label); return; }
+      let ok = !!t && t.ctl.some(c=>[].concat(c.raw || c.key).indexOf(k) >= 0);
+      if (ok && k == "Parameter"){ const q = teOptPs(r2).find(x=>/^Parameter/.test(x.file_key || "")), v = q && q.values || []; ok = v.indexOf(p1[k]) >= 0 || (v.indexOf("Send N") >= 0 && !!teSendOf(p1[k])); }
       if (ok) p[k] = clone(p1[k]); else if (p1[k] !== false) lost.push(s.label);
     });
   });
@@ -1919,7 +2022,7 @@ function frNewAction(a, r2, g){                                       // {na, lo
   Object.assign(p, Object.assign({}, FR_NEW_P[id] || {}, p));
   (r2.parameters || []).forEach(q=>{ if (q.file_key == "Parameter" && q.values && q.values.length && !p.Parameter && q.values[0] != "Send N") p.Parameter = q.values[0]; });
   na.act = id; na.p = p;
-  if (!keepX) delete na.x;
+  if (na.x){ ["Value Range", "Range"].forEach(k=>{ if (!keepX.has(k)) delete na.x[k]; }); if (!Object.keys(na.x).length) delete na.x; }   // delay and quantization belong to every action
   delete na.midi;
   if (na.o){ const names = new Set((r2.parameters || []).map(q=>q.name)); Object.keys(na.o).forEach(k=>{ if (!names.has(k)) delete na.o[k]; }); }
   teProfCtx(na);
@@ -1982,10 +2085,11 @@ function frActFill(){                                                 // (re)bui
     if (e.dataset && e.dataset.mixed) e.indeterminate = true;
     const read = ()=>{ const v = frFieldRead(e, f, u, set[l]); if (v === null) delete set[l]; else set[l] = v; frDraw(); };
     e.onchange = read;
+    const num = f.type == "quant" && $("frna" + n + "n"); if (num) num.onchange = read;
     if (u) u.onchange = ()=>{ if (e.value !== "") read(); }; });
 }
 function frAct(r){ const L = draftOf(r.uid), B = L && L[r.bi]; return B && B.a && B.a[r.ai] || null; }
-const frClean = l=>String(l).replace(/^⚠ /, "").replace(/ \((nothing stored|likely)\)$/, "");
+const frClean = l=>String(l).replace(/^⚠ /, "").replace(/ \(nothing stored\)$/, "");
 const frNumText = v=>v === null || v === -Infinity ? "−∞" : String(Math.round(v * 10000) / 10000);
 function frSendMissing(a, n){                                         // the target strips of an action that have no send slot n
   return teSendStrips(a).filter(id=>{ const o = mo(id); return o && STRIP_T.indexOf(o.t) >= 0 && !(o.sends || [])[n - 1]; }).map(id=>mxName(id));
@@ -1994,22 +2098,31 @@ const frRampText = (d, u)=>frNumText(+d) + (+u === 1 && u !== "" && u !== undefi
 const frListText = l=>!l.length ? "(empty)" : l.slice(0, 2).join(", ") + (l.length > 2 ? " +" + (l.length - 2) : "");
 function frSpecField(a, s){                                           // one field of the action card
   const c = s.ctl[0], F = {label:s.label, ctl:c, same:v=>v === F.id};
-  if (s.ctl.length == 2){                                             // Ramp: a time and its unit
+  if (String(c.key).indexOf("@q|") === 0) return frQuantField(F, s);
+  if (s.ctl.length == 2 && c.key == "Ramp Duration"){                 // Ramp: a time and its unit
     const d = c.cur, u = s.ctl[1].cur;
     Object.assign(F, {type:"ramp", unit:s.ctl[1], id:typeof d == "number" ? d + "|" + (u === undefined ? "" : u) : "",
       text:typeof d == "number" ? frRampText(d, u) : "none",
       apply:(x, v)=>{ const p = String(v).split("|"); teOptWrite(x, "Ramp Duration", "n", {value:p[0]});
         if (p[0] !== "" && p[1] !== undefined && p[1] !== "") teOptWrite(x, "Ramp Unit", "j", {value:p[1]}); }});
     return F; }
+  if (s.ctl.length == 2 && c.k == "num" && s.ctl[1].k == "sel"){     // another length and its unit (delay, quantization of the action, count in)
+    const uc = s.ctl[1], d = c.cur, units = uc.opts.map(o=>[String(JSON.parse(o[0])), o[1], o[0]]), cu = String(uc.cur);
+    const unit = units.find(u=>u[0] === cu) || units[0];
+    Object.assign(F, {type:"ramp", unit:uc, units:units, id:typeof d == "number" ? d + "|" + unit[0] : "", text:typeof d == "number" ? frNumText(d) + " " + unit[1] : "none",
+      apply:(x, v)=>{ const p = String(v).split("|"), u = units.find(y=>y[0] === p[1]);
+        teOptWrite(x, c.key, "n", {value:p[0]});
+        if (p[0] !== "" && u) teOptWrite(x, uc.key, "j", {value:u[2]}); }});
+    return F; }
   if (c.k == "sel"){
     const cv = c.cur === undefined ? "" : JSON.stringify(c.cur);
     const opts = c.opts.some(o=>o[0] === cv) ? c.opts : [[cv, cv === "" ? "(nothing stored)" : "code " + cv]].concat(c.opts);
     F.type = "sel"; F.choices = opts.map(o=>{ const real = o[0] === "" && c.def !== undefined ? c.def : o[0];
-      let m = null; if (c.key == "Parameter" && real){ try { m = String(JSON.parse(real)).match(/^Send (\d+)$/); } catch (e) {} }
-      return m ? {id:m[0], text:m[0], send:+m[1], names:teSendNames(a, +m[1]), v:o[0], at:o[0]} : {id:frClean(o[1]), text:frClean(o[1]), v:o[0], at:o[0], kept:/^⚠ /.test(o[1])}; });
+      let m = null; if (c.key == "Parameter" && real){ try { m = teSendOf(JSON.parse(real)); } catch (e) {} }
+      return m ? {id:"Send " + m.n, text:"Send " + m.n, send:m.n, names:teSendNames(a, m.n), v:o[0], at:o[0]} : {id:frClean(o[1]), text:frClean(o[1]), v:o[0], at:o[0], kept:/^⚠ /.test(o[1])}; });
     const cur = F.choices.find(x=>x.at === cv);
     F.id = cur.id; F.text = frChoiceText(cur);
-    F.why = v=>{ const m = String(v).match(/^Send (\d+)$/); if (c.key == "Parameter" && m){ const no = frSendMissing(a, +m[1]); if (no.length) return "no send " + m[1] + " on " + no.join(", "); }
+    F.why = v=>{ const m = teSendOf(v); if (c.key == "Parameter" && m){ const no = frSendMissing(a, m.n); if (no.length) return "no send " + m.n + " on " + no.join(", "); }
       return F.choices.some(x=>x.id === v) ? "" : "not a choice here"; };
     F.apply = (x, v)=>{ const n = F.choices.find(y=>y.id === v); teOptWrite(x, c.key, "j", {value:n.v}); };
     return F; }
@@ -2028,6 +2141,18 @@ function frSpecField(a, s){                                           // one fie
   }
   F.apply = (x, v)=>teOptWrite(x, c.key, c.k == "vr" ? "vr" : c.ty, {value:v});
   return F;
+}
+function frQuantField(F, s){                                         // a quantization: a choice, and for "Custom" the length in beats or bars; value "Custom|2|bars"
+  const c = s.ctl[0], [, key, bars] = c.key.split("|"), inBars = bars == "1";
+  const cv = c.cur === undefined ? "" : JSON.stringify(c.cur);
+  const choices = c.opts.map(o=>({id:o[1], text:o[1], v:o[0]}));
+  let cur = choices.find(x=>x.v === cv); if (!cur) choices.unshift(cur = {id:"code " + cv, text:"code " + cv, v:cv});
+  const len = s.ctl.length == 3 ? {n:s.ctl[1].cur, unit:s.ctl[2].cur} : null, parts = v=>String(v).split("|");
+  return Object.assign(F, {type:"quant", choices:choices, id:len ? "Custom|" + len.n + "|" + len.unit : cur.id, text:len ? (len.n + " " + len.unit).replace(/^1 (beat|bar)s$/, "1 $1") : cur.text,
+    same:v=>{ const p = parts(v); return !len || p[0] != "Custom" ? v === F.id : p.length < 2 || teLenStore(+p[1], p[2], inBars) === teLenStore(len.n, len.unit, inBars); },
+    why:v=>{ const p = parts(v); return !choices.some(x=>x.id === p[0]) ? "not a choice here" : p.length > 1 && !(Number(p[1]) > 0) ? "not a value" : ""; },
+    apply:(x, v)=>{ const p = parts(v); teOptWrite(x, c.key, "j", {value:choices.find(y=>y.id === p[0]).v});
+      if (p.length > 1) x.p[key] = teLenStore(+p[1], p[2], inBars); }});
 }
 function frRawField(a, k){                                            // a box of "Raw values in the file"
   const v = (a.p || {})[k], named = typeof v == "number" && teTypeRaw(a, k, v);
@@ -2069,9 +2194,9 @@ function frParamField(a){                                             // the par
   const toks = String(a.subj || "").split(",").map(t=>t.trim()).filter(Boolean).map(frTokOf);
   if (!toks.length || toks.some(t=>!t || t.p == null || t.p === "AUDIO")) return null;
   const names = [...new Set(toks.map(t=>t.p))], known = id=>fxKnownParams("#" + id, "subj", {name:"", olds:[]});
-  const F = {label:"Plugin parameter", type:"par", id:names.join(", "), text:names.map(fxParLabel).join(", "), known:[...new Set([].concat(...toks.map(t=>known(t.id))))]};
+  const F = {label:"Plugin parameter", type:"par", id:names.join(", "), of:toks.map(t=>t.id), text:names.map(n=>fxParLabel(n, toks.map(t=>t.id))).join(", "), known:[...new Set([].concat(...toks.map(t=>known(t.id))))]};
   F.same = v=>v.toLowerCase() === F.id.toLowerCase();
-  F.why = v=>{ for (const t of toks){ const k = known(t.id); if (k.length && !k.some(n=>n.toLowerCase() == v.toLowerCase())) return fxName(t.id) + fxLetter(t.id) + " has no parameter " + fxParLabel(v); } return ""; };
+  F.why = v=>{ for (const t of toks){ const k = known(t.id); if (k.length && !k.some(n=>n.toLowerCase() == v.toLowerCase())) return fxName(t.id) + fxLetter(t.id) + " has no parameter " + fxParLabel(v, t.id); } return ""; };
   F.apply = (x, v)=>{ x.subj = [...new Set(toks.map(t=>"#" + t.id + ":" + (known(t.id).find(n=>n.toLowerCase() == v.toLowerCase()) || v)))].join(","); };
   return F;
 }
@@ -2079,7 +2204,8 @@ function frFieldsOf(r){                                               // {label:
   if (r.of) return r.of;
   const a = frAct(r), out = {}; if (!a) return r.of = out;
   const rr = resolveR(a), put = f=>{ let l = f.label; while (out[l]) l += " (raw)"; f.label = l; out[l] = f; };
-  if (rr) teOptFields(a, rr, r.g).specs.forEach(s=>{ const f = frSpecField(a, s); f.donor = / Quantization \(number\)$|\(code\)$/.test(s.label); put(f); });
+  // delay, quantization of the action and count-in are offered also where nothing is stored yet (F.always)
+  if (rr) teOptFields(a, rr, r.g).specs.forEach(s=>{ const f = frSpecField(a, s); if (/^@(aq|dl|ln)/.test(s.ctl[0].key || "")) f.always = true; f.donor = / Quantization \(number\)$|\(code\)$/.test(s.label); put(f); });
   if (a.act == "Send MIDI") frMidFields(a).forEach(put);
   if (a.act == "Switch Control Profile"){
     const off = teProfState(a).off.slice().sort(teProfCmp);
@@ -2108,7 +2234,7 @@ function frChoices(label){                                            // every c
   const m = new Map();
   frOptRows().forEach(r=>{ const f = frFieldsOf(r)[label]; if (!f) return;
     const add = c=>{ let x = m.get(c.id); if (!x) m.set(c.id, x = {id:c.id, text:c.text, send:c.send, names:[], kept:true}); if (!c.kept) x.kept = false; (c.names || []).forEach(n=>{ if (x.names.indexOf(n) < 0) x.names.push(n); }); };
-    if (f.type == "sel") f.choices.forEach(add);
+    if (f.type == "sel" || f.type == "quant") f.choices.forEach(add);
     else if (f.words) f.words.forEach((w, i)=>add({id:String(i), text:w})); });
   return [...m.values()].sort((a, b)=>(a.send || 0) - (b.send || 0));
 }
@@ -2119,7 +2245,7 @@ function frValues(label){                                             // [{id, t
   return [...m.values()].sort((a, b)=>b.n - a.n || (a.text < b.text ? -1 : 1));
 }
 function frStored(f){ return !!f && (f.type == "ramp" ? String(f.id).split("|")[0] !== "" : f.id !== "" && f.text !== "none"); }   // the action holds a value here
-function frValOk(r){ if (FR.type != "action" || !FR.aopt) return true; const f = frFieldsOf(r)[FR.aopt]; return frStored(f) && (!FR.aval || "v:" + f.id === FR.aval); }
+function frValOk(r){ if (FR.type != "action" || !FR.aopt) return true; const f = frFieldsOf(r)[FR.aopt]; return !!f && (f.always || frStored(f)) && (!FR.aval || "v:" + f.id === FR.aval); }
 function frOptFix(){                                                  // after a new search: drop an option / value the hits no longer have
   if (FR.type != "action") return;
   if (FR.aopt && frOptLabels().indexOf(FR.aopt) < 0){ FR.aopt = ""; FR.aval = ""; FR.oval = null; }
@@ -2145,9 +2271,9 @@ function frOptPlan(){                                                 // {by: {r
       if (!x.why){ const a = clone(frAct(r)); f.apply(a, nv);
         if (JSON.stringify(a) === JSON.stringify(frAct(r))) x.why = "stays as it is";
         else { x.a = a; const c = ch.find(y=>y.id === nv);
-          x.neu = f.type == "bool" ? (nv === "true" ? "on" : "off") : f.type == "ramp" ? (nv.split("|")[0] === "" ? "none" : frRampText(nv.split("|")[0], nv.split("|")[1]))
+          x.neu = f.type == "quant" && nv.indexOf("|") > 0 ? nv.split("|").slice(1).join(" ").replace(/^1 (beat|bar)s$/, "1 $1") : f.type == "bool" ? (nv === "true" ? "on" : "off") : f.type == "ramp" ? (nv.split("|")[0] === "" ? "none" : f.units ? nv.split("|")[0] + " " + (f.units.find(u=>u[0] === nv.split("|")[1]) || f.units[0])[1] : frRampText(nv.split("|")[0], nv.split("|")[1]))
             : c ? frChoiceText(f.type == "sel" ? Object.assign({}, c, {names:(f.choices.find(y=>y.id === nv) || c).names || c.names}) : c) : f.type == "off" ? (nv ? nv.split("\n").join(", ") : "none")
-            : f.type == "list" ? frListText(nv ? nv.split("\n") : []) : f.type == "par" ? fxParLabel(nv) : TE_VAL[f.ty] && TE_VAL[f.ty].parse(nv) !== undefined ? TE_VAL[f.ty].text(TE_VAL[f.ty].parse(nv)) : String(nv);
+            : f.type == "list" ? frListText(nv ? nv.split("\n") : []) : f.type == "par" ? fxParLabel(nv, f.of) : TE_VAL[f.ty] && TE_VAL[f.ty].parse(nv) !== undefined ? TE_VAL[f.ty].text(TE_VAL[f.ty].parse(nv)) : String(nv);
           if (FR.tick.has(i)) out.n++; } } }
     if (x.why && FR.tick.has(i) && nv !== null && nv !== undefined) out.skip++; });
   return out;
@@ -2156,11 +2282,18 @@ function frFieldCtl(id, f, cur, choices, first){                      // the con
   const has = cur !== null && cur !== undefined;
   const sel = (opts)=>'<select id="' + id + '" style="' + FR_SELCSS + '"><option value="">' + first + '</option>'
     + opts.map(o=>'<option value="v:' + esc(o[0]) + '"' + (has && String(cur) === String(o[0]) ? " selected" : "") + '>' + esc(o[1]) + '</option>').join("") + '</select>';
-  if (f.type == "sel" || (f.type == "raw" && f.words)) return sel(choices.map(c=>[c.id, frChoiceText(c)]));
+  if (f.type == "quant"){ const p = has ? String(cur).split("|") : [""], custom = p[0] == "Custom";
+    const h = '<select id="' + id + '"' + (custom ? ' data-custom="1"' : "") + ' style="' + FR_SELCSS + '"><option value="">' + first + '</option>'
+      + choices.map(c=>'<option value="v:' + esc(c.id) + '"' + (has && p[0] === c.id ? " selected" : "") + '>' + esc(c.text) + '</option>').join("") + '</select>';
+    return !custom ? h : '<span class="orow">' + h + teCtl(teNumC("v", p[1] === undefined ? 1 : p[1] === "" ? undefined : +p[1])).replace("<input", '<input id="' + id + 'n" style="' + FR_SELCSS + ';width:90px"')
+      + teCtl(teSel("u", TE_UNITS, p[2] || "bars")).replace("<select", '<select id="' + id + 'u" style="' + FR_SELCSS + ';width:90px"') + '</span>'; }
+  if (f.type == "sel" || (f.type == "raw" && f.words)){ const h = sel(choices.map(c=>[c.id, frChoiceText(c)]));
+    return /parameter/i.test(f.label) ? h.replace("<select", '<select data-tl="par"') : h; }
   if (f.type == "bool" || (f.type == "raw" && f.ty == "b")) return teCtl({k:"bool", key:"v", cur:cur === "true"}).replace("<input", '<input id="' + id + '"' + (has ? "" : ' data-mixed="1"'));
-  if (f.type == "ramp"){ const p = has && cur !== "" ? String(cur).split("|") : ["", "1"];
+  if (f.type == "ramp"){ const p = has && cur !== "" ? String(cur).split("|") : ["", f.units ? f.units[0][0] : "1"];
+    const us = f.units ? teSel("u", f.units.map(u=>[JSON.stringify(u[0]), u[1]]), p[1]) : teSel("u", [["1", "beats"], ["0", "seconds"]], p[1] === "0" ? 0 : 1);
     return '<span class="orow">' + teCtl(teNumC("v", p[0] === "" ? undefined : +p[0], "none")).replace("<input", '<input id="' + id + '"')
-      + teCtl(teSel("u", [["1", "beats"], ["0", "seconds"]], p[1] === "0" ? 0 : 1)).replace("<select", '<select id="' + id + 'u"') + '</span>'; }
+      + teCtl(us).replace("<select", '<select id="' + id + 'u"') + '</span>'; }
   if (f.type == "list") return teCtl({k:"list", key:"List", cur:has && cur !== "" ? String(cur).split("\n") : []}).replace("<textarea", '<textarea id="' + id + '" style="width:100%"');
   const num = (f.type == "num" && !TE_VAL[f.ty]) || f.ty == "n";
   const box = '<input type="' + (num ? "number" : "text") + '" step="any" id="' + id + '" value="' + esc(has ? cur : "") + '" style="' + FR_SELCSS + '">';
@@ -2169,6 +2302,10 @@ function frFieldCtl(id, f, cur, choices, first){                      // the con
 function frFieldRead(e, f, unit, prev){                               // the value a control holds now (null: nothing picked)
   if (f.type == "bool" || (f.type == "raw" && f.ty == "b" && !f.words)) return e.checked ? "true" : "false";
   if (f.type == "ramp") return e.value === "" && !prev ? null : e.value + "|" + String((unit || {}).value || "1").replace(/^"|"$/g, "");
+  if (f.type == "quant"){ const v = e.value === "" ? null : e.value.slice(2);
+    if (v !== "Custom") return v;
+    if (!(e.dataset && e.dataset.custom)) return "Custom|1|bars";   // just picked: the length shows next, one bar first
+    return "Custom|" + String(document.getElementById(e.id + "n").value).trim() + "|" + String((unit || {}).value || "bars").replace(/^"|"$/g, ""); }
   if (f.type == "sel" || f.words) return e.value === "" ? null : e.value.slice(2);
   if (f.type == "list") return String(e.value).split(/\r?\n/).map(s=>s.trim()).filter(Boolean).join("\n");
   return String(e.value).trim() === "" ? null : String(e.value).trim();
@@ -2185,7 +2322,7 @@ function frOptControl(label){                                         // the con
   const ids = [...new Set(rows.map(r=>frFieldsOf(r)[label].id))], cur = has ? v : ids.length == 1 ? ids[0] : null;
   if (f.type == "off"){ const on = has && v ? String(v).split("\n") : [], names = (RT.profiles || []).slice();
     return '<div class="plist short">' + names.map(n=>'<label class="pitem"><input type="checkbox" data-frof="' + esc(n) + '"' + (on.indexOf(n) >= 0 ? " checked" : "") + '>' + esc(n) + '</label>').join("") + '</div>'; }
-  const picks = f.type == "sel" || f.words, bool = f.type == "bool" || (f.type == "raw" && f.ty == "b" && !f.words);
+  const picks = f.type == "sel" || f.type == "quant" || f.words, bool = f.type == "bool" || (f.type == "raw" && f.ty == "b" && !f.words);
   return frFieldCtl("frov", f, bool ? cur : has ? v : null, picks ? frChoices(label).filter(c=>!c.kept) : [], "- pick one -");
 }
 function frOptFill(){                                                 // (re)build the new value of the option and wire it
@@ -2199,6 +2336,7 @@ function frOptFill(){                                                 // (re)bui
   const read = ()=>frFieldRead(e, first, $("frovu"), FR.oval);
   e.onchange = ()=>{ FR.oval = read(); frDraw(); };
   const u = $("frovu"); if (u) u.onchange = ()=>{ if (e.value !== "") FR.oval = read(); frDraw(); };
+  const num = first.type == "quant" && $("frovn"); if (num) num.onchange = e.onchange;
 }
 function frOptApply(){
   const P = frOptPlan(); if (!P.n) return;
@@ -2206,6 +2344,6 @@ function frOptApply(){
   const label = FR.aopt;
   commit(()=>{ E.drafts = E.drafts || {};
     Object.keys(per).forEach(uid=>{ const L = clone(draftOf(uid)); per[uid].forEach(x=>{ L[x.r.bi].a[x.r.ai] = x.a; }); E.drafts[uid] = L; }); });
-  toast("Set " + label + " on " + P.n + " action(s)", Object.keys(per).length + " widget(s)" + (P.skip ? ", " + P.skip + " left as they are" : "") + ". Saved as drafts. One Ctrl+Z undoes it.");
+  toast("Set " + label + " on " + P.n + " action(s)", Object.keys(per).length + " widget(s)" + (P.skip ? ", " + P.skip + " left as they are" : "") + ". Saved as drafts. Ctrl+Z = undo");
   closeModal();
 }

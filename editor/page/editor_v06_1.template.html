@@ -36,7 +36,12 @@ body.mixon #mixer{display:flex}
 .strip.sel{background:#0f1b1d;box-shadow:inset 0 0 0 1px var(--acc)}
 .strip.dropon,.cell.dropon{box-shadow:inset 0 0 0 2px var(--act)}
 .sth{position:relative;height:30px;display:flex;align-items:center;gap:3px;padding:2px 4px;font-size:11px;cursor:grab;border-bottom:1px solid #1a1a20;overflow:hidden}
-.sth em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.sth em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;min-width:0}
+/* a long strip / effect name is cut in the middle: the head gives way, the end (letter, Keys, Control) stays */
+.sth em.mid,.fx .mid{display:flex;min-width:0;overflow:hidden}
+.mid .nh{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+.mid .nt{flex:none;white-space:pre}
+.fx .mid{flex:none;max-width:calc(100% - 14px)}   /* the name first; the badges get what is left */
 .sth .cbar{position:absolute;left:0;right:0;top:0;height:4px;background:var(--sc)}
 .sth .mk{position:static;margin:0 0 0 auto;flex:none}
 .cell{border-bottom:1px solid #15151a;padding:2px 3px;overflow:hidden;display:flex;flex-direction:column;gap:2px;position:relative}
@@ -45,17 +50,17 @@ body.mixon #mixer{display:flex}
 .cell.coll,.mxrowhdr .rh_.coll{flex:0 0 12px !important;height:12px;padding:0 3px}
 .cell .dotc{width:5px;height:5px;border-radius:50%;background:#888;margin:3px auto}
 .cell{overflow-y:auto;scrollbar-width:none}
-.cell .add{position:sticky;bottom:0;align-self:flex-end;background:#15151b;border:1px solid #333;color:#888;border-radius:4px;font-size:11px;line-height:12px;padding:0 4px;cursor:pointer;margin-top:auto}
+.cell .add{position:sticky;bottom:0;align-self:flex-end;flex:none;width:20px;height:20px;background:#15151b;border:1px solid #444;color:#aaa;border-radius:4px;font-size:13px;line-height:18px;padding:0;cursor:pointer;margin-top:auto}
 .cell .add:hover{color:#000;background:var(--acc)}
-.fx{font-size:10px;background:#18122a;border:1px solid #3d2e6a;border-radius:4px;padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;flex:none}
-.fx.off{opacity:.45;text-decoration:line-through}
+.fx{display:flex;align-items:center;overflow:clip;overflow-clip-margin:4px;font-size:11px;line-height:13px;background:#18122a;border:1px solid #3d2e6a;border-radius:4px;padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;flex:none}
+.fx.off{color:#9a9aa6;background:#101014;text-decoration:line-through}
 .fx.sel,.chipx.sel,.snd.sel{outline:1px solid var(--acc)}
 .fx i{font-style:normal;margin-left:2px;color:#ffcf80}
 .chipx{font-size:10px;border:1px solid #444;border-left-width:3px;border-radius:4px;padding:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;flex:none;color:#ccc}
 .chipx.off{opacity:.4}
 .snd{display:flex;align-items:center;gap:2px;font-size:10px;cursor:ns-resize;flex:none}
-.snd .sgrip{cursor:grab;color:#555;font-style:normal;padding:0 1px}.snd .sgrip:hover{color:#fff}
-.snd .sno{font-style:normal;color:#666;font-size:9px;min-width:9px}
+.snd .sgrip{cursor:grab;color:#8a8a96;font-style:normal;font-size:11px;line-height:13px;padding:0 1px}.snd .sgrip:hover{color:#fff}
+.snd .sno{font-style:normal;color:#9494a0;font-size:11px;line-height:13px;min-width:9px}
 .snd svg{width:16px;height:16px;flex:none;transform:rotate(-90deg)}
 .snd .bg{fill:none;stroke:#333;stroke-width:3}
 .snd .v{fill:none;stroke:var(--acc);stroke-width:3}
@@ -63,7 +68,7 @@ body.mixon #mixer{display:flex}
 .bal{position:relative;height:16px;margin:3px 2px;border:1px solid #333;border-radius:8px;cursor:ew-resize}
 .bal i{position:absolute;top:2px;width:3px;height:10px;margin-left:-1px;background:var(--sc)}
 .bal span{position:absolute;inset:0;text-align:center;font-size:9px;line-height:14px;color:#999}
-.vel{font-size:9px;color:#555;text-align:center;margin-top:5px}
+.vel{font-size:11px;color:#8a8a96;text-align:center;margin-top:5px}
 .r_fad{flex-direction:row;align-items:stretch;gap:3px;padding:4px 4px 2px}
 .fad{flex:1;display:flex;gap:4px;cursor:ns-resize}
 .meter{width:5px;background:#111;border-radius:2px;position:relative;overflow:hidden}
@@ -108,18 +113,17 @@ body.setup #main{grid-template-columns:1fr 350px 64px}
 .gchip.on{background:var(--act);color:#000;border-color:var(--act);font-weight:600}
 .gchip i{font-style:normal;opacity:.7;margin-left:3px}
 .gchip.new{border-style:dashed}
-#pbody #addg{width:auto;margin-left:2px}
+#pbody #addg{width:auto;max-width:100%;margin-left:2px}
 .mgrow{display:flex;gap:6px}
 #pbody .mgrow select{flex:1 1 0;width:0;min-width:0}
 .acard{border:1px solid #2a2a33;border-left:3px solid var(--act);border-radius:6px;padding:8px;margin-bottom:8px;background:#0a0a0e}
 .acard.ghost{border-left-color:var(--ghost)}
-.acard.untested{border-left-color:var(--warn)}
 .acard .ah{display:flex;gap:6px;align-items:center}
 .acard .ah b{color:var(--act);min-width:14px}
 .acard .ah select{flex:1}
 .acard label{display:block;font-size:11px;color:var(--dim);margin-top:6px}
 .ab{display:flex;gap:2px}
-.ab button{background:none;border:1px solid #333;color:#aaa;border-radius:4px;padding:1px 5px;cursor:pointer;font-size:12px}
+.ab button{background:none;border:1px solid #333;color:#aaa;border-radius:4px;padding:1px 5px;min-width:22px;min-height:22px;cursor:pointer;font-size:12px}
 .ab button:hover{border-color:#888;color:#fff}
 .warnl{color:#ffcf80;font-size:11px;margin-top:4px}
 .ghostl{color:#ff8a8a;font-size:11px;margin-top:4px}
@@ -136,7 +140,7 @@ body.setup #main{grid-template-columns:1fr 350px 64px}
 .dbs b{position:absolute;left:calc(8px + (100% - 16px) * .714286);top:0;bottom:0;width:1px;background:#bbb;pointer-events:none}   /* 0 dB on −60 … +24 */
 .dbs.empty input::-webkit-slider-thumb{opacity:0}
 .prow .dbf span{overflow:visible;white-space:normal}
-.midi{display:grid;grid-template-columns:1.4fr .7fr .8fr .8fr;gap:4px;margin-top:4px}
+.midi{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(62px,.8fr));gap:4px;margin-top:4px}
 .midi label{margin:0}
 .chg.act{border-left:3px solid var(--act)}
 .tsum{font-size:12px;color:#ddd;margin-top:4px;display:flex;gap:6px;align-items:center;justify-content:space-between}
@@ -181,11 +185,11 @@ body.setup #canvas{background-image:linear-gradient(to right,#1a1a22 1px,transpa
 #pagebar button.on{border-color:#fff;filter:none}
 #pagebar button i{position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--acc);display:none}
 #pagebar button.dirty i{display:block}
-#pagebar button u.selcnt{position:absolute;bottom:-3px;right:-3px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--act);color:#fff;font:700 10px/16px 'Segoe UI',system-ui,sans-serif;text-decoration:none;text-align:center;filter:none}
+#pagebar button u.selcnt{position:absolute;bottom:-3px;right:-3px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--act);color:#000;font:700 11px/16px 'Segoe UI',system-ui,sans-serif;text-decoration:none;text-align:center;filter:none}
 #panel{display:none;border-left:1px solid #1a1a20;background:var(--panel);min-height:0;overflow:hidden;flex-direction:column}
 body.setup #panel{display:flex}
 #tabs{display:flex;border-bottom:1px solid #222}
-#tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:#999;padding:9px;font-size:13px;cursor:pointer}
+#tabs button{flex:1 1 auto;background:none;border:0;border-bottom:2px solid transparent;color:#999;padding:9px 3px;font-size:13px;cursor:pointer;white-space:nowrap}
 #tabs button.on{color:#fff;border-bottom-color:var(--acc)}
 #pbody{flex:1;overflow:auto;padding:12px;font-size:13px}
 #pbody h4{margin:0 0 2px;font-size:16px}
@@ -267,7 +271,7 @@ body.setup .w{cursor:move;transition:none}
 .prob .pb{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .prob .pk{font-size:12px;color:#9fd0ff;margin:2px 0}
 .prob .pkin{gap:4px;margin-top:4px} .prob .pkin input{flex:1}
-.pnotes{margin:4px 0;font-size:12px;color:var(--dim)} .pnotes summary{cursor:pointer}
+
 .pdots .dot{display:inline-block;width:9px;height:9px;border-radius:50%}
 .pdots{display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;margin-right:6px}
 .pgrp{border-left:2px solid var(--ghost);padding-left:6px;margin:8px 0}
@@ -310,7 +314,9 @@ body.notips #tip, body.dragging #tip{display:none!important}
 #menu .h:hover,#menu .off:hover{background:none;color:var(--dim)}
 #menu .off:hover{color:#555}
 #menu hr{border:0;border-top:1px solid #333;margin:4px 0}
-#toast{position:fixed;left:50%;top:60px;transform:translateX(-50%);background:#1d1d26;border:1px solid var(--acc);border-radius:8px;padding:8px 14px;font-size:13px;max-width:70vw;display:none;z-index:80}
+#toast{position:fixed;left:50%;bottom:48px;transform:translateX(-50%);background:#1d1d26;border:1px solid var(--acc);border-radius:8px;padding:8px 14px;font-size:13px;line-height:1.35;width:max-content;max-width:70vw;max-height:40vh;overflow:auto;display:none;z-index:80}
+body.setup #toast{max-width:min(70vw,max(340px,calc(100vw - 850px)))}   /* clear of the side panel's buttons */
+#menu .mfilter{position:sticky;top:-4px;box-sizing:border-box;width:100%;margin:2px 0;background:#000;border:1px solid #555;border-radius:5px;color:#fff;padding:5px 8px;font:inherit}
 #toast b{display:block;margin-bottom:2px}
 #modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:90}
 #modal .box{background:#121218;border:1px solid #444;border-radius:10px;width:min(640px,92vw);max-height:86vh;overflow:auto;padding:18px 20px;font-size:13px;line-height:1.5}
@@ -355,9 +361,9 @@ select.spguess{font-style:italic;color:#bbb !important}
   <div id="main">
     <div id="mixer">
     <div id="mxbar"><b>🎚 Mixer</b><span id="mxinfo"></span><button class="tb tbs" id="mxadd">＋ Add ▾</button><button class="tb tbs" id="mxmode" title="Simple = levels, balance, mute, solo only (like Loopy)">Extended ▾</button>
-      <label title="What happens to actions on &quot;Send N&quot; when send slots change (drag, paste send order)">Send moves: <select id="mxrule" style="background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px"><option value="A">A · actions keep slot number</option><option value="B">B · actions follow the bus</option></select></label>
+      <label title="What happens to actions on &quot;Send N&quot; when send slots change (drag, paste send order)">Send moves: <select id="mxrule" style="background:#000;color:#ddd;border:1px solid #3a3a44;border-radius:5px;font-size:12px"><option value="A">A · actions keep slot number</option><option value="B" selected>B · actions follow the bus</option></select></label>
       <span class="chip" id="mxsclip" style="display:none;cursor:pointer" title="Click: paste this send order (choose targets + rule)"></span>
-      <label title="Loopy hides colours without clips unless this system setting is on"><input type="checkbox" id="mxempty"> Show empty colour channels</label>
+      <label title="Loopy hides colors without clips unless this system setting is on"><input type="checkbox" id="mxempty"> Show empty color channels</label>
       <span style="margin-left:auto">Ctrl/Shift+click = select several · right-click = Select all … · edits are instant · Ctrl+Z</span><button class="tb tbs" id="mxclose" title="Close mixer (M)">✕ Close</button></div>
     <div id="mxstrips"></div></div>
     <div id="stage"><div id="canvas"></div><div id="marq"></div></div>
@@ -415,10 +421,6 @@ let nameOf = s => s ? (ACT.names[s] || s) : "(no target)";
 const isGhost = s => /⚠/.test(nameOf(s));
 /* what is known about Loopy's files: the open project + lib/loopy_known.json (built from real files by make_known.py) */
 const KNOWN = ACT.known || {actions:[], gestures:{}, seen:{}};
-const actKnown = act => !!ACT.catalog[act] || KNOWN.actions.includes(act);   // the action's name in the file is known
-const gestKnown = (kind, g) => { g = String(g).split("#")[0]; return !!(ACT.gesturesByKind[kind]||{})[g] || (KNOWN.gestures[kind]||[]).includes(g); };   // the gesture's spelling on this widget type is known
-/* An action is stored the same way whatever gesture or widget it sits on, so the two spellings are enough: the pair itself needs no test. */
-function isTested(kind, g, act){ return actKnown(act) && gestKnown(kind, g); }
 let undoS = [], redoS = [], sel = new Set();
 
 function rawOf(uid){ return BYUID[uid] || E.added.find(a=>a.uid===uid) || null; }
@@ -456,7 +458,7 @@ function afterChange(){ [...sel].forEach(u=>{ const it=itemByUid(u); if(!it||(E.
 function colorFor(it){
   if (it.kind=="track" && typeof mxTrackColour=="function"){ const c = mxTrackColour(it); if (c) return c; }
   const g = (it.gestures||[]).join(" ");
-  let m = g.match(/Group (VHS Bass|VHS Pad|VHS Keys|Pads|Keys|Vox|Guit|Lead|Bass|Drums|Perc|SlimAu)/) || g.match(/\((Pads|Keys|Vox|Guit|Lead|Bass|Drums|Perc)\)/);
+  let m = g.match(/(?:Group |colou?r ")(VHS Bass|VHS Pad|VHS Keys|Pads|Keys|Vox|Guit|Lead|Bass|Drums|Perc|SlimAu)/) || g.match(/\((Pads|Keys|Vox|Guit|Lead|Bass|Drums|Perc)\)/);
   if (it.color) return it.color;
   const L = it.label;
   if (GROUP[L]) return GROUP[L];
@@ -790,20 +792,16 @@ function startResize(e){
   }, ()=>{ if (moved){ undoS.push(before); redoS=[]; cleanEdits(); afterChange(); } });
 }
 function startMarquee(e, click){   // click given: the marquee starts only once the pointer is dragged, else it is that click
-  const M=document.getElementById("marq"), r0=stageEl.getBoundingClientRect(), cr=document.getElementById("canvas").getBoundingClientRect();
-  const add = e.shiftKey || e.ctrlKey || e.metaKey, sx=e.clientX, sy=e.clientY, keep = add ? new Set(sel) : new Set();
-  let moved = false;
-  const begin = ()=>{ moved = true; if (!add){ sel.clear(); drawSel(); renderPanel(); } if (click && (tab=="c"||tab=="m")) tab="w"; };
-  if (!click) begin();
-  drag(ev=>{
-    if (!moved){ if (Math.hypot(ev.clientX-sx, ev.clientY-sy) < 4) return; begin(); }
-    const x0=Math.min(sx,ev.clientX), y0=Math.min(sy,ev.clientY), x1=Math.max(sx,ev.clientX), y1=Math.max(sy,ev.clientY);
-    Object.assign(M.style,{display:"block",left:x0-r0.left+"px",top:y0-r0.top+"px",width:x1-x0+"px",height:y1-y0+"px"});
-    const ux0=(x0-cr.left)/U, uy0=(y0-cr.top)/U, ux1=(x1-cr.left)/U, uy1=(y1-cr.top)/U;
-    sel = new Set(keep);
-    itemsOf(cur).forEach(it=>{ const [x,y,w,h]=it.frame; if (x<ux1 && x+w>ux0 && y<uy1 && y+h>uy0) sel.add(it.uid); });
-    drawSel();
-  }, ()=>{ M.style.display="none"; if (!moved) return click(); renderPanel(); });
+  const add = teMqAdd(e), keep = add ? new Set(sel) : new Set();
+  teMarquee(e, {box: document.getElementById("marq"), now: !click, click,   // lib/marquee_page.js
+    begin(){ if (!add){ sel.clear(); drawSel(); renderPanel(); } if (click && (tab=="c"||tab=="m")) tab="w"; },
+    move(r){
+      const u = teMqUnits(r, document.getElementById("canvas"), U);
+      sel = new Set(keep);
+      itemsOf(cur).forEach(it=>{ const [x,y,w,h]=it.frame; if (x<u.x2 && x+w>u.x1 && y<u.y2 && y+h>u.y1) sel.add(it.uid); });
+      drawSel();
+    },
+    end: ()=>renderPanel()});
 }
 
 /* ---------- edit commands ---------- */
@@ -814,7 +812,7 @@ function deleteSel(){
   commit(()=>{ sel.forEach(uid=>{ const it=itemByUid(uid);
     if (it.isNew){ E.added = E.added.filter(a=>a.uid!==uid); delete E.edits[uid]; }
     else { acts += (it.gestures||[]).length; hw += (it.midi||[]).length; setEdit(uid,{deleted:true}); } }); sel.clear(); });
-  toast("Deleted "+n+" widget"+(n>1?"s":""), (acts||hw ? "At Apply this also removes "+acts+" touch action(s) and "+hw+" hardware binding(s). " : "")+"Ctrl+Z = undo.");
+  toast("Deleted "+n+" widget"+(n>1?"s":""), (acts||hw ? "At Apply this also removes "+acts+" touch action(s) and "+hw+" controller mapping(s). " : "")+"Ctrl+Z = undo.");
 }
 function duplicateSel(){
   if (!sel.size) return;
@@ -876,8 +874,11 @@ const SW = swatches();
 let lastPanelUid = null;
 function selHead(items){ const pg = new Set(items.map(i=>i.page)).size; return pg>1 ? items.length+" widgets on "+pg+" pages" : items.length+" widgets selected"; }
 function renderPanel(){
+  const kept = teFocusKeep(); try { teDrawPanel(); } finally { teFocusBack(kept); }
+}
+function teDrawPanel(){
   const one = sel.size==1 ? [...sel][0] : null;
-  if (lastPanelUid && lastPanelUid!==one && E.drafts && E.drafts[lastPanelUid]) toast("Draft not applied", draftName(lastPanelUid)+" still has an action draft. It stays a draft until you Apply it (Changes tab lists all drafts).");
+  if (lastPanelUid && lastPanelUid!==one && E.drafts && E.drafts[lastPanelUid]) toast("Draft not applied", draftName(lastPanelUid)+" still has an action draft. It stays a draft until you use Apply to draft.");
   lastPanelUid = one;
   document.querySelectorAll("#tabs button").forEach(b=>{ b.classList.toggle("on", b.dataset.t==tab); if (b.dataset.t=="c") b.textContent="Changes ("+changes().length+")"; });
   const P = document.getElementById("pbody");
@@ -895,38 +896,38 @@ function renderPanel(){
   if (items.length>1){
     P.innerHTML = `<h4>${selHead(items)}</h4><div class="sub">${esc(items.slice(0,6).map(i=>i.label||KINDNAME[i.kind]).join(", "))}${items.length>6?" …":""}</div>
       ${wMultiFields(items)}
-      ${items.some(i=>i.kind=="track")?`<div class="k">Colour group of the ${items.filter(i=>i.kind=="track").length} selected clip(s)</div>${colourPaletteUI(items.filter(i=>i.kind=="track"))}`:""}
-      ${items.some(i=>i.kind!="track")?`<div class="k">Widget colour (${items.filter(i=>i.kind!="track").length} widget(s)) · editor extra${wMixed(items.filter(i=>i.kind!="track").map(i=>colorFor(i).toLowerCase()))}</div><div class="hint" style="font-size:11px">Loopy can't recolour several widgets at once; the editor can.</div><div class="colrow"><input type="color" id="fcol" value="${colorFor(items.find(i=>i.kind!="track")).toLowerCase()}"></div><div class="sw" id="fsw"></div>`:""}
-      <div class="hint" style="margin-top:8px">Move: drag any of them, or arrow keys.<br>Resize as a group: drag the white corner of the dashed box. The group box snaps to 0.25 (Alt = free); everything inside scales evenly. Hold Shift to keep proportions (round clips stay round).</div>
+      ${items.some(i=>i.kind=="track")?`<div class="k">Color group of the ${items.filter(i=>i.kind=="track").length} selected clip(s)</div>${colourPaletteUI(items.filter(i=>i.kind=="track"))}`:""}
+      ${items.some(i=>i.kind!="track")?`<div class="k">Widget color (${items.filter(i=>i.kind!="track").length} widget(s))${wMixed(items.filter(i=>i.kind!="track").map(i=>colorFor(i).toLowerCase()))}</div><div class="colrow"><input type="color" id="fcol" value="${colorFor(items.find(i=>i.kind!="track")).toLowerCase()}"></div><div class="sw" id="fsw"></div>`:""}
+      ${teColorBtns(items)}
       <div class="acts"><button class="tb" id="bsnap" title="Every edge to the nearest 0.25">Snap to grid (G)</button><button class="tb" id="bdup">Duplicate (Ctrl+D)</button><button class="tb" id="bdel">Delete (Del)</button><button class="tb" id="brev">Revert all</button></div>`;
     document.getElementById("bsnap").onclick=snapSel;
     const setCol = c=>commit(()=>items.forEach(it=>{ if(it.kind!="track") setEdit(it.uid,{color:c}); }));
     const fc=document.getElementById("fcol"); if (fc){ fc.onchange = e=>setCol(e.target.value); fillSw(setCol); }
     bindPalette(items.filter(i=>i.kind=="track"));
     wMultiBind(P, items);
+    teColorBtnsBind(P);
     document.getElementById("bdup").onclick=duplicateSel; document.getElementById("bdel").onclick=deleteSel;
     document.getElementById("brev").onclick=()=>commit(()=>items.forEach(it=>{ if(it.isNew) E.added=E.added.filter(a=>a.uid!==it.uid); delete E.edits[it.uid]; }));
     return;
   }
   const it = items[0], [x,y,w,h] = it.frame, isTrack = it.kind=="track", changed = !!E.edits[it.uid] || it.isNew;
-  const multiTitle = it.kind=="buttongrid" || it.kind=="steppeddial";
   P.innerHTML = `<h4>${esc(it.label)||"(no label)"}</h4>
     <div class="sub">${KINDNAME[it.kind]||it.kind} · ${idSep(it)}${esc(D.pages[it.page].name)}${changed?' · <span style="color:var(--acc)">changed</span>':""}</div>
     ${(it.flags||[]).map(f=>`<span class="fchip" style="background:${FLAGC[f]}">${FLAGT[f]}</span>`).join("")}
-    ${(it.notes||[]).map(n=>`<div class="note">⚠ ${esc(n)}</div>`).join("")}
-    <div class="k">${isTrack?"Track name":"Label"}</div><input type="text" id="flab" value="${esc(it.label)}">
-    ${multiTitle?'<div class="hint" style="margin-top:4px">Cell / step titles: next version.</div>':""}
-    <div class="k">${isTrack?"Colour (colour group)":"Colour"}</div>
+    <div class="k">${isTrack?"Clip name":"Label"}</div><input type="text" id="flab" value="${esc(it.label)}">
+    <div class="k">${isTrack?"Color (color group)":"Color"}</div>
     ${isTrack?mxTrackColourUI(it):
       `<div class="colrow"><input type="color" id="fcol" value="${colorFor(it).toLowerCase()}"><span class="hint">${colorFor(it).toLowerCase()}</span></div><div class="sw" id="fsw"></div>`}
+    ${teColorBtns([it])}
     <div class="k">Position and size (grid units)</div>
     <div class="xywh"><div><label>X</label><input type="number" step="0.25" min="0" id="fx" value="${fmt(x)}"></div><div><label>Y</label><input type="number" step="0.25" min="0" id="fy" value="${fmt(y)}"></div>
       <div><label>W</label><input type="number" step="0.25" min="0.25" id="fw" value="${fmt(w)}"></div><div><label>H</label><input type="number" step="0.25" min="0.25" id="fh" value="${fmt(h)}"></div></div>
     <div class="k">Linked</div>
-    <div class="hint">${(it.gestures||[]).length} touch action(s) · ${(it.midi||[]).length} hardware binding(s)</div>
+    <div class="hint">${(it.gestures||[]).length} touch action(s) · ${(it.midi||[]).length} controller mapping(s)</div>
     <div class="hint" style="margin-top:4px"><a href="#" id="goact" style="color:var(--act)">Edit actions →</a></div>
     <div class="acts"><button class="tb" id="bsnap" title="Every edge to the nearest 0.25">Snap to grid (G)</button><button class="tb" id="bdup">Duplicate (Ctrl+D)</button><button class="tb" id="bdel">Delete (Del)</button>${changed?'<button class="tb" id="brev">Revert</button>':""}</div>`;
   document.getElementById("bsnap").onclick=snapSel;
+  teColorBtnsBind(P);
   document.getElementById("goact").onclick=e=>{ e.preventDefault(); tab="a"; renderPanel(); };
   document.getElementById("flab").onchange = e=>setField(it.uid,{label:e.target.value});
   if (!isTrack){ document.getElementById("fcol").onchange = e=>setField(it.uid,{color:e.target.value}); fillSw(c=>setField(it.uid,{color:c})); } else mxBindTrackColour(it);
@@ -940,7 +941,7 @@ function renderPanel(){
 const wDistinct = vals => [...new Set(vals)];
 function wMixed(vals){ const n = wDistinct(vals).length; return n>1 ? ` <span class="mixed">mixed (${n})</span>` : ""; }
 const W_FIELDS = [
-  {k:"label", lab:items=>items.every(i=>i.kind=="track")?"Track name":"Label", ok:it=>it.kind!="rotaryencoder", get:it=>it.label||""},
+  {k:"label", lab:items=>items.every(i=>i.kind=="track")?"Clip name":"Label", ok:it=>it.kind!="rotaryencoder", get:it=>it.label||""},
   {k:"x", lab:()=>"X", ok:()=>true, get:it=>it.frame[0], i:0}, {k:"y", lab:()=>"Y", ok:()=>true, get:it=>it.frame[1], i:1},
   {k:"w", lab:()=>"W", ok:()=>true, get:it=>it.frame[2], i:2}, {k:"h", lab:()=>"H", ok:()=>true, get:it=>it.frame[3], i:3}];
 function wMultiFields(items){
@@ -978,17 +979,22 @@ function resolveR(a){
   return c[0] || RA.find(x=>fileId(x)==a.act) || null;
 }
 const aName = a => (resolveR(a)||{}).name || a.act;
-const KLABEL = {clip_specific:"Specific clip(s)", clip_next_tapped:"Next tapped clip", clip_last_tapped:"Last tapped clip", clip_selected:"Selected clip",
+const KLABEL = {clip_specific:"Specific clip(s)", clip_left:"Clip left", clip_right:"Clip right", clip_above:"Clip above", clip_below:"Clip below", clip_next_tapped:"Next tapped clip", page_previous:"Previous page", clip_last_tapped:"Last tapped clip", clip_selected:"Selected clip",
   clip_all:"All clips", clip_next_empty:"Next empty clip", clip_this_gesture:"This clip (the one the gesture is on)",
-  color_specific:"Specific colour", color_next_selected:"Next selected colour", color_last_selected:"Last selected colour",
-  color_of_selected_clip:"Colour of selected clip", color_of_next_tapped_clip:"Colour of next tapped clip", color_of_last_tapped_clip:"Colour of last tapped clip",
+  color_specific:"Specific color", color_next_selected:"Next selected color", color_last_selected:"Last selected color",
+  color_of_selected_clip:"Color of selected clip", color_of_next_tapped_clip:"Color of next tapped clip", color_of_last_tapped_clip:"Color of last tapped clip",
   play_group:"Specific play group", play_group_of_selected_clip:"Play group of selected clip", play_group_of_next_tapped_clip:"Play group of next tapped clip",
   play_group_of_last_tapped_clip:"Play group of last tapped clip", effect:"Effect", effect_parameter:"Effect parameter(s)",
   audio_source:"Audio source (input / AUv3 instrument)", audio_source_parameter:"AUv3 instrument parameter", midi_source:"MIDI source",
   midi_destination:"MIDI destination", midi_send_target:"MIDI target (device / AUv3)", bus:"Bus", widget:"Widget", page:"Page",
   control_profile:"Control profile(s)", project:"Project", midi_keyboard:"On-screen MIDI keyboard", none:"No target"};
-const FIXED = {clip_all:"All Tracks", clip_this_gesture:"Gesture Target", clip_next_tapped:"Next Tapped", color_of_next_tapped_clip:"Group Of Next Tapped Track", none:""};
-const kLabel = k => (KLABEL[k]||k) + (RKIND[k] && RKIND[k].file_format===null ? " ⚠" : "");
+const FIXED = {clip_all:"All Tracks", clip_left:"Track Left", clip_right:"Track Right", clip_above:"Track Above", clip_below:"Track Below", clip_this_gesture:"Gesture Target", clip_next_tapped:"Next Tapped", color_of_next_tapped_clip:"Group Of Next Tapped Track", clip_last_tapped:"Last Tapped", clip_selected:"Selected Track", clip_next_empty:"Next Empty Track",
+  color_next_selected:"Group Next Selected", color_last_selected:"Group Last Selected", color_of_selected_clip:"Group Of Selected Track", color_of_last_tapped_clip:"Group Of Last Tapped Track", page_previous:"Previous Scene", none:""};
+const TE_EMPTY_IN = "Next Empty Track In Group ";   // + "Group #id": the next empty clip of one color
+const TE_NEW_FIXED = ["Last Tapped", "Selected Track", "Next Empty Track", "Group Next Selected", "Group Last Selected", "Group Of Selected Track", "Group Of Last Tapped Track", "Previous Scene"];
+const teTargetWord = v => TE_NEW_FIXED.indexOf(v) >= 0 || v === "Next Scene" || String(v).indexOf(TE_EMPTY_IN) === 0 ? nameOfV3(v) : v;   // the other fixed texts read as they are
+const teFixedKinds = v => String(v).indexOf(TE_EMPTY_IN) === 0 ? ["clip_next_empty"] : Object.keys(FIXED).filter(k=>FIXED[k] === v);
+const kLabel = k => (KLABEL[k]||k);
 const OTYPE = {}; // id -> broad type, for reading existing "#id" targets
 RT.clips.forEach(x=>OTYPE[x.id]="clip"); RT.pages.forEach(x=>OTYPE[x.id]="page"); RT.buses.forEach(x=>OTYPE[x.id]="bus");
 RT.effects.forEach(x=>OTYPE[x.id]="effect"); RT.sources.forEach(x=>OTYPE[x.id]="source"); RT.midiSources.forEach(x=>OTYPE[x.id]="midisrc"); RT.widgets.forEach(x=>OTYPE[x.id]="widget");
@@ -996,6 +1002,7 @@ function kindOf(a, r){
   const s = a.subj||"", tk = (r&&r.target_kinds)||[];
   if (s.startsWith("[")) return s.slice(1, s.indexOf("]"));
   for (const k in FIXED) if (FIXED[k]===s && (s || tk.includes("none") || !tk.length)) return k;
+  if (s.startsWith(TE_EMPTY_IN)) return "clip_next_empty";
   if (!s) return tk.includes("none") ? "none" : (tk[0]||"none");
   if (/^Play Group #/.test(s)) return "play_group";
   if (/^Group #/.test(s)) return "color_specific";
@@ -1005,6 +1012,7 @@ function kindOf(a, r){
   if (m){
     if (s.includes(":")) return tk.includes("audio_source_parameter") ? "audio_source_parameter" : "effect_parameter";
     const ty = OTYPE[m[1]];
+    if (ty=="midisrc" && tk.includes("midi_keyboard")) return "midi_keyboard";
     return ({clip:"clip_specific", page:"page", bus:"bus", effect:"effect", source:"audio_source", midisrc:"midi_source", widget:"widget"})[ty] || tk[0] || "clip_specific";
   }
   return tk[0]||"none";
@@ -1012,14 +1020,15 @@ function kindOf(a, r){
 function defaultSubj(k){
   if (k in FIXED) return FIXED[k];
   const f = RKIND[k]; if (f && f.file_format===null) return "["+k+"]";
+  if (k=="midi_keyboard") return (RT.midiSources.filter(x=>x.kind=="Keyboard").map(x=>"#"+x.id))[0] || "";
   return ({color_specific: RT.colors[0] && "Group #"+RT.colors[0].id, play_group: RT.playGroups[0], effect: RT.effects[0] && "#"+RT.effects[0].id,
-    effect_parameter: RT.effects[0] && "#"+RT.effects[0].id+":mix", audio_source: RT.sources[0] && "#"+RT.sources[0].id,
-    audio_source_parameter: (RT.sources.find(s=>s.au)||{}).id ? "#"+RT.sources.find(s=>s.au).id+":0" : "", midi_source: RT.midiSources[0] && "#"+RT.midiSources[0].id,
+    effect_parameter: RT.effects[0] && "#"+RT.effects[0].id+":", audio_source: RT.sources[0] && "#"+RT.sources[0].id,
+    audio_source_parameter: (RT.sources.find(s=>s.au)||{}).id ? "#"+RT.sources.find(s=>s.au).id+":" : "", midi_source: RT.midiSources[0] && "#"+RT.midiSources[0].id,
     midi_send_target: RT.midiOut[0] && RT.midiOut[0].subj, bus: RT.buses[0] && "#"+RT.buses[0].id, widget: RT.widgets[0] && "#"+RT.widgets[0].id,
     page: RT.pages[0] && "#"+RT.pages[0].id, control_profile: RT.profiles[0]})[k] || "";
 }
 const pageName = i => (D.pages[i]||{}).name || ("Page "+(i+1));
-const teColPre = n => "Colour "+n;
+const teColPre = n => "Color "+n;
 const colorById = id => RT.colors.find(c=>c.id==id);
 /* The one rule for object numbers in the texts of an action (subject and parameter values); Python has the same: lib/lp_targets.py.
    A text names objects only when the WHOLE text is a target or a comma list of targets: "#12", "#12:Dry/Wet Mix", "Group #12", "Group #12:AUDIO".
@@ -1028,7 +1037,7 @@ function teTargets(s){   // [{raw, pre:"#" | "Group #", id, par:"" | ":parameter
   if (typeof s != "string" || s.indexOf("#") < 0) return [];
   const out = [];
   for (const raw of s.split(/,(?=\s*(?:Group )?#|\s*$)/)){
-    const m = raw.match(/^\s*((?:Group )?#)(\w+)(:[^]*|\s*)$/);
+    const m = raw.match(/^\s*((?:Next Empty Track In Group )?(?:Group )?#)(\w+)(:[^]*|\s*)$/);
     if (m) out.push({raw:raw, pre:m[1], id:m[2], par:m[3].trim()});
     else if (!raw.trim()) out.push({raw:raw, pre:"", id:"", par:""});
     else return [];
@@ -1045,10 +1054,13 @@ function teTargetWithout(s, ids){   // the text without these targets; "" = noth
 const nameOfV3 = s => {
   if (!s) return "(no target)";
   if (s.startsWith("[")) return KLABEL[s.slice(1,s.indexOf("]"))] || s;
-  const g = s.match(/^Group #(\d+)(:AUDIO)?$/); if (g){ const c=colorById(g[1]); return (c?teColPre(c.name):"⚠ deleted colour") + (g[2]?" (audio part)":""); }
+  if (s.startsWith(TE_EMPTY_IN)){ const c = colorById((s.match(/#(\d+)$/)||[])[1]); return "Next empty clip (" + (c?teColPre(c.name):"⚠ deleted color") + ")"; }
+  if (s === "Next Scene") return "Next page";
+  if (TE_NEW_FIXED.indexOf(s) >= 0) return KLABEL[Object.keys(FIXED).find(k=>FIXED[k]===s)];
+  const g = s.match(/^Group #(\d+)(:AUDIO)?$/); if (g){ const c=colorById(g[1]); return (c?teColPre(c.name):"⚠ deleted color") + (g[2]?" (audio part)":""); }
   if (/^#\d+(,#\d+)+,?$/.test(s)){ const ids=s.split(",").filter(Boolean); return ids.length+" clips: "+ids.slice(0,4).map(x=>nameOfV3(x)).join(", ")+(ids.length>4?" …":""); }
   if (/^#\d+:[^,]*(,#\d+:[^,]*)*$/.test(s)) return s.split(",").map(x=>{ const [o,p]=x.split(":"), id=o.slice(1);
-    const e=RT.effects.find(y=>y.id==id), so=RT.sources.find(y=>y.id==id); return `${e?e.name:so?so.name:typeof teObjName=="function"?teObjName(id):"a deleted object"} · ${p}`; }).join(", ");
+    const e=RT.effects.find(y=>y.id==id), so=RT.sources.find(y=>y.id==id); return `${e?e.name:so?so.name:typeof teObjName=="function"?teObjName(id):"a deleted object"} · ${teParName(id,p)||p||"none"}`; }).join(", ");
   const c = s.match(/^#(\d+)$/); if (c){ const cl=RT.clips.find(x=>x.id==c[1]); if (cl) return `${cl.name} (${pageName(cl.page)})`;
     if (!OTYPE[c[1]] && !ACT.names[s]) return "⚠ deleted object"; }
   return ACT.names[s] || (c ? (typeof teObjName=="function" ? teObjName(c[1]) : "a deleted object") : /^Play Group #/.test(s) ? "Play group without name" : s);
@@ -1060,7 +1072,9 @@ const ALL_GESTURES = [...new Set(Object.values(ACT.gesturesByKind).flatMap(o=>Ob
 const CELL_GESTURE = {buttongrid:"Press", steppeddial:"Select"};
 function cellNames(it){ return it.kind=="buttongrid" ? (it.options||[]) : it.kind=="steppeddial" ? (it.titles||[]) : []; }
 // the word Loopy shows for a stored gesture name; only for texts on screen, the file keeps "Hold"
-const gWord = g => String(g).replace(/^Hold(?=$|[#:])/, "Press/Release");
+const TE_GSHOWN = {"hold": "Long Press", "double-tap": "Double Tap"};   // a controller trigger's gesture -> the shown words
+const gWord = g => TE_GSHOWN[g] || String(g).replace(/^Hold(?=$|[#:])/, "Press/Release").replace(/(^|Widget Action=)Double-Tap/g, "$1Double Tap");   // shown words; the file keeps "Hold", "Double-Tap"
+window.teGWord = gWord;
 function gLabel(it, g){
   const [base, n] = gWord(g).split("#");
   if (n===undefined) return base;
@@ -1070,41 +1084,37 @@ function gLabel(it, g){
 // manual trigger name → the spelling the file uses (only where the sample shows it) [U for the rest]
 function fileGesture(t){ const s=t.replace(/\s*-\s*per (pad|item)\s*$/i,"").replace(/\s*\(.*\)\s*/,"").trim();
   return ({"Value Change":"Value", "Hold/Release":"Hold", "Y-Value Change":"Y-Value", "X-Value Change":"X-Value", "Activate / Retrigger":"Retrigger", "Tap":"Press", "Play Clip":"Play", "Stop Clip":"Stop"})[s] || s; }
-function gestureList(it, L){   // the "＋ gesture…" list as data: [{label, rank, opts:[{g, note}]}]
-  // 1) manual = source of truth  2) known from Loopy files but not in the manual  3) clips: follow-action events  4) everything else, untested
-  const used = new Set(L.map(b=>b.g)), seen = ACT.gesturesByKind[it.kind]||{}, known = g => gestKnown(it.kind, g), opts = [], listed = new Set();
-  const add = (g, note)=>{ listed.add(g); if (!used.has(g)) opts[opts.length-1].opts.push({g, note}); };
+function gestureList(it, L){   // the "＋ gesture…" list as data: [{label, rank, opts:[{g}]}]
+  // 1) manual = source of truth  2) clips: follow-action events  3) the others: known from Loopy files, then every other gesture
+  const used = new Set(L.map(b=>b.g)), seen = ACT.gesturesByKind[it.kind]||{}, opts = [], listed = new Set();
+  const add = g=>{ listed.add(g); if (!used.has(g)) opts[opts.length-1].opts.push({g}); };
   const group = (label, rank)=>opts.push({label, rank, opts:[]});
-  const note = g => seen[g] ? ` · ${seen[g]}× in your file` : known(g) ? "" : " ⚠ spelling in the file unknown";
   const cellN = Math.max(cellNames(it).length, it.count||0), cellBase = CELL_GESTURE[it.kind];
   const man = (RS.gestures_by_widget[GMAP[it.kind]]||{triggers:[]}).triggers;
   group(`${KINDNAME[it.kind]||it.kind} gestures (Loopy manual)`, 0);
   man.forEach(tr=>{
-    if (/per item|per pad/i.test(tr) && cellBase && /^(Select|Press)/.test(tr)){ for (let i=0;i<cellN;i++) add(cellBase+"#"+i, known(cellBase)?"":" ⚠"); listed.add(cellBase); return; }
-    const g = fileGesture(tr); if (!listed.has(g)) add(g, note(g));
+    if (/per item|per pad/i.test(tr) && cellBase && /^(Select|Press)/.test(tr)){ for (let i=0;i<cellN;i++) add(cellBase+"#"+i); listed.add(cellBase); return; }
+    const g = fileGesture(tr); if (!listed.has(g)) add(g);
   });
   const extra = [...new Set([...Object.keys(seen), ...(KNOWN.gestures[it.kind]||[])])].filter(g=>!listed.has(g));
-  if (extra.length){ group("Not in the manual for this widget type", 1); extra.forEach(g=>add(g, note(g))); }
   if (it.kind=="track"){ const fa=(RS.gestures_by_widget.follow_action_events||{triggers:[]}).triggers.map(fileGesture).filter(g=>!listed.has(g));
-    if (fa.length){ group("Follow actions (clip events, manual)", 2); fa.forEach(g=>add(g, note(g))); } }
+    if (fa.length){ group("Follow actions (clip events, manual)", 2); fa.forEach(g=>add(g)); } }
   const allMan = new Set(Object.entries(RS.gestures_by_widget).filter(([k])=>!/midi_binding/.test(k)).flatMap(([,v])=>v.triggers.filter(x=>!/per item|per pad/i.test(x)).map(fileGesture)));
-  const rest = [...new Set([...allMan, ...ALL_GESTURES])].filter(g=>!listed.has(g) && !/#/.test(g));
-  if (rest.length){ group("Other gestures (not listed for this widget type — untested) ⚠", 3); rest.forEach(g=>add(g, " ⚠")); }
+  const rest = [...new Set([...extra, ...allMan, ...ALL_GESTURES])].filter(g=>!listed.has(g) && (extra.includes(g) || !/#/.test(g)));
+  if (rest.length){ group("Other gestures", 3); rest.forEach(g=>add(g)); }
   return opts;
 }
 function gestureOptions(it, L){
   return gestureList(it, L).filter(gr=>gr.opts.length).map(gr=>`<optgroup label="${esc(gr.label)}">` +
-    gr.opts.map(o=>`<option value="${esc(o.g)}">${esc(gLabel(it,o.g))}${o.note}</option>`).join("") + `</optgroup>`).join("");
+    gr.opts.map(o=>`<option value="${esc(o.g)}">${esc(gLabel(it,o.g))}</option>`).join("") + `</optgroup>`).join("");
 }
 
-/* action dropdown: all 76 actions, grouped like Loopy; ⚠ = the name in the file was never seen (a guess) */
+/* action dropdown: all 76 actions, grouped like Loopy */
 function actOptions(it, g, a){
   const r = resolveR(a), curName = r ? r.name : null;
-  let h = curName ? "" : `<option selected value="">${esc(a.act)} (unknown to the manual)</option>`;
+  let h = curName ? "" : `<option selected value="">${esc(a.act)}</option>`;
   RGROUPS.forEach(gr=>{
-    h += `<optgroup label="${esc(gr)}">` + RA.filter(x=>x.group==gr).map(x=>{
-      const warn = !actKnown(fileId(x)) ? " ⚠ spelling in the file unknown" : (isTested(it.kind,g,fileId(x)) ? "" : " · untested here");
-      return `<option value="${esc(x.name)}" ${x.name==curName?"selected":""}>${esc(x.name)}${warn}</option>`; }).join("") + `</optgroup>`;
+    h += `<optgroup label="${esc(gr)}">` + RA.filter(x=>x.group==gr).map(x=>`<option value="${esc(x.name)}" ${x.name==curName?"selected":""}>${esc(x.name)}</option>`).join("") + `</optgroup>`;
   });
   return h;
 }
@@ -1116,7 +1126,8 @@ function targetUI(it, B, a, i, r){
   // actions that share one file name (e.g. Play/Stop + Play Group Play/Stop = "Track Play/Stop") differ only by target → offer all their target kinds
   const kinds = r ? [...new Set(RA.filter(x=>fileId(x)==fileId(r)).flatMap(x=>x.target_kinds))] : [], k = kindOf(a, r), s = a.subj||"";
   if (!kinds.includes(k)) kinds.unshift(k);
-  let h = `<label>Target</label><select data-tk>${kinds.map(x=>opt(x,kLabel(x),k)).join("")}</select>`;
+  const oneField = kinds.length < 2 && ["effect", "effect_parameter", "audio_source", "audio_source_parameter", "midi_source", "midi_send_target", "bus", "widget", "page", "play_group"].includes(k);
+  let h = `<label>Target</label><select data-tk${oneField?' style="display:none"':""}>${kinds.map(x=>opt(x,kLabel(x),k)).join("")}</select>`;
   const pickKey = `${it.uid}|${B.g}|${i}`;
   if (k=="clip_specific"){
     const ids = s.split(",").filter(x=>/^#\d+$/.test(x)).map(x=>x.slice(1));
@@ -1136,29 +1147,34 @@ function targetUI(it, B, a, i, r){
       <select data-part>${opt("","Audio + MIDI part",part)}${opt(":AUDIO","Audio part only",part)}</select>`;
   } else if (k=="effect"){
     const own = [...new Set(RT.effects.map(e=>e.owner))];
-    h += `<select data-subj>${own.map(o=>`<optgroup label="${esc(o)}">${RT.effects.filter(e=>e.owner==o).map(e=>opt("#"+e.id, e.name+(e.on?"":" (off)"), s)).join("")}</optgroup>`).join("")}</select>`;
+    h += `<select data-subj>${teTgStored(RT.effects.map(e=>"#"+e.id), s)}${own.map(o=>`<optgroup label="${esc(o)}">${RT.effects.filter(e=>e.owner==o).map(e=>opt("#"+e.id, e.name+(e.on?"":" (off)"), s)).join("")}</optgroup>`).join("")}</select>`;
   } else if (k=="effect_parameter" || k=="audio_source_parameter"){
-    const rows = s.split(",").filter(Boolean).map(x=>x.split(":")), list = k=="effect_parameter" ? RT.effects.map(e=>["#"+e.id, e.owner+" · "+e.name]) : RT.sources.filter(x=>x.au).map(x=>["#"+x.id, x.name]);
-    rows.forEach(([obj,par],j)=>{ h += `<div class="prow2"><select data-ep="${j}">${list.map(([v,l])=>opt(v,l,obj)).join("")}${list.some(([v])=>v==obj)?"":opt(obj,"⚠ not found",obj)}</select><input type="text" data-epp="${j}" value="${esc(par||"")}" title="Parameter name or number"><button class="tb tbs" data-epdel="${j}">✕</button></div>`; });
-    h += `<button class="tb tbs" data-epadd>＋ another ${k=="effect_parameter"?"effect":"instrument"} parameter</button><div class="hint" style="font-size:11px">Parameter = name (e.g. "mix", "Dry/Wet Mix") or number, as Loopy stores it. A real parameter list needs the plugin → build stage [U].</div>`;
+    const rows = s.split(",").filter(Boolean).map(x=>x.split(":")), list = k=="effect_parameter" ? RT.effects.map(e=>["#"+e.id, e.name+(e.on?"":" (off)")]) : RT.sources.filter(x=>x.au).map(x=>["#"+x.id, x.name]);
+    rows.forEach(([obj,par],j)=>{ h += teParRow(j, obj, par||"", list); });
+    h += `<button class="tb tbs" data-epadd>＋ another ${k=="effect_parameter"?"effect":"instrument"} parameter</button>${rows.some(([obj])=>!teParList(obj.slice(1)).length)?'<div class="hint" style="font-size:11px">Parameter name or number, e.g. mix</div>':""}`;
   } else if (k=="audio_source"){
-    h += `<select data-subj>${RT.sources.map(x=>opt("#"+x.id, x.kind+": "+x.name, s)).join("")}${RT.sources.some(x=>"#"+x.id==s)?"":opt(s, nameOfV3(s), s)}</select>`;
+    h += `<select data-subj>${teTgStored(RT.sources.map(x=>"#"+x.id), s)}${RT.sources.map(x=>opt("#"+x.id, x.name, s)).join("")}</select>`;
+  } else if (k=="clip_next_empty"){
+    h += `<select data-subj>${opt(FIXED[k], "Whole project", s)}${RT.colors.map(c=>opt(TE_EMPTY_IN+"Group #"+c.id, teColPre(c.name), s)).join("")}${s.startsWith(TE_EMPTY_IN)&&!colorById((s.match(/#(\d+)$/)||[])[1])?opt(s,nameOfV3(s),s):""}</select>`;
+  } else if (k=="midi_keyboard"){
+    const L = RT.midiSources.filter(x=>x.kind=="Keyboard");
+    h += `<select data-subj>${teTgStored(L.map(x=>"#"+x.id), s)}${L.map(x=>opt("#"+x.id, x.name, s)).join("")}</select>`;
   } else if (k=="midi_source"){
-    h += `<select data-subj>${RT.midiSources.map(x=>opt("#"+x.id, x.name, s)).join("")}</select>`;
+    h += `<select data-subj>${teTgStored(RT.midiSources.map(x=>"#"+x.id), s)}${RT.midiSources.map(x=>opt("#"+x.id, x.name, s)).join("")}</select>`;
   } else if (k=="midi_send_target"){
     h += `<select data-subj>${RT.midiOut.map(x=>opt(x.subj, x.name, s)).join("")}${RT.midiOut.some(x=>x.subj==s)?"":opt(s,nameOfV3(s),s)}</select>`;
   } else if (k=="bus"){
-    h += `<select data-subj>${RT.buses.map(x=>opt("#"+x.id, x.name, s)).join("")}</select>`;
+    h += `<select data-subj>${teTgStored(RT.buses.map(x=>"#"+x.id), s)}${RT.buses.map(x=>opt("#"+x.id, x.name, s)).join("")}</select>`;
   } else if (k=="widget"){
-    h += `<select data-subj>${RT.pages.map((p,j)=>`<optgroup label="${esc(pageName(j))}">${RT.widgets.filter(w=>w.page==j).map(w=>opt("#"+w.id, `${w.name} · ${w.type}`, s)).join("")}</optgroup>`).join("")}</select>`;
+    h += `<select data-subj>${teTgStored(RT.widgets.map(w=>"#"+w.id), s)}${RT.pages.map((p,j)=>`<optgroup label="${esc(pageName(j))}">${RT.widgets.filter(w=>w.page==j).map(w=>opt("#"+w.id, `${w.name} · ${w.type}`, s)).join("")}</optgroup>`).join("")}</select>`;
   } else if (k=="page"){
-    h += `<select data-subj>${RT.pages.map((p,j)=>opt("#"+p.id, pageName(j), s)).join("")}</select>`;
+    h += `<select data-subj>${teTgStored(RT.pages.map(p=>"#"+p.id), s)}${RT.pages.map((p,j)=>opt("#"+p.id, pageName(j), s)).join("")}</select>`;
   } else if (k=="play_group"){
-    h += `<select data-subj>${RT.playGroups.map(x=>opt(x,nameOfV3(x),s)).join("")}</select><div class="hint" style="font-size:11px">Play groups are made in Loopy's canvas editor; only ones used in your file are listed.</div>`;
+    h += `<select data-subj>${teTgStored(RT.playGroups, s)}${RT.playGroups.map(x=>opt(x,nameOfV3(x),s)).join("")}</select><div class="hint" style="font-size:11px">Play groups are made in Loopy's canvas editor; only ones used in your file are listed.</div>`;
   } else if (k=="control_profile"){
     h += teProfHtml(a, pickKey);   // action_options_page.js: "Switch to" (Subject) + "Switch off" (Parameters.List)
   } else if (RKIND[k] && RKIND[k].file_format===null){
-    h += `<div class="warnl">⚠ How Loopy writes "${esc(KLABEL[k]||k)}" into the file is unknown → needs one iPad test file before the editor may write it.</div>`;
+    h += `<div class="hint" style="font-size:11px">Not built yet</div>`;
   }
   if (isGhost(s)) h += `<div class="ghostl">⚠ Part of this target was deleted from the project. Pick a new one.</div>`;
   return h;
@@ -1199,21 +1215,20 @@ function paramRows(a){
   }).join("");
 }
 function actionCard(it, B, a, i, n){
-  const r = resolveR(a), unseen = r && !actKnown(fileId(r)), tested = !r || unseen || isTested(it.kind, B.g, a.act);
+  const r = resolveR(a);
   let midi = "";
   if (a.act=="Send MIDI"){ a.p = a.p||{}; if (!a.p.Message) a.p.Message="b00000"; const m=midiDecode(a.p.Message);
     midi = `<label>MIDI message</label><div class="midi">
       <select data-m="t">${Object.entries(MIDI_T).map(([k,v])=>`<option value="${k}" ${k==m.t?"selected":""}>${v}</option>`).join("")}</select>
       <input type="number" min="1" max="16" data-m="ch" value="${m.ch}" title="Channel 1–16">
       <input type="number" min="0" max="127" data-m="d1" value="${m.d1}" title="Note / CC / program number">
-      ${m.d2===null||m.t==12 ? `<input type="text" disabled value="—" title="No value byte in this message; Loopy probably fills it in [U]">` : `<input type="number" min="0" max="127" data-m="d2" value="${m.d2}" title="Velocity / value">`}</div>
+      ${m.d2===null||m.t==12 ? `<input type="text" disabled value="—" title="No value byte in this message">` : `<input type="number" min="0" max="127" data-m="d2" value="${m.d2}" title="Velocity / value">`}</div>
       <div class="hint" style="font-size:11px">type · channel · number · value — raw: ${esc(a.p.Message||"")}</div>`; }
   const rawN = Object.keys(a.p||{}).filter(k=>!(a.act=="Send MIDI"&&(k=="Message"||k=="Message Is Custom"))).length;
-  return `<div class="acard ${isGhost(a.subj)?"ghost":(unseen||!tested)?"untested":""}" data-i="${i}">
+  return `<div class="acard ${isGhost(a.subj)?"ghost":""}" data-i="${i}">
     <div class="ah"><b>${i+1}</b><select data-f="act">${actOptions(it,B.g,a)}</select>
       <span class="ab"><button data-op="up" title="Move up" ${i==0?"disabled":""}>↑</button><button data-op="down" title="Move down" ${i==n-1?"disabled":""}>↓</button><button data-op="dup" title="Duplicate this action">⧉</button><button data-op="del" title="Remove this action">✕</button></span></div>
     ${r?`<div class="hint" style="font-size:11px">${esc(r.desc||"")}</div>`:""}
-    ${unseen?`<div class="warnl">⚠ Never seen in a Loopy file: the name Loopy writes (${esc(fileId(r))}?) and its options are a guess → test on the iPad first.</div>`:!tested?`<div class="warnl">⚠ This gesture was never seen on this widget type → test on the iPad.</div>`:""}
     ${targetUI(it,B,a,i,r)}
     ${midi}${manualOptions(a,r)}
     ${rawN?`<details class="raw"><summary>Raw values in the file (${rawN})</summary>${paramRows(a)}</details>`:""}
@@ -1227,6 +1242,7 @@ function makeActionR(r){
   const a = {n:0, act:id, rname:r.name, t:"Sequential", p, o:{}};
   const okSubj = c.subjects.find(s=>!isGhost(s) && kindOf({subj:s}, r)==k);
   a.subj = okSubj || defaultSubj(k);
+  if (k=="effect_parameter" || k=="audio_source_parameter") a.subj = String(a.subj||"").split(",").filter(Boolean).map(t=>t.split(":")[0]+":").join(",");   // the plugin, its parameter still to pick
   teProfCtx(a); teProfFill(a);   // v0.18: a new Switch Control Profile action lists every project profile
   return a;
 }
@@ -1238,35 +1254,35 @@ function defaultAction(kind, g){
 }
 function renderPageActions(P){
   const rows = ACT.page.map(x=>`<div class="pa"><b>${esc(x.trigger.replace(/^:/,""))}</b> → ${esc(aName(x.a))} ${esc(x.a.p&&x.a.p.List?"“"+[].concat(x.a.p.List).join(", ")+"”":"")} <span style="color:var(--dim)">[${esc(nameOfV3(x.a.subj))}]</span></div>`).join("");
-  P.innerHTML = `<h4>Actions</h4><div class="sub">Select one widget to see and edit what each gesture does.</div>
+  P.innerHTML = `<h4>Actions</h4><div class="sub">Select widgets to see and edit their actions.</div>
     <div class="k">Project-wide (not on a widget) · ${ACT.page.length}</div>${rows}
-    <div class="hint" style="margin-top:6px">Read-only in this mockup: page selection → control profile switch, and gestures on any track.</div>
-    <div class="k">Action list</div><div class="hint">${RA.length} actions from the Loopy Pro manual (2.0.x), ${RA.filter(r=>ACT.catalog[fileId(r)]).length} of them used in your file. ⚠ = spelling in the file unknown: needs one iPad test before the editor writes it.</div>`;
+`;
 }
 function renderActions(P){
   const items = [...sel].map(itemByUid).filter(Boolean);
   if (!items.length) return renderPageActions(P);
-  if (items.length>1){ P.innerHTML = `<h4>${selHead(items)}</h4><div class="acts" style="margin:4px 0 10px"><button class="tb" id="mdelall">Delete all actions on these ${items.length}</button>${ACLIP?`<button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button>`:""}</div><div class="hint">Select one widget to edit its actions.<br><br>Editing the actions of many widgets at once (copy actions to all, replace a target everywhere = "change once, update everywhere") is a bulk tool → later version / stage 06_bulk.</div>`; P.querySelector("#mdelall").onclick=()=>clearActions(items.map(i=>i.uid)); const mp=P.querySelector("#mpaste"); if(mp) mp.onclick=()=>pasteActions(items.map(i=>i.uid),"add"); return; }
+  if (items.length>1){ P.innerHTML = `<h4>${selHead(items)}</h4><div class="acts" style="margin:4px 0 10px"><button class="tb" id="mdelall">Remove all actions on these ${items.length}</button>${ACLIP?`<button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button>`:""}</div><div class="hint">Select one widget to edit its actions.<br><br>Editing the actions of many widgets at once (copy actions to all, replace a target everywhere = "change once, update everywhere") is a bulk tool → later version / stage 06_bulk.</div>`; P.querySelector("#mdelall").onclick=()=>clearActions(items.map(i=>i.uid)); const mp=P.querySelector("#mpaste"); if(mp) mp.onclick=()=>pasteActions(items.map(i=>i.uid),"add"); return; }
   const it = items[0], L = draftOf(it.uid), isDraft = !!E.drafts[it.uid];
   if (!L.find(b=>b.g===selG)) selG = L.length ? L[0].g : null;
   let h = `<h4>${esc(it.label)||"(no label)"}</h4><div class="sub">${KINDNAME[it.kind]||it.kind} · ${idSep(it)}${L.length} gesture(s) with actions${E.actions[it.uid]?' · <span style="color:var(--act)">actions changed</span>':""}</div>`;
-  if (isDraft) h += `<div class="draftbar"><b>✎ Draft</b> — not active yet. Apply makes it active in the editor; it reaches the file only with <i>Push to project…</i><div class="acts" style="margin-top:6px"><button class="tb primary" id="dapply">Apply</button><button class="tb" id="ddiscard">Discard draft</button>${draftCount()>1?`<button class="tb" id="dapplyall">Apply all drafts (${draftCount()})</button>`:""}</div></div>`;
+  if (isDraft) h += `<div class="draftbar"><b>✎ Draft</b> — not active yet. Apply makes it active in the editor; it reaches the file only with <i>Push to project…</i><div class="acts" style="margin-top:6px"><button class="tb primary" id="dapply">Apply to draft</button><button class="tb" id="ddiscard">Discard draft</button>${draftCount()>1?`<button class="tb" id="dapplyall">Apply to draft (${draftCount()})</button>`:""}</div></div>`;
   h += `<div class="k">Gestures</div><div class="gchips">` + L.map((b,i)=>`<button class="gchip ${b.g===selG?"on":""} ${b.b==null?"new":""}" data-gi="${i}">${esc(gLabel(it,b.g))}<i>${b.a.length}</i></button>`).join("") +
        `<select id="addg"><option value="">＋ gesture…</option>${gestureOptions(it,L)}</select></div>`;
   const B = L.find(b=>b.g===selG);
-  if (!B){ h += `<div class="hint" style="margin-top:10px">No actions on this widget yet. Pick a gesture in "＋ gesture…".</div>`; }
+  if (!B){ h += `<div class="hint" style="margin-top:10px">No actions on this widget yet. Pick a gesture in "＋ gesture…".</div>${ACLIP?`<div class="acts"><button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button></div>`:""}`; }
   else {
     h += `<div class="k">${esc(gLabel(it,B.g))} → runs these actions</div>` + B.a.map((a,i)=>actionCard(it,B,a,i,B.a.length)).join("");
-    h += `<div class="acts" style="margin-top:4px"><button class="tb" id="adda">＋ Add action</button><button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button><button class="tb" id="delall">Delete all actions</button></div>`;
+    h += `<div class="acts" style="margin-top:4px"><button class="tb" id="adda">＋ Add action</button><button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button><button class="tb" id="delall">Remove all actions</button></div>`;
   }
   const keepScroll = P.scrollTop;
   P.innerHTML = h; P.scrollTop = keepScroll;
   const uid = it.uid, upd = fn=>setDraft(uid, L2=>{ const b=L2.find(x=>x.g===selG); if (b) fn(b, L2); });
   P.querySelectorAll(".gchip").forEach(c=>c.onclick=()=>{ selG = L[+c.dataset.gi].g; openPick=null; renderPanel(); });
   if (isDraft){ P.querySelector("#dapply").onclick=()=>applyDraft(uid); P.querySelector("#ddiscard").onclick=()=>discardDraft(uid); const daa=P.querySelector("#dapplyall"); if(daa) daa.onclick=applyAllDrafts; }
-  P.querySelector("#addg").onchange = e=>{ const g=e.target.value; if(!g) return; selG=g; setDraft(uid, L2=>L2.push({b:null, g, a:[defaultAction(it.kind,g)]})); };
+  P.querySelector("#addg").onchange = e=>{ const g=e.target.value; if(!g) return; selG=g; teColOp(uid,g,"reset"); teColAdd(uid,g,[]); setDraft(uid, L2=>L2.push({b:null, g, a:[defaultAction(it.kind,g)]})); teShowNew('.acard[data-i="0"]'); };
+  const mp = !B && P.querySelector("#mpaste"); if (mp) mp.onclick = ()=>pasteActions([uid], "add");
   if (!B) return;
-  P.querySelector("#adda").onclick = ()=>upd(b=>b.a.push(defaultAction(it.kind,b.g)));
+  P.querySelector("#adda").onclick = ()=>{ const n = B.a.length; upd(b=>{ teColAdd(uid,b.g,b.a); b.a.push(defaultAction(it.kind,b.g)); }); teShowNew(`.acard[data-i="${n}"]`); };
   P.querySelector("#delall").onclick = ()=>clearActions([uid]);
   P.querySelector("#delg").onclick = ()=>{ setDraft(uid, L2=>{ const i=L2.findIndex(x=>x.g===selG); if(i>=0) L2.splice(i,1); }); toast("Gesture removed","Ctrl+Z = undo"); };
   P.querySelectorAll(".acard").forEach(card=>{
@@ -1296,7 +1312,7 @@ function renderActions(P){
     on("[data-ep]","onchange", f=>epSet(rows=>{ rows[+f.dataset.ep][0]=f.value; }));
     on("[data-epp]","onchange", f=>epSet(rows=>{ rows[+f.dataset.epp][1]=f.value; }));
     on("[data-epdel]","onclick", bt=>epSet(rows=>{ rows.splice(+bt.dataset.epdel,1); }));
-    on("[data-epadd]","onclick", ()=>epSet(rows=>{ const k=kindOf(A(),resolveR(A())); rows.push((defaultSubj(k)||"#0:0").split(":")); }));
+    on("[data-epadd]","onclick", ()=>epSet(rows=>{ const k=kindOf(A(),resolveR(A())); rows.push((defaultSubj(k)||"#0:").split(":")); }));
     on("[data-pto]","onchange", f=>upd(b=>{ teProfSet(b.a[i], {to: f.value}); }));
     on("[data-poff],[data-poffx]","onchange", ()=>upd(b=>{ teProfSet(b.a[i], {off: [...card.querySelectorAll("[data-poff]")].filter(x=>x.checked).map(x=>x.dataset.poff).concat([...card.querySelectorAll("[data-poffx]")].filter(x=>x.checked).map(x=>x.dataset.poffx))}); }));
     on("[data-poffall]","onclick", bt=>upd(b=>{ teProfSet(b.a[i], {off: bt.dataset.poffall=="1" ? teProfAll(b.a[i]) : []}); }));
@@ -1313,7 +1329,6 @@ function renderActions(P){
 
 nameOf = nameOfV3;
 /* ---------- copy / paste actions (v03.2) ---------- */
-let untestedG = []; // gestures pasted that the manual doesn't list for the target type
 let ACLIP = null; // {from, kind, bindings:[{g,a}]}
 // v05.2: paste accepts every known gesture (same set as the "+ gesture…" list); manualFor() = what the manual/file lists for this type
 function gesturesFor(it){
@@ -1343,11 +1358,11 @@ function clearActions(uids){
   if (!has.length) return toast("Nothing to delete", "The selected widget(s) have no actions.");
   const nA = has.reduce((n,u)=>n+draftOf(u).reduce((m,b)=>m+b.a.length,0),0);
   commit(()=>{ E.drafts=E.drafts||{}; has.forEach(u=>{ E.drafts[u]=[]; }); });
-  toast(`Deleted all actions on ${has.length} widget(s)`, `${nA} action(s) removed as a draft. Apply to make it active (Changes tab → Apply all drafts), or Discard / Ctrl+Z to undo.`+(uids.length>has.length?` ${uids.length-has.length} widget(s) had no actions.`:""));
+  toast(`Removed all actions on ${has.length} widget(s)`, `${nA} action(s) removed as a draft. Apply to make it active (Changes tab → Apply all drafts), or Discard / Ctrl+Z to undo.`+(uids.length>has.length?` ${uids.length-has.length} widget(s) had no actions.`:""));
 }
 function pasteActions(uids, mode){
   if (!ACLIP) return;
-  let skipped = [], n = 0; untestedG = [];
+  let skipped = [], n = 0;
   const before = {}; uids.forEach(u=>before[u]=JSON.stringify(draftOf(u)));
   commit(()=>{ E.drafts = E.drafts||{};
     uids.forEach(uid=>{
@@ -1357,7 +1372,6 @@ function pasteActions(uids, mode){
         const [base, cell] = String(b.g).split("#");
         if (!ok.has(base) || (cell!==undefined && (it.kind!==ACLIP.kind || +cell >= Math.max(cellNames(it).length, it.count||0)))){ skipped.push(`${it.label||it.kind}: ${b.g}`); return; }
         const ex = L.find(x=>x.g===b.g);
-        if (!manualFor(it).has(base)) untestedG.push(`${it.label||it.kind}: ${b.g}`);
         if (ex && mode=="add") ex.a.push(...clone(b.a));
         else if (ex) ex.a = clone(b.a);
         else L.push({b:null, g:b.g, a:clone(b.a)});
@@ -1381,14 +1395,14 @@ function changes(){
   for (const uid in E.edits){
     const b = BYUID[uid]; if (!b) continue;
     const e = E.edits[uid], nm = teItemName(b);
-    if (e.deleted){ out.push({uid, page:b.page, cls:"del", t:"Delete "+nm, s:`also removes ${(b.gestures||[]).length} touch action(s), ${(b.midi||[]).length} hardware binding(s)`}); continue; }
+    if (e.deleted){ out.push({uid, page:b.page, cls:"del", t:"Delete "+nm, s:`also removes ${(b.gestures||[]).length} touch action(s), ${(b.midi||[]).length} controller mapping(s)`}); continue; }
     const parts = [];
     if (e.frame){ const o=b.frame, f=e.frame;
       if (o[0]!=f[0]||o[1]!=f[1]) parts.push("moved "+[o[0]!=f[0]?`x ${fmt(o[0])}→${fmt(f[0])}`:"", o[1]!=f[1]?`y ${fmt(o[1])}→${fmt(f[1])}`:""].filter(Boolean).join(", "));
       if (o[2]!=f[2]||o[3]!=f[3]) parts.push(`resized ${fmt(o[2])}×${fmt(o[3])} → ${fmt(f[2])}×${fmt(f[3])}`); }
     if (e.label!==undefined) parts.push(`renamed "${b.label||""}" → "${e.label}"`);
-    if (e.gid!==undefined) parts.push(`moved to colour ${esc(mxName(e.gid))} (was ${esc(b.group)})`);
-    if (e.color) parts.push(`colour <span class="sq" style="background:${colorFor(b)}"></span> → <span class="sq" style="background:${e.color}"></span> ${e.color}`);
+    if (e.gid!==undefined) parts.push(`moved to color ${esc(mxName(e.gid))} (was ${esc(b.group)})`);
+    if (e.color) parts.push(`color <span class="sq" style="background:${colorFor(b)}"></span> → <span class="sq" style="background:${e.color}"></span> ${e.color}`);
     if (parts.length) out.push({uid, page:b.page, cls:"edit", t:nm, s:parts.join(" · ")});
   }
   E.added.forEach(a=>{ const it=itemByUid(a.uid); if (!it || it.deleted) return;
@@ -1438,8 +1452,8 @@ function renderChanges(P){
 }
 const strip = s=>String(s).replace(/<[^>]+>/g,"");
 function changeText(){
-  const C = changes(); if (!C.length) return "Template Editor mockup: no changes.";
-  return ["Template Editor mockup v05 · "+FILE+" · "+C.length+" change(s)"].concat(C.map(c=>`- ${PAGE_NAME(c.page)} · ${c.t}: ${strip(c.s)}`)).join("\n");
+  const C = changes(); if (!C.length) return "Template Editor: no changes.";
+  return ["Template Editor · "+FILE+" · "+C.length+" change(s)"].concat(C.map(c=>`- ${PAGE_NAME(c.page)} · ${c.t}: ${strip(c.s)}`)).join("\n");
 }
 
 /* ---------- Apply (mock) ---------- */
@@ -1447,21 +1461,20 @@ function openApply(){
   const C = changes(), CW = C.filter(c=>!c.mx), nEdit=CW.filter(c=>c.cls=="edit").length, nNew=CW.filter(c=>c.cls=="new").length, nDel=CW.filter(c=>c.cls=="del").length;
   const now = new Date(), pad=n=>String(n).padStart(2,"0"), stamp=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
   let delActs=0, delHw=0; CW.filter(c=>c.cls=="del").forEach(c=>{ const b=BYUID[c.uid]; delActs+=(b.gestures||[]).length; delHw+=(b.midi||[]).length; });
-  const nAct = C.filter(c=>c.cls=="act").length; let untested=0, ghosts=0, nB=0;
-  C.filter(c=>c.cls=="act").forEach(c=>{ const it=itemByUid(c.uid); E.actions[c.uid].forEach(b=>{ nB++; b.a.forEach(a=>{ if(!isTested(it.kind,b.g,a.act)) untested++; if(isGhost(a.subj)) ghosts++; }); }); });
+  const nAct = C.filter(c=>c.cls=="act").length; let ghosts=0, nB=0;
+  C.filter(c=>c.cls=="act").forEach(c=>{ E.actions[c.uid].forEach(b=>{ nB++; b.a.forEach(a=>{ if(isGhost(a.subj)) ghosts++; }); }); });
   const B = document.getElementById("mbox");
   const nDr = draftCount();
   B.innerHTML = `<h2>Push to project: ${FILE}</h2>
-    ${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply all drafts first</button></div>`:""}
+    ${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply to draft</button></div>`:""}
     <div class="hint">${C.length} change(s) from this editor (${C.length-CW.length} in the mixer)</div>
     ${(nNew||nDel)?`<div class="warn">⚠ ${nNew} new and ${nDel} deleted widget(s). Creating/deleting widgets is not tested on the iPad yet: the first real Apply with these needs one iPad test file.</div>`:""}
-    ${untested?`<div class="warn">⚠ ${untested} action(s) use a gesture or an action whose spelling was never seen in a Loopy file. Loopy may ignore them. Test on the iPad first.</div>`:""}
     ${ghosts?`<div class="warn">⚠ ${ghosts} edited action(s) still point at a deleted target.</div>`:""}
     <ol>
       <li><span class="ok">✓</span> <b>Build check:</b> file says Loopy Pro build 725 → supported.</li>
       <li><span class="ok">✓</span> <b>Stale check:</b> the file's save date (Info.plist, 2026-11-16 13:43 UTC) is the same as when this session opened it → no iPad edits get lost.</li>
       <li><span class="ok">✓</span> <b>Backup:</b> <code>work\\_backups\\${FILE}.${stamp}.bak</code></li>
-      <li><b>Write</b> into <code>Project.sqlite</code>: ${nEdit} widget(s) changed (position/size = <code>frame</code>, label = <code>title</code>, colour = <code>color</code>)${nNew?`; ${nNew} new object(s) with IDs from ${NEXT_ID} up (<code>meta.sequence</code>), added to the page's widget list`:""}${nDel?`; ${nDel} object(s) removed from the page, plus ${delActs} touch action(s) in the on-screen profile and ${delHw} hardware binding(s)`:""}. Everything else is copied byte for byte (audio, plugin states).</li>
+      <li><b>Write</b> into <code>Project.sqlite</code>: ${nEdit} widget(s) changed (position/size = <code>frame</code>, label = <code>title</code>, color = <code>color</code>)${nNew?`; ${nNew} new object(s) with IDs from ${NEXT_ID} up (<code>meta.sequence</code>), added to the page's widget list`:""}${nDel?`; ${nDel} object(s) removed from the page, plus ${delActs} touch action(s) in the on-screen profile and ${delHw} hardware binding(s)`:""}. Everything else is copied byte for byte (audio, plugin states).</li>
       ${nAct?`<li><b>Write actions</b> into <code>Control Profile.lpcontrolprofile/Internal.Internal.controllerprofile</code>: the bindings of ${nAct} widget(s) (${nB} gesture binding(s)) are replaced; new gestures become new bindings at the end of the list. Text edit as in 02_prototype test 4: every other byte stays identical.</li>`:""}
       ${mxPushInfo()}
       <li><b>Validate:</b> SQLite integrity, every action target still exists, re-zip in Loopy's own header style.</li>
@@ -1483,7 +1496,7 @@ function saveAsMockup(){
   fetch("/api/save_mockup", {method:"POST", headers:{"Content-Type":"application/json","X-TE":"1"}})
     .then(r=>r.json()).then(j=>{
       if (j.ok){
-        toast("Saved mockup: " + j.path, "Paste that path in IDEA_BOARD.html (card " + esc(j.path.split("/").pop()) + ").");
+        toast("Saved mockup: " + j.path, "");
         window.open(j.openUrl, "_blank");
       } else toast("Save failed: " + esc(j.error || "?"));
     }).catch(e=>toast("Save failed: " + esc(e && e.message || e)));
@@ -1510,22 +1523,12 @@ function targetsOf(it){
   const set=new Set(); (it.gestures||[]).forEach(g=>{for(const m of g.matchAll(/\[([^\]]+)\]/g)) set.add(m[1]);});
   return [...set];
 }
-function infoOf(it){
-  const p=D.pages[it.page];
-  return [`Lp8x5_v0.5 · page ${p.n} ${p.name} · ${it.kind} "${it.label||""}" · ID ${it.isNew?"new (ID at Apply)":"#"+it.id}`,
-    `Position x${fmt(it.frame[0])} y${fmt(it.frame[1])} (${fmt(it.frame[2])}×${fmt(it.frame[3])})`,
-    ...(it.flags||[]).length?["Flags: "+it.flags.join(", ")]:[],
-    "Touch:", ...(it.gestures||[]).map(g=>"  - "+gWord(g)),
-    "Hardware:", ...((it.midi||[]).length?it.midi.map(m=>"  - "+m):["  - not bound"]),
-    ...(it.notes||[]).map(n=>"Note: "+n)].join("\n");
-}
 function hideMenu(){ document.getElementById("menu").style.display="none"; }
 function openMenu(it,e){
   e.preventDefault(); const M=document.getElementById("menu"), tg=targetsOf(it);
   const items=[["Copy ID",()=>copyText(it.isNew?"new":String(it.id))],
     ["Copy target"+(tg.length>1?"s ("+tg.length+")":""),()=>copyText(tg.join("\n")||"(no target)")],
-    ["Copy full info (for Claude)",()=>copyText(infoOf(it))],
-    ["Copy APC / nano binding",()=>copyText((it.midi||[]).join("\n")||"(not bound)")]];
+    ["Copy controller mappings",()=>copyText((it.midi||[]).join("\n")||"(not mapped)")]];
   M.innerHTML='<div class="h">'+esc((it.label||"(no label)")+" · "+(KINDNAME[it.kind]||it.kind))+'</div>';
   items.forEach(([t,f])=>{const d=document.createElement("div");d.textContent=t;d.onclick=()=>{hideMenu();f();};M.appendChild(d);});
   M.appendChild(document.createElement("hr"));
@@ -1550,17 +1553,52 @@ function openMenu(it,e){
     addItem("   Replace all actions", ()=>pasteActions(targets,"all"));
   } else addItem("Paste actions (copy some first)", null, "off");
   { const targets = (mode=="setup" && sel.has(it.uid)) ? [...sel] : [it.uid];
-    addItem(`Delete all actions → ${targets.length} widget(s)`, ()=>clearActions(targets));
+    addItem(`Remove all actions → ${targets.length} widget(s)`, ()=>clearActions(targets));
     const dsel = targets.filter(u=>E.drafts&&E.drafts[u]);
-    if (dsel.length) addItem(`Apply drafts → ${dsel.length} selected widget(s)`, ()=>{ commit(()=>{ dsel.forEach(u=>{ E.actions[u]=E.drafts[u]; delete E.drafts[u]; }); }); toast(`Applied ${dsel.length} draft(s)`, ""); });
-    if (draftCount()) addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts); }
+    if (dsel.length) addItem(`Apply to draft (${dsel.length})`, ()=>{ commit(()=>{ dsel.forEach(u=>{ E.actions[u]=E.drafts[u]; delete E.drafts[u]; }); }); toast(`Applied ${dsel.length} draft(s)`, ""); });
+    if (draftCount()) addItem(`Apply to draft (${draftCount()})`, applyAllDrafts); }
   M.style.display="block"; document.getElementById("tip").style.display="none";
   M.style.left=Math.min(e.clientX,innerWidth-M.offsetWidth-8)+"px"; M.style.top=Math.min(e.clientY,innerHeight-M.offsetHeight-8)+"px";
 }
 addEventListener("pointerdown",e=>{ if(!e.target.closest("#menu")) hideMenu(); });
 
 let toastT;
-function toast(t, body){ const T=document.getElementById("toast"); T.innerHTML="<b>"+esc(t)+"</b>"+esc(body); T.style.display="block"; clearTimeout(toastT); toastT=setTimeout(()=>T.style.display="none",3500); }
+/* messages sit at the bottom centre, above the bottom bar; above an open dialog they move to the top if they would cover it */
+function teToastPlace(T){
+  const bar = document.getElementById("bottom"), md = document.getElementById("modal"), box = document.getElementById("mbox");
+  T.style.top = "auto"; T.style.bottom = (((bar && bar.offsetHeight) || 0) + 10) + "px";
+  if (md && md.style.display === "flex" && box && box.getBoundingClientRect && T.getBoundingClientRect && box.getBoundingClientRect().bottom > T.getBoundingClientRect().top){ T.style.top = "8px"; T.style.bottom = "auto"; }
+}
+/* a new action card that is off screen (or partly) is scrolled into the panel; the last card that matches */
+function teShowNew(query){
+  const P = document.getElementById("pbody"), L = P ? P.querySelectorAll(query) : [], c = L[L.length - 1];
+  if (!c || !c.getBoundingClientRect) return;
+  const r = c.getBoundingClientRect(), p = P.getBoundingClientRect();
+  if (r.top >= p.top && r.bottom <= p.bottom) return;
+  P.scrollTop += Math.min(r.bottom - p.bottom + 8, r.top - p.top - 8);
+}
+/* keyboard use: after the panel is drawn again, the focus goes back to the control that had it. Not for the command lists (＋ gesture…,
+   Change kind…): a focused list runs on every arrow key, which would add or change again. */
+let teByKey = false;
+document.addEventListener("keydown", ()=>{ teByKey = true; }, true);
+document.addEventListener("pointerdown", ()=>{ teByKey = false; }, true);
+const teFocusSig = e=>[e.tagName, e.id || "", e.type || "", JSON.stringify(e.dataset || {})].join("|");
+function teFocusKeep(){
+  const P = document.getElementById("pbody"), a = document.activeElement;
+  if (!teByKey || !P || !a || !a.closest || a.closest("#pbody") !== P || a.matches("#addg,#maddg,#mmove,[data-mk],[data-mt]")) return null;
+  const card = a.closest(".acard");
+  const c = !card ? "" : card.dataset.i !== undefined ? `.acard[data-i="${card.dataset.i}"]` : `.acard[data-g="${card.dataset.g}"]`;
+  const sig = teFocusSig(a), all = [...(card || P).querySelectorAll(a.tagName)].filter(e=>teFocusSig(e) === sig);
+  return {c, tag: a.tagName, sig, n: all.indexOf(a)};
+}
+function teFocusBack(k){
+  const a = document.activeElement;
+  if (!k || (a && a !== document.body)) return;   // the user is somewhere else by now
+  const P = document.getElementById("pbody"), root = k.c ? P.querySelector(k.c) : P;
+  const e = root && [...root.querySelectorAll(k.tag)].filter(x=>teFocusSig(x) === k.sig)[k.n];
+  if (e && !e.disabled) e.focus({preventScroll: true});
+}
+function toast(t, body){ const T=document.getElementById("toast"); T.innerHTML="<b>"+esc(t)+"</b>"+esc(body); T.style.display="block"; teToastPlace(T); clearTimeout(toastT); toastT=setTimeout(()=>T.style.display="none",3500); }
 
 function tip(it, e){
   const T = document.getElementById("tip");
@@ -1569,10 +1607,10 @@ function tip(it, e){
   if (it.notes && it.notes.length) h += it.notes.map(n=>`<div class="note">⚠ ${esc(n)}</div>`).join("");
   if (it.kind=="button") h += `<div class="k">Shows on/off</div>${it.toggle?"yes (Toggle gesture)":it.feedback?"yes (feedback on)":"no (momentary: lights only while pressed)"}`;
   if (it.kind=="buttongrid" && it.options && it.options.length) h += `<div class="k">Options</div>${esc(it.options.join(" / "))}`;
-  const gl = E.actions[it.uid] ? E.actions[it.uid].flatMap(b=>b.a.map(a=>`${gWord(b.g)}: ${aName(a)} [${nameOf(a.subj)}]`)) : (it.gestures||[]).map(gWord);
+  const gl = actsOf(it.uid).filter(b=>b.a.length).map(b=>`${gLabel(it,b.g)}: ${b.a.map(teActSum).join("; ")}`);
   h += `<div class="k">What it does (touch)${E.actions[it.uid]?" · edited":""}</div>` + ((gl&&gl.length)?"<ul>"+gl.slice(0,8).map(g=>"<li>"+esc(g.length>220?g.slice(0,220)+"…":g)+"</li>").join("")+"</ul>":"<div>—</div>");
   if (it.kind=="track" && mode=="play") h += `<div class="k">Mockup</div>click = record → play → stop · double-click = clear · drag = swipe · Alt+click = two-finger tap`;
-  h += `<div class="k">Hardware (APC Key 25 / nanoKONTROL2)</div>` + ((it.midi&&it.midi.length)?"<ul>"+it.midi.map(m=>"<li>"+esc(m)+"</li>").join("")+"</ul>":"<div>— not bound</div>");
+  h += `<div class="k">Controller mappings</div>` + ((it.midi&&it.midi.length)?"<ul>"+it.midi.map(m=>"<li>"+esc(m)+"</li>").join("")+"</ul>":"<div>— not mapped</div>");
   T.innerHTML = h; T.style.display="block"; moveTip(e);
 }
 function moveTip(e){
@@ -1596,8 +1634,9 @@ const STRIP_T = ["HardwareAudioSource","PluginAudioSource","KeyboardMIDISource",
 const AUDIO_T = ["HardwareAudioSource","PluginAudioSource","Group","AudioBus","MasterOutputChannel"];
 const MIDI_T_ = ["KeyboardMIDISource","CoreMIDISource","PluginMIDISource","GroupMIDISource"];
 const TNAME = {HardwareAudioSource:"Hardware input", PluginAudioSource:"AUv3 instrument", KeyboardMIDISource:"On-screen keyboard", CoreMIDISource:"MIDI device",
-  PluginMIDISource:"AUv3 MIDI plugin", GroupMIDISource:"MIDI colour", Group:"Colour", AudioBus:"Bus", MasterOutputChannel:"Main output", Effect:"Effect",
-  AudioBusSend:"Send", GroupMIDIDestination:"MIDI → colour", AudioUnitMIDIDestination:"MIDI → AUv3", PluginMIDIDestination:"MIDI → AUv3 plugin", CoreMIDIDestination:"MIDI → device", GroupAudioSource:"Colour → colour (resample)"};
+  PluginMIDISource:"AUv3 MIDI plugin", GroupMIDISource:"MIDI color", Group:"Color", AudioBus:"Bus", MasterOutputChannel:"Main output", Effect:"Effect",
+  AudioBusSend:"Send", GroupMIDIDestination:"MIDI → color", AudioUnitMIDIDestination:"MIDI → AUv3", PluginMIDIDestination:"MIDI → AUv3 plugin", CoreMIDIDestination:"MIDI → device", GroupAudioSource:"Color → color (resample)"};
+const teTypeLow = t => TNAME[t].toLowerCase().replace("auv3", "AUv3").replace("midi", "MIDI");   // "AUv3 MIDI plugin" keeps its capitals
 const TICON = {HardwareAudioSource:"🎤", PluginAudioSource:"🎹", KeyboardMIDISource:"⌨️", CoreMIDISource:"🎛️", PluginMIDISource:"🧩", GroupMIDISource:"🎼", Group:"●", AudioBus:"🚌", MasterOutputChannel:"🔊"};
 const SENDPOS = ["Before all effects","Before fader","After fader","After all effects"]; // file "position" 0..3 [U: mapping guessed from the manual's order]
 let mxOpen = false, mxSimple = false, mxEmpty = false, mxSel = null, mxSub = null; // mxSub = {kind:"fx"|"send"|"dest", id, where}
@@ -1660,10 +1699,10 @@ function colourPaletteUI(tracks){
   if (!palActive || !mo(palActive)) palActive = gids[0] || paletteOrder()[0];
   const a = mo(palActive)||{};
   return `<div class="pal">${paletteOrder().map(c=>{ const o=mo(c); return `<button class="psw ${all(c)?"all":some(c)?"some":""} ${c==palActive?"act":""}" data-pal="${c}" title="${esc(o.name)}${isNewMx(c)?" (new)":""}"><i style="background:${o.color}"></i><span>${esc(o.name)}</span></button>`; }).join("")}
-      <button class="psw add" id="paladd" title="New colour (Loopy picks the most distinct hue)"><i>＋</i><span>New</span></button></div>
-    <div class="hint" style="margin:4px 0 6px">Click a colour = put ${tracks.length>1?"all "+tracks.length+" selected clips":"this clip"} into that colour group (its mixer channel). Solid frame = all selected clips have it, dashed = some.</div>
-    <div class="palrow"><span class="sq" style="background:${a.color}"></span><input type="text" id="palname" value="${esc(a.name||"")}" title="Rename this colour group"><input type="color" id="palcol" value="${a.color||"#888888"}" title="Custom colour"></div>
-    <div class="hint" style="font-size:11px">Rename = like Loopy (swatch settings / main menu → Color Groups). Custom colour ⚠: Loopy only offers its own palette; the file stores plain RGB, so any colour is probably accepted, but untested [U]. <a href="#" id="fgrpmx" style="color:var(--acc)">Show in mixer →</a></div>`;
+      <button class="psw add" id="paladd" title="New color (Loopy picks the most distinct hue)"><i>＋</i><span>New</span></button></div>
+    <div class="hint" style="margin:4px 0 6px">Click a color = put ${tracks.length>1?"all "+tracks.length+" selected clips":"this clip"} into that color group (its mixer channel). Solid frame = all selected clips have it, dashed = some.</div>
+    <div class="palrow"><span class="sq" style="background:${a.color}"></span><input type="text" id="palname" value="${esc(a.name||"")}" title="Rename this color group"><input type="color" id="palcol" value="${a.color||"#888888"}" title="Custom color"></div>
+    <div class="hint" style="font-size:11px"><a href="#" id="fgrpmx" style="color:var(--acc)">Show in mixer →</a></div>`;
 }
 function bindPalette(tracks){
   const P = document.getElementById("pbody"); if (!P || !P.querySelector(".pal")) return;
@@ -1671,10 +1710,10 @@ function bindPalette(tracks){
     const move = tracks.filter(t=>trackGid(t)!=gid);
     if (move.length) commit(()=>move.forEach(t=>setEdit(t.uid, {gid, group:mxName(gid)})));
     else renderPanel();
-    if (move.length) toast(`${move.length} clip(s) → colour "${mxName(gid)}"`, "Ctrl+Z = undo"); });
-  P.querySelector("#paladd").onclick = ()=>{ const id = mxAddColour(null, null, true); palActive = id; renderPanel(); toast("New colour "+mxName(id), "Click it to put the selected clip(s) into it; rename it in the field below."); };
+    if (move.length) toast(`${move.length} clip(s) → color "${mxName(gid)}"`, "Ctrl+Z = undo"); });
+  P.querySelector("#paladd").onclick = ()=>{ const id = mxAddColour(null, null, true); palActive = id; renderPanel(); toast("New color "+mxName(id), "Click it to put the selected clip(s) into it; rename it in the field below."); };
   P.querySelector("#palname").onchange = e=>{ const v=e.target.value.trim(); if (v) mxSet(palActive, {name:v}); };
-  P.querySelector("#palcol").onchange = e=>mxSet(palActive, {color:e.target.value}, ["Custom colour set", "⚠ Not from Loopy's palette — untested on the iPad."]);
+  P.querySelector("#palcol").onchange = e=>mxSet(palActive, {color:e.target.value});
   P.querySelector("#fgrpmx").onclick = e=>{ e.preventDefault(); mxSelect(palActive); };
 }
 function mxTrackColourUI(it){ return colourPaletteUI([it]); }
@@ -1684,9 +1723,9 @@ function mxAddClip(gid){
   const ex = tracksOfColour(gid)[0], [mx,my] = DIMS[cur], w = ex?ex.frame[2]:1, h = ex?ex.frame[3]:1;
   const near = itemsOf(cur).find(i=>i.kind=="track" && trackGid(i)==gid);
   const [nx,ny] = freeSpot(near?near.frame[0]:0, near?near.frame[1]:0, w, h, mx, my), nid = "new"+(E.next++);
-  commit(()=>{ E.added.push({uid:nid, page:cur, isNew:true, from:null, src:"new clip of colour "+g.name, kind:"track", label:g.name, group:g.name, gid, color:g.color,
+  commit(()=>{ E.added.push({uid:nid, page:cur, isNew:true, from:null, src:"new clip of color "+g.name, kind:"track", label:g.name, group:g.name, gid, color:g.color,
     frame:[nx,ny,w,h], content:"new, empty", filled:false, midiclip:false, gestures:[], midi:[], flags:[],
-    notes:["New clip (track) of colour "+g.name+", made in the mixer. Gets its real ID at Push. Loopy stores it in the colour's tracks list + this page's tracks [U: first iPad test]."]}); });
+    notes:["New clip (track) of color "+g.name+", made in the mixer. Gets its real ID at Push. Loopy stores it in the color's tracks list + this page's tracks."]}); });
   toast("Clip added on "+D.pages[cur].name, teColPre(g.name)+" · at x "+fmt(nx)+" y "+fmt(ny)+" · Ctrl+Z = undo");
 }
 
@@ -1747,12 +1786,12 @@ function nextLoopyColour(){
 }
 function mxAddColour(name, color, quiet){
   const used = mxColours().map(c=>mo(c).name), n = mxColours().length+1;
-  name = name || (()=>{ let k=n; while (used.includes("Colour "+k)) k++; return "Colour "+k; })();
+  name = name || (()=>{ let k=n; while (used.includes("Color "+k) || used.includes("Colour "+k)) k++; return "Color "+k; })();
   color = color || nextLoopyColour();
   let id;
   commit(()=>{ id = mxNew({t:"Group", name, color, gain:1, balance:0, muted:false, solo:false, pre:[], post:[], sends:[], tracks:[], volume:1, inputGain:1, settings:{}, outCfg:{}});
     const L = mxOrderEdit(), last = L.map(secOf).lastIndexOf("colors"); L.splice(last+1, 0, id); });
-  if (!quiet){ mxSelect(id); toast("New colour "+name, "Edit its name and colour in the panel (Mixer tab). Ctrl+Z = undo."); }
+  if (!quiet){ mxSelect(id); toast("New color "+name, "Edit its name and color in the panel (Mixer tab). Ctrl+Z = undo."); }
   return id;
 }
 function mxAddBus(name, quiet){
@@ -1788,7 +1827,7 @@ function mxDelete(id){
   const L = mxRefs(id);
   commit(()=>mxDelCore(id));
   if (mxSel==id){ mxSel=null; mxSub=null; }
-  toast("Deleted "+TNAME[o.t].toLowerCase()+" "+mxName(id), [L.clips?L.clips+" clip(s) still use this colour (they stay; Loopy's behaviour unknown [U]).":"", L.sends?L.sends+" send(s) to it removed.":"", L.actions?L.actions+" action(s) target it → they will point at a deleted object.":"", "Ctrl+Z = undo."].filter(Boolean).join(" "));
+  toast("Deleted "+teTypeLow(o.t)+" "+mxName(id), [L.clips?L.clips+" clip(s) still use this color (they stay).":"", L.sends?L.sends+" send(s) to it removed.":"", L.actions?L.actions+" action(s) target it → they will point at a deleted object.":"", "Ctrl+Z = undo."].filter(Boolean).join(" "));
 }
 function mxRefs(id){ // who uses this object: clips, sends, actions (for delete warnings + smart paste)
   const o = mo(id)||{}; let sends=0, actions=0;
@@ -1822,17 +1861,17 @@ function mxUnshare(strip, where, fid, quiet){
   const f = mo(fid); let nid;
   commit(()=>{ nid = mxNew({t:"Effect", name:f.name, comp:f.comp, builtin:f.builtin, on:f.on, params:Object.assign({}, f.params), copyOf:fid});
     mxPut(strip, {[where]: mo(strip)[where].map(x=>x==fid?nid:x)}); });
-  if (!quiet){ mxSelect(strip, {kind:"fx", id:nid, where, strip}); toast("Independent copy of "+f.name, "Only "+mxName(strip)+" uses the copy now. Its settings start as a copy [U: Loopy copies the plugin state; the editor copies the stored data]."); }
+  if (!quiet){ mxSelect(strip, {kind:"fx", id:nid, where, strip}); toast("Independent copy of "+f.name, "Only "+mxName(strip)+" uses the copy now. Its settings start as a copy."); }
   return nid;
 }
 function mxAddSend(strip, bus, quiet){
   const o = mo(strip); if (!o || !o.sends) return null;
   if (o.sends.some(s=>(mo(s)||{}).bus==bus)){ if (!quiet) toast("Send exists", mxName(strip)+" already sends to "+mxName(bus)+"."); return null; }
   let sid; commit(()=>{ sid = mxNew({t:"AudioBusSend", bus, pos:3, amount:0}); mxPut(strip, {sends: o.sends.concat([sid])}); });
-  if (!quiet){ mxSelect(strip, {kind:"send", id:sid, strip}); toast("Send "+mxName(strip)+" → "+mxName(bus), "Amount 0 %. Drag the dial up/down to set it. Position: after all effects (most common in your file)."); }
+  if (!quiet){ mxSelect(strip, {kind:"send", id:sid, strip}); toast("Send "+mxName(strip)+" → "+mxName(bus), "Amount 0 %. Drag the dial up/down to set it. Position: After all effects."); }
   return sid;
 }
-function mxRemoveSend(strip, sid){ const o = mo(strip); mxSet(strip, {sends: o.sends.filter(s=>s!=sid)}, ["Send removed", mxName(strip)+" → "+mxName((mo(sid)||{}).bus)]); if (mxSub&&mxSub.id==sid){ mxSub=null; renderPanel(); } }
+function mxRemoveSend(strip, sid){ const o = mo(strip); mxSet(strip, {sends: o.sends.filter(s=>s!=sid)}, ["Send deleted", mxName(strip)+" → "+mxName((mo(sid)||{}).bus)]); if (mxSub&&mxSub.id==sid){ mxSub=null; renderPanel(); } }
 function mxToggleTarget(src, gid, key){ const o = mo(src), L = (o[key]||[]).slice(), i = L.indexOf(gid); i<0 ? L.push(gid) : L.splice(i,1); mxSet(src, {[key]:L}); }
 function mxToggleResample(gid, tgt){
   commit(()=>{ let r = resampleOf(gid);
@@ -1867,7 +1906,7 @@ function mxPickStrip(id){
 
 /* --- keep the action editor's target pickers in sync (new colours/buses/effects appear there) --- */
 function mxSyncTargets(){
-  const ownerLabel = (s)=>{ const o=mo(s); return ({Group:"Colour", AudioBus:"Bus", MasterOutputChannel:"Main output", HardwareAudioSource:"Input", PluginAudioSource:"AUv3"})[o.t] + (o.t=="MasterOutputChannel"?"":": "+mxName(s)); };
+  const ownerLabel = (s)=>{ const o=mo(s); return ({Group:"Color", AudioBus:"Bus", MasterOutputChannel:"Main output", HardwareAudioSource:"Input", PluginAudioSource:"AUv3"})[o.t] + (o.t=="MasterOutputChannel"?"":": "+mxName(s)); };
   RT.colors = mxColours().map(id=>({id, name:mxName(id), color:mo(id).color, midi: mxStrips("GroupMIDISource").some(m=>mo(m).group==id), isNew:isNewMx(id)}));
   RT.buses = mxBuses().map(id=>({id, name:mxName(id), isNew:isNewMx(id)}));
   RT.effects = allFx().map(id=>{ const ow = fxOwners(id); return {id, name:fxName(id)+fxLetter(id), on:!!mo(id).on, owner: ow.length ? ownerLabel(ow[0][0]) : "?", isNew:isNewMx(id)}; });
@@ -1900,12 +1939,18 @@ function renderMixer(){
   W.innerHTML = h; W.scrollLeft = sx; W.scrollTop = sy;
   document.getElementById("mxinfo").textContent = mxOrder().length+" strips · "+allFx().length+" effects · "+mxStrips().reduce((n,id)=>n+((mo(id).sends)||[]).length,0)+" sends";
 }
+/* head + end of a long name (see .mid): the end is the last word when it is short, else the last 5 letters */
+function teMidHTML(name, end){
+  let head = String(name), tail = end || "";
+  if (!tail && head.length > 7){ const sp = head.lastIndexOf(" "), cut = sp > 0 && head.length - sp - 1 <= 7 ? sp + 1 : head.length - 5; tail = head.slice(cut); head = head.slice(0, cut); }
+  return `<span class="nh">${esc(head)}</span><span class="nt">${esc(tail)}</span>`;
+}
 function stripHTML(id){
   const o = mo(id), col = mxColour(id), audio = AUDIO_T.includes(o.t), x = E.mx||{};
   const changed = isNewMx(id) || (x.p&&x.p[id]) || (o.sends||[]).some(s=>x.p&&x.p[s]) || (o.dest||[]).some(d=>x.p&&x.p[d]);
   let h = `<div class="strip ${mxSel==id?"sel":""} ${o.muted?"muted":""}" data-strip="${id}" style="--sc:${col||"#8a8a96"}">`;
   const skey = "strip|"+id+"|"+id+"|";
-  h += `<div class="sth${mxIsSel(skey)?" msel":""}" draggable="true" data-pick="${id}" data-mi="${skey}" title="${esc(TNAME[o.t])}: ${esc(mxName(id))}${isNewMx(id)?" (new)":""}\nClick = select (panel: Mixer tab) · Ctrl/Shift+click = select several · drag = reorder · right-click = menu / Select all …">${col?`<b class="cbar"></b>`:""}<span>${TICON[o.t]||""}</span><em>${esc(mxName(id))}</em>${isNewMx(id)?'<i class="mk n">NEW</i>':changed?'<i class="mk">✎</i>':""}</div>`;
+  h += `<div class="sth${mxIsSel(skey)?" msel":""}" draggable="true" data-pick="${id}" data-mi="${skey}" title="${esc(TNAME[o.t])}: ${esc(mxName(id))}${isNewMx(id)?" (new)":""}\nClick = select (panel: Mixer tab) · Ctrl/Shift+click = select several · drag = reorder · right-click = menu / Select all …">${col?`<b class="cbar"></b>`:""}<span>${TICON[o.t]||""}</span>${mxName(id).length > 7 ? `<em class="mid">${teMidHTML(mxName(id))}</em>` : `<em>${esc(mxName(id))}</em>`}${isNewMx(id)?'<i class="mk n">NEW</i>':changed?'<i class="mk">✎</i>':""}</div>`;
   if (!mxSimple) ROWS.forEach(([k])=>{ h += `<div class="cell r_${k} ${mxRowColl[k]?"coll":""}" data-row="${k}" data-s="${id}">`;
     const items = cellItems(id, k);
     if (mxRowColl[k]) h += items.length ? `<i class="dotc"></i>` : "";
@@ -1928,9 +1973,9 @@ function cellCanAdd(o, k){
 function cellItems(id, k){
   const o = mo(id), x = E.mx||{}, ms = key=>mxIsSel(key)?" msel":"", tip = "\nCtrl/Shift+click = select several · right-click = menu / Select all …";
   if (k=="src") return sourcesOf(id).map(s=>{ const key = "src|"+id+"|"+s.id+"|"+s.k+":"+(s.via||"");
-    return `<span class="chipx${ms(key)}" data-mi="${key}" data-pick="${s.id}" title="${s.k=="resample"?"Colour "+esc(mxName(s.id))+" is recorded into this colour (resample)":s.k=="midi"?"MIDI from "+esc(mxName(s.id)):"Audio from "+esc(mxName(s.id))}${tip}" style="${mxColour(s.id)?"border-color:"+mxColour(s.id):""}">${s.k=="midi"?"♪ ":s.k=="resample"?"⤳ ":""}${esc(mxName(s.id))}</span>`; });
+    return `<span class="chipx${ms(key)}" data-mi="${key}" data-pick="${s.id}" title="${s.k=="resample"?"Color "+esc(mxName(s.id))+" is recorded into this color (resample)":s.k=="midi"?"MIDI from "+esc(mxName(s.id)):"Audio from "+esc(mxName(s.id))}${tip}" style="${mxColour(s.id)?"border-color:"+mxColour(s.id):""}">${s.k=="midi"?"♪ ":s.k=="resample"?"⤳ ":""}${esc(mxName(s.id))}</span>`; });
   if (k=="pre"||k=="post") return (o[k]||[]).map(f=>{ const fx = mo(f)||{name:"?"}, ow = fxOwners(f).length, ch = isNewMx(f) || (x.p&&x.p[f]), key = "fx|"+id+"|"+f+"|"+k;
-    return `<div class="fx ${fx.on?"":"off"} ${mxSub&&mxSub.kind=="fx"&&mxSub.id==f&&mxSel==id?"sel":""}${ms(key)}" draggable="true" data-mi="${key}" data-fx="${f}" data-w="${k}" data-s="${id}" title="${esc(fx.name)}${fxLetter(f)}${isNewMx(f)?" (new)":""} · ${fx.on?"on":"OFF"}${ow>1?" · same instance on "+ow+" strips":""}\nClick = select · double-click = on/off · drag = move (Alt = share)${tip}">${esc(fx.name)}${fxLetter(f)}${ow>1?`<i title="shared instance">🔗${ow}</i>`:""}${ch?"<i>✎</i>":""}</div>`; });
+    return `<div class="fx ${fx.on?"":"off"} ${mxSub&&mxSub.kind=="fx"&&mxSub.id==f&&mxSel==id?"sel":""}${ms(key)}" draggable="true" data-mi="${key}" data-fx="${f}" data-w="${k}" data-s="${id}" title="${esc(fx.name)}${fxLetter(f)}${isNewMx(f)?" (new)":""} · ${fx.on?"on":"OFF"}${ow>1?" · same instance on "+ow+" strips":""}\nClick = select · double-click = on/off · drag = move (Alt = share)${tip}"><span class="mid">${teMidHTML(fx.name, fxLetter(f))}</span>${ow>1?`<i title="shared instance">🔗${ow}</i>`:""}${ch?"<i>✎</i>":""}</div>`; });
   if (k=="dest") return destsOf(id).map(d=>{ const key = "dest|"+id+"|"+d.id+"|"+d.k+":"+(d.ref||"");
     return `<span class="chipx ${d.off?"off":""} ${mxSub&&mxSub.id==d.id&&mxSel==id?"sel":""}${ms(key)}" data-mi="${key}" ${d.k=="mididest"?`data-dest="${d.id}" data-s="${id}"`:`data-pick="${d.id}"`} style="${d.color?"border-color:"+d.color:""}" title="${esc(d.label)}${tip}">${esc(d.label)}</span>`; });
   if (k=="sends") return (o.sends||[]).map((s,i)=>{ const sd = mo(s); if (!sd) return ""; const a = sd.amount||0, ch = isNewMx(s)||(x.p&&x.p[s]), key = "send|"+id+"|"+s+"|";
@@ -1942,7 +1987,7 @@ function cellItems(id, k){
    (bus, amount, position, label) between slots. Actions that adjust "Send N" then control whatever bus slot N now points at. */
 const sendLabel = sid => { const sd = mo(sid)||{}; return sd.title || mxName(sd.bus); };
 function sendActs(strip, n){ let c = 0;
-  const chk = a=>{ if (a && a.p && a.p.Parameter=="Send "+n && subjIsStrip(a.subj, strip)) c++; };
+  const chk = a=>{ const s = a && a.p && teSendOf(a.p.Parameter); if (s && s.n==n && subjIsStrip(a.subj, strip)) c++; };
   Object.values(ACT.byObj).forEach(L=>L.forEach(b=>b.a.forEach(chk))); (ACT.page||[]).forEach(x=>chk(x.a)); return c; }
 const sendSnap = sid => { const sd = mo(sid); return {bus:sd.bus, amount:sd.amount, pos:sd.pos, title:sd.title||""}; };
 function mxSetSendOrder(strip, newOrder){ // inside commit: newOrder = the send ids in the order the user wants; slots stay
@@ -1951,14 +1996,16 @@ function mxSetSendOrder(strip, newOrder){ // inside commit: newOrder = the send 
 }
 // Rule when send slots change (Samuel 2026-11-17):
 //  "A" = keep slot numbers: actions on "Send N" stay on slot N (they now control whatever bus slot N points at)
-//  "B" = actions follow the bus: actions on "Send N" of that strip are rewritten to the slot where their bus is now
-let mxSendRule = "A";
+//  "B" (default) = actions follow the bus: actions on "Send N" of that strip are rewritten to the slot where their bus is now
+let mxSendRule = "B";
 const subjIsStrip = (subj, strip)=>teTargetIds(subj).includes(String(strip));
 function mxAllUids(){ return Object.keys(BYUID).concat(E.added.map(a=>a.uid)); }
 function mxRewriteSendActions(strip, map){ // inside commit; map = {oldSlot: newSlot}; returns number of actions changed
   let n = 0;
-  const fix = L=>{ let ch = false; L.forEach(b=>b.a.forEach(a=>{ const m = a.p && typeof a.p.Parameter=="string" && a.p.Parameter.match(/^Send (\d+)$/);
-    if (m && subjIsStrip(a.subj, strip) && map[m[1]] && map[m[1]]!=+m[1]){ a.p = Object.assign({}, a.p, {Parameter:"Send "+map[m[1]]}); ch = true; n++; } })); return ch; };
+  const fix = L=>{ let ch = false; L.forEach(b=>b.a.forEach(a=>{ const s = a.p && teSendOf(a.p.Parameter);
+    if (s && subjIsStrip(a.subj, strip) && map[s.n] && map[s.n]!=s.n){   // the sends' rows stay in their slots: "#id" becomes the id of the new slot
+      const id = s.id && String((mo(strip).sends||[])[map[s.n]-1] || "");
+      a.p = Object.assign({}, a.p, {Parameter:"Send "+map[s.n] + (/^\d+$/.test(id) ? "#"+id : "")}); ch = true; n++; } })); return ch; };
   mxAllUids().forEach(uid=>{ const L = clone(actsOf(uid)); if (fix(L)) E.actions[uid] = L; if (E.drafts && E.drafts[uid]){ const D2 = clone(E.drafts[uid]); if (fix(D2)) E.drafts[uid] = D2; } });
   return n;
 }
@@ -1983,7 +2030,7 @@ function mxCopySendOrder(from, targets, rule){ // make other strips' slots follo
   const ref = mo(from).sends.map(s=>mo(s).bus); let n = 0, acts = 0, rw = 0; rule = rule || mxSendRule;
   commit(()=>targets.forEach(t=>{ if (t==from) return; const o = mo(t); if (!o || !o.sends || !o.sends.length) return;
     const L = orderFrom(ref, o); if (same(L, o.sends)) return; const r = mxApplySendOrder(t, L, rule); n++; acts += r.acts; rw += r.rewritten; }));
-  toast("Send order pasted on "+n+" strip(s)", "Order of "+mxName(from)+": "+ref.map(b=>mxName(b)).join(", ")+". Buses a strip doesn't have stay at its end. "+(rule=="B" ? rw+" action(s) rewritten to follow their bus (rule B)." : (acts?acts+" action(s) keep their slot number and now control another bus (rule A).":""))+" One undo step.");
+  toast("Send order pasted on "+n+" strip(s)", "Order of "+mxName(from)+": "+ref.map(b=>mxName(b)).join(", ")+". Buses a strip doesn't have stay at its end. "+(rule=="B" ? rw+" action(s) rewritten to follow their bus (rule B)." : (acts?acts+" action(s) keep their slot number and now control another bus (rule A).":""))+" Ctrl+Z = undo");
 }
 let mxSendClip = null; // {from, order:[bus ids]}
 function mxCopySendOrderClip(strip){ mxSendClip = {from:strip, order: mo(strip).sends.map(s=>mo(s).bus)}; updateSendClipChip();
@@ -2002,12 +2049,12 @@ function openPasteSendOrder(preset){
   const draw = ()=>{ const tg = all.filter(t=>pre.has(t)), pv = pastePreview(tg), nAct = pv.reduce((n,x)=>n+(x.acts||0),0), nCh = pv.filter(x=>x.moved&&x.moved.length).length;
     B.innerHTML = `<h2>Paste send order</h2>
       <div class="hint">From <b>${esc(mxName(mxSendClip.from))}</b>: ${mxSendClip.order.map((b,i)=>(i+1)+" "+esc(mxName(b))).join(" · ")}<br>Loopy can't reorder sends: each target keeps its send slots, and the buses are moved between the slots. Buses a target doesn't have stay at its end.</div>
-      <div class="k" style="margin-top:10px">Targets (${tg.length} of ${all.length}) <a href="#" id="psall" style="color:var(--acc)">all</a> · <a href="#" id="psnone" style="color:var(--acc)">none</a> · <a href="#" id="psbus" style="color:var(--acc)">buses</a> · <a href="#" id="pscol" style="color:var(--acc)">colours</a></div>
+      <div class="k" style="margin-top:10px">Targets (${tg.length} of ${all.length}) <a href="#" id="psall" style="color:var(--acc)">all</a> · <a href="#" id="psnone" style="color:var(--acc)">none</a> · <a href="#" id="psbus" style="color:var(--acc)">buses</a> · <a href="#" id="pscol" style="color:var(--acc)">colors</a></div>
       <div class="plist" style="max-height:220px;border:1px solid #333;border-radius:6px">${all.map(t=>{ const x = pv.find(y=>y.t==t); return `<label class="pitem"><input type="checkbox" data-pt="${t}" ${pre.has(t)?"checked":""}>${TICON[mo(t).t]||""} ${esc(mxName(t))}<span>${x? (x.moved.length ? "slots "+x.moved.join(",")+" change"+(x.acts?" · ⚡"+x.acts+" action(s)":"") : "already in this order") : ""}</span></label>`; }).join("")}</div>
       <div class="k" style="margin-top:10px">Actions that adjust "Send N" on these strips (${nAct} affected)</div>
       <label class="pitem" style="display:block !important;margin:4px 0 !important"><input type="radio" name="psr" value="A" ${mxSendRule=="A"?"checked":""}> <b>A · Keep slot numbers</b> — an action on "Send 1" stays on slot 1, even if slot 1 now points at another bus.</label>
       <label class="pitem" style="display:block !important;margin:4px 0 !important"><input type="radio" name="psr" value="B" ${mxSendRule=="B"?"checked":""}> <b>B · Actions follow the bus</b> — an action that controlled Reverb on slot 1 is rewritten to the slot where Reverb is now (e.g. "Send 2"). Rewritten actions are active at once and listed in Changes (⚡).</label>
-      <div class="hint" style="margin-top:6px">Not rewritten: actions whose target is dynamic (e.g. "colour of next tapped clip") or a clip ("Track Parameter Send N" — meaning unknown [U]).</div>
+      <div class="hint" style="margin-top:6px">Not rewritten: actions whose target is dynamic (e.g. "color of next tapped clip") or a clip ("Track Parameter Send N").</div>
       <div class="row"><button class="tb" id="psclose">Cancel</button><button class="tb primary" id="psgo" ${nCh?"":"disabled"}>Paste on ${nCh} strip(s)</button></div>`;
     B.querySelectorAll("[data-pt]").forEach(c=>c.onchange=()=>{ c.checked ? pre.add(c.dataset.pt) : pre.delete(c.dataset.pt); draw(); });
     B.querySelectorAll("[name=psr]").forEach(r=>r.onchange=()=>{ mxSendRule = r.value; updateRuleSel(); });
@@ -2079,7 +2126,7 @@ function selItems(k){
   const nm = p.kind=="fx" ? '"'+T+'"' : p.kind=="send" ? "to "+mxName(T) : p.kind=="dest" ? "to "+(itemLabel(k).split(" → ")[1]||"") : p.kind=="src" ? "from "+mxName(p.id) : "";
   const out = [["Select:", null, "h"]];
   if (p.kind=="strip"){
-    out.push(["   All "+TNAME[T].toLowerCase()+" strips ("+same.length+")", ()=>mxSetMulti(same, same.length+" strips selected")]);
+    out.push(["   All "+teTypeLow(T)+" strips ("+same.length+")", ()=>mxSetMulti(same, same.length+" strips selected")]);
     const sec = allKeys("strip").filter(x=>secOf(pk_(x).strip)==secOf(p.strip));
     out.push(["   All strips in "+MXSEC[secOf(p.strip)]+" ("+sec.length+")", ()=>mxSetMulti(sec, sec.length+" strips selected")]);
   } else {
@@ -2098,26 +2145,51 @@ function mxUnlink(k){ // remove one source/destination link (call inside commit)
   if (p.kind=="src"){
     if (kk=="audio") rm(p.id, "targets", p.strip); else if (kk=="resample"){ const r = resampleOf(p.id); if (r) rm(r, "targets", p.strip); } else if (kk=="midi") rm(p.id, "dest", ref); }
 }
+const mxDestOnItem = d => [mo(d).enabled===false?"Turn on":"Turn off", ()=>mxSet(d,{enabled:mo(d).enabled===false})];
 function chipMenu(e, k){ const p = pk_(k), midi = p.kind=="dest" && p.x.startsWith("mididest");
   mxMenu(e, itemLabel(k), [["Select (panel)", ()=>midi ? mxSelect(p.strip,{kind:"dest",id:p.id,strip:p.strip}) : mxSelect(p.kind=="src" ? p.id : (p.x.startsWith("resample")||p.x.startsWith("colour")||p.x.startsWith("mon")||p.x.startsWith("bus")||p.x.startsWith("out")) ? p.id : p.strip)],
+    ...(midi ? [mxDestOnItem(p.id)] : []),
     ["Remove this link", ()=>{ commit(()=>mxUnlink(k)); toast("Link removed", itemLabel(k)+" · Ctrl+Z = undo"); }], "-"].concat(selItems(k)));
 }
-function multiMenu(e, k){ mxMenu(e, mxM.keys.length+" "+KINDL[mxM.kind]+" selected", [...(mxM.kind=="strip" ? [["Paste send order"+(mxSendClip?" from "+mxName(mxSendClip.from):"")+" → these "+mxM.keys.length+"…", mxSendClip ? ()=>openPasteSendOrder(mxM.keys.map(x=>pk_(x).strip)) : null, mxSendClip?"":"off"]] : []),["Edit them together (panel, Mixer tab)", ()=>{ tab="m"; renderPanel(); }], ["Remove this one from the selection", ()=>mxMultiToggle(k)], ["Clear selection (Esc)", ()=>mxSetMulti([])], "-"].concat(selItems(k).slice(1))); }
+function multiMenu(e, k){ mxMenu(e, mxM.keys.length+" "+KINDL[mxM.kind]+" selected", [...(mxM.kind=="strip" ? [["Paste send order"+(mxSendClip?" from "+mxName(mxSendClip.from):"")+" → these "+mxM.keys.length+"…", mxSendClip ? ()=>openPasteSendOrder(mxM.keys.map(x=>pk_(x).strip)) : null, mxSendClip?"":"off"]] : []),["Edit them together (panel, Mixer tab)", ()=>{ tab="m"; renderPanel(); }], ["Remove this one from the selection", ()=>mxMultiToggle(k)], ["Clear selection (Esc)", ()=>mxSetMulti([])], "-", ...mxMultiMenuItems()].concat(selItems(k).slice(1, -1))); }
 function addMenuMulti(e, ids, k){
   const au = ids.filter(s=>AUDIO_T.includes(mo(s).t));
   if (k=="pre"||k=="post"){
     const go = spec=>{ commit(()=>au.forEach(s=>{ const o = mo(s); if (spec.share && (o[k]||[]).includes(spec.share)) return;
         const fid = spec.share || mxNew({t:"Effect", name:spec.builtin||spec.name, comp:spec.builtin||spec.comp, builtin:!!spec.builtin, on:true, params:{}}); mxPut(s, {[k]:(o[k]||[]).concat([fid])}); }));
-      toast((spec.share?"Same instance added to ":"New effect added to ")+au.length+" strip(s)", (spec.share?"One shared effect. ":"Each strip gets its own instance. ")+"One undo step (Ctrl+Z)."); };
+      toast((spec.share?"Same instance added to ":"New effect added to ")+au.length+" strip(s)", (spec.share?"One shared effect. ":"Each strip gets its own instance. ")+"Ctrl+Z = undo"); };
     const items = [["New built-in (one per strip):", null, "h"]];
     mxBuiltins().forEach(b=>items.push(["   "+b.label, ()=>go({builtin:b.name})]));
     items.push("-", ["New AUv3 (one instance per strip):", null, "h"]); MX.auv3Effects.forEach(a=>items.push(["   "+a.name, ()=>go({name:a.name, comp:a.comp})]));
     items.push("-", ["Same shared instance on all:", null, "h"]); allFx().forEach(f=>items.push(["   "+fxName(f)+fxLetter(f), ()=>go({share:f})]));
-    return mxMenu(e, "Add effect ("+k+"-fader) → "+au.length+" audio strip(s)", items);
+    mxMenu(e, "Add effect ("+k+"-fader) → "+au.length+" audio strip(s)", items); return mxMenuFilter();
   }
   if (k=="sends") return mxMenu(e, "Add a send on "+ids.length+" strip(s) to:", mxBuses().map(b=>["   → "+mxName(b), ()=>{ let n = 0;
     commit(()=>ids.forEach(s=>{ const o = mo(s); if (!o.sends || s==b || o.t=="MasterOutputChannel" || o.sends.some(x=>(mo(x)||{}).bus==b)) return; mxPut(s, {sends:o.sends.concat([mxNew({t:"AudioBusSend", bus:b, pos:3, amount:0})])}); n++; }));
-    toast("Send to "+mxName(b)+" added on "+n+" strip(s)", "Amount 0 %. Strips that already had one were skipped. One undo step."); }]));
+    toast("Send to "+mxName(b)+" added on "+n+" strip(s)", "Amount 0 %. Strips that already had one were skipped. Ctrl+Z = undo"); }]));
+}
+/* what the tab buttons and the right-click menu of several selected items do (one function each) */
+function mxMultiKeys(){ return mxM.keys.filter(k=>mo(pk_(k).strip)); }
+function mxMultiDo(m){
+  const K = mxMultiKeys(), items = K.map(pk_), all = (fn, msg)=>{ commit(()=>items.forEach(fn)); toast(msg, "Ctrl+Z = undo"); };
+  if (m=="mute1"||m=="mute0") all(p=>mxPut(p.strip,{muted:m=="mute1"}), m=="mute1"?"Muted "+K.length:"Unmuted "+K.length);
+  if (m=="solo0") all(p=>mxPut(p.strip,{solo:false}), "Solo off");
+  if (m=="on1"||m=="on0") all(p=>mxPut(p.id,{on:m=="on1"}), "Effects turned "+(m=="on1"?"on":"off"));
+}
+function mxMultiDelete(){
+  const K = mxMultiKeys(), kind = mxM.kind, items = K.map(pk_), strips = [...new Set(items.map(i=>i.strip))];
+  if (kind=="strip"){ const ids = strips.filter(s=>mo(s).t!="MasterOutputChannel"); commit(()=>ids.forEach(mxDelCore)); mxSel=null; mxSub=null; mxSetMulti([]); return toast("Deleted "+ids.length+" strip(s)", "Links to them were removed too. Ctrl+Z = undo"); }
+  if (kind=="send") commit(()=>items.forEach(p=>mxPut(p.strip,{sends:mo(p.strip).sends.filter(s=>s!=p.id)})));
+  if (kind=="fx") commit(()=>items.forEach(p=>mxPut(p.strip,{[p.x]:mo(p.strip)[p.x].filter(f=>f!=p.id)})));
+  if (kind=="dest"||kind=="src") commit(()=>K.forEach(mxUnlink));
+  mxSub=null; mxSetMulti([]); toast("Removed "+K.length+" "+KINDL[kind], "Ctrl+Z = undo");
+}
+function mxMultiMenuItems(){
+  const K = mxMultiKeys(), kind = mxM.kind, n = K.length; if (!n) return [];
+  if (kind=="strip"){ const d = new Set(K.map(k=>pk_(k).strip).filter(s=>mo(s).t!="MasterOutputChannel")).size; return [["Mute all", ()=>mxMultiDo("mute1")], ["Unmute all", ()=>mxMultiDo("mute0")], ["Solo off", ()=>mxMultiDo("solo0")]].concat(d ? [["🗑 Delete "+d+" strip(s)", mxMultiDelete], "-"] : ["-"]); }
+  if (kind=="send") return [["🗑 Delete "+n+" send(s)", mxMultiDelete], "-"];
+  if (kind=="fx") return [["Turn all on", ()=>mxMultiDo("on1")], ["Turn all off", ()=>mxMultiDo("on0")], ["🗑 Remove "+n+" from their strips", mxMultiDelete], "-"];
+  return [["🗑 Remove "+n+" link(s)", mxMultiDelete], "-"];
 }
 function multiPanel(P){
   const K = mxM.keys.filter(k=>mo(pk_(k).strip)), kind = mxM.kind, items = K.map(pk_), strips = [...new Set(items.map(i=>i.strip))];
@@ -2128,42 +2200,37 @@ function multiPanel(P){
       <div class="acts" style="margin-top:6px"><button class="tb tbs" data-mm="mute1">Mute all</button><button class="tb tbs" data-mm="mute0">Unmute all</button><button class="tb tbs" data-mm="solo0">Solo off</button></div>
       <div class="acts" style="margin-top:6px"><button class="tb tbs" id="mmfxpre">＋ Effect to all (pre)</button><button class="tb tbs" id="mmfxpost">＋ Effect to all (post)</button><button class="tb tbs" id="mmsend">＋ Send to all…</button>${mxSendClip?`<button class="tb tbs" id="mmsord">Paste send order (${esc(mxName(mxSendClip.from))})…</button>`:`<span class="hint">Send order: right-click a send → Copy send order, then paste here.</span>`}</div>
       ${strips.some(teHasSendRow)?`<div class="acts">${teSendBtns([], strips)}</div>`:""}
+      <div class="acts">${teStripBtns(strips, strips.length>1)}</div>
+      ${strips.some(teFxStrip)?`<div class="acts">${teFxBtns([], strips)}</div>`:""}
       <div class="acts"><button class="tb" id="mmdel">Delete ${strips.filter(s=>mo(s).t!="MasterOutputChannel").length} strip(s)</button></div>`;
   if (kind=="send") h += `<div class="k">Set for all</div><div class="prow"><span>Amount (%)</span><input type="number" min="0" max="100" step="1" id="mmamt" placeholder="mixed"></div>
-      <div class="prow"><span>Label for all [U]</span><input type="text" id="mmtitle" placeholder="(bus name)"></div>
-      <div class="prow"><span>Position [U]</span><select id="mmpos"><option value="">(mixed)</option>${SENDPOS.map((p,i)=>`<option value="${i}">${p} (${i})</option>`).join("")}</select></div>
+      <div class="prow"><span>Label for all</span><input type="text" id="mmtitle" placeholder="(bus name)"></div>
+      <div class="prow"><span>Position</span><select id="mmpos"><option value="">(mixed)</option>${SENDPOS.map((p,i)=>`<option value="${i}">${p}</option>`).join("")}</select></div>
       <div class="acts">${teSendBtns(items.map(i=>i.id), strips)}</div>
       <div class="acts"><button class="tb" id="mmdel">Delete ${K.length} send(s)</button></div>`;
   if (kind=="fx"){ const ids = [...new Set(items.map(i=>i.id))], shared = items.filter(i=>fxOwners(i.id).length>1).length;
     h += `<div class="hint" style="margin-top:6px">${ids.length} effect object(s)${ids.length<K.length?" — some slots share one instance":""}.</div>
-      <div class="acts"><button class="tb tbs" data-mm="on1">Turn all on</button><button class="tb tbs" data-mm="on0">Turn all off</button>${shared?`<button class="tb tbs" id="mmcopy">Make independent copies (${shared})</button>`:""}</div>
+      <div class="acts"><button class="tb tbs" data-mm="on1">Turn all on</button><button class="tb tbs" data-mm="on0">Turn all off</button><button class="tb tbs" id="mmrepl">Replace with…</button>${shared?`<button class="tb tbs" id="mmcopy">Make independent copies (${shared})</button>`:""}</div>
+      <div class="acts">${teFxBtns(items.map(i=>teSlot(i.strip, i.id, i.x)), strips)}</div>
       <div class="acts"><button class="tb" id="mmdel">Remove ${K.length} from their strips</button></div>`; }
   if (kind=="dest"||kind=="src") h += `<div class="hint" style="margin-top:6px">${kind=="dest"?"Destinations":"Sources"} are links between strips. Removing them only unlinks; no strip is deleted.</div><div class="acts"><button class="tb" id="mmdel">Remove ${K.length} link(s)</button></div>`;
   h += `<div class="acts"><button class="tb" id="mmclr">Clear selection</button></div>`;
   P.innerHTML = h;
   const on = (q, ev, fn)=>{ const el = P.querySelector(q); if (el) el[ev] = fn; };
-  const all = (fn, msg)=>{ commit(()=>items.forEach(fn)); if (msg) toast(msg, "One undo step (Ctrl+Z)."); };
+  const all = (fn, msg)=>{ commit(()=>items.forEach(fn)); if (msg) toast(msg, "Ctrl+Z = undo"); };
   on("#mmclr","onclick", ()=>mxSetMulti([])); teSendBind(P);
   on("#mmgain","onchange", e=>{ const v=gainRead(e.target.value); if(v!==undefined) all(p=>mxPut(p.strip,{gain:v}), "Fader set on "+K.length+" strips ("+gainToDb(v)+" dB)"); });
   on("#mmbal","onchange", e=>{ const v=parseFloat(e.target.value); if(!isNaN(v)) all(p=>{ const t=mo(p.strip).t; if (AUDIO_T.includes(t) && t!="MasterOutputChannel") mxPut(p.strip,{balance:Math.max(-1,Math.min(1,v))}); }, "Balance set"); });
-  P.querySelectorAll("[data-mm]").forEach(b=>b.onclick=()=>{ const m = b.dataset.mm;
-    if (m=="mute1"||m=="mute0") all(p=>mxPut(p.strip,{muted:m=="mute1"}), m=="mute1"?"Muted "+K.length:"Unmuted "+K.length);
-    if (m=="solo0") all(p=>mxPut(p.strip,{solo:false}), "Solo off");
-    if (m=="on1"||m=="on0") all(p=>mxPut(p.id,{on:m=="on1"}), "Effects turned "+(m=="on1"?"on":"off")); });
+  P.querySelectorAll("[data-mm]").forEach(b=>b.onclick=()=>mxMultiDo(b.dataset.mm));
   on("#mmsord","onclick", ()=>openPasteSendOrder(strips));
+  on("#mmrepl","onclick", e=>teReplaceMenu(e, items.map(i=>i.id)));
   on("#mmfxpre","onclick", e=>addMenu(e, strips, "pre")); on("#mmfxpost","onclick", e=>addMenu(e, strips, "post")); on("#mmsend","onclick", e=>addMenu(e, strips, "sends"));
   on("#mmamt","onchange", e=>{ const v=parseFloat(e.target.value); if(!isNaN(v)) all(p=>mxPut(p.id,{amount:Math.max(0,Math.min(100,v))/100}), "Amount set on "+K.length+" sends"); });
   on("#mmtitle","onchange", e=>all(p=>mxPut(p.id,{title:e.target.value.trim()}), "Label set on "+K.length+" sends"));
   on("#mmpos","onchange", e=>{ if (e.target.value!=="") all(p=>mxPut(p.id,{pos:+e.target.value}), "Position set on "+K.length+" sends"); });
   on("#mmcopy","onclick", ()=>{ commit(()=>items.forEach(p=>{ if (fxOwners(p.id).length<2) return; const f = mo(p.id), nid = mxNew({t:"Effect", name:f.name, comp:f.comp, builtin:f.builtin, on:f.on, params:Object.assign({}, f.params), copyOf:p.id});
-      mxPut(p.strip, {[p.x]: mo(p.strip)[p.x].map(v=>v==p.id?nid:v)}); })); mxSetMulti([]); toast("Independent copies made", "Each selected slot has its own effect now. One undo step."); });
-  on("#mmdel","onclick", ()=>{
-    if (kind=="strip"){ const ids = strips.filter(s=>mo(s).t!="MasterOutputChannel"); commit(()=>ids.forEach(mxDelCore)); mxSel=null; mxSub=null; mxSetMulti([]); return toast("Deleted "+ids.length+" strip(s)", "Links to them were removed too. One undo step (Ctrl+Z)."); }
-    if (kind=="send") commit(()=>items.forEach(p=>mxPut(p.strip,{sends:mo(p.strip).sends.filter(s=>s!=p.id)})));
-    if (kind=="fx") commit(()=>items.forEach(p=>mxPut(p.strip,{[p.x]:mo(p.strip)[p.x].filter(f=>f!=p.id)})));
-    if (kind=="dest"||kind=="src") commit(()=>K.forEach(mxUnlink));
-    mxSub=null; mxSetMulti([]); toast("Removed "+K.length+" "+KINDL[kind], "One undo step (Ctrl+Z).");
-  });
+      mxPut(p.strip, {[p.x]: mo(p.strip)[p.x].map(v=>v==p.id?nid:v)}); })); mxSetMulti([]); toast("Independent copies made", "Each selected slot has its own effect now. Ctrl+Z = undo"); });
+  on("#mmdel","onclick", mxMultiDelete);
 }
 addEventListener("keydown", e=>{ if (e.key=="Escape" && mxM.keys.length) mxSetMulti([]); });
 
@@ -2173,6 +2240,25 @@ function mxMenu(e, title, items){
   items.forEach(it=>{ if (it=="-"){ M.appendChild(document.createElement("hr")); return; } const [t,fn,cls] = it, d = document.createElement("div"); d.textContent = t; if (cls) d.className = cls; if (fn) d.onclick = ()=>{ hideMenu(); fn(); }; M.appendChild(d); });
   M.style.display = "block"; M.style.maxHeight = "70vh"; M.style.overflow = "auto";
   M.style.left = Math.min(e.clientX, innerWidth-M.offsetWidth-8)+"px"; M.style.top = Math.max(8, Math.min(e.clientY, innerHeight-M.offsetHeight-8))+"px";
+}
+/* a filter box at the top of the add-effect list */
+function mxMenuFilter(){
+  const M = document.getElementById("menu");
+  if (!M.children || M.children.length < 2) return;
+  const inp = document.createElement("input"); inp.type = "text"; inp.className = "mfilter"; inp.placeholder = "Filter…";
+  M.insertBefore(inp, M.children[1]);
+  inp.oninput = ()=>{
+    const q = inp.value.trim().toLowerCase(); let head = null;
+    [...M.children].slice(2).forEach(c=>{
+      if (c.className === "h"){ head = c; c.style.display = q ? "none" : ""; return; }
+      const hit = !q || (c.tagName !== "HR" && c.textContent.split("  — ")[0].toLowerCase().includes(q));
+      c.style.display = hit ? "" : "none";
+      if (q && hit && head) head.style.display = "";
+    });
+  };
+  inp.onkeydown = ev=>{ if (ev.key === "Escape"){ ev.preventDefault(); ev.stopPropagation(); hideMenu(); } };
+  M.style.top = Math.max(8, Math.min(parseFloat(M.style.top) || 8, innerHeight - M.offsetHeight - 8)) + "px";
+  inp.focus({preventScroll: true});
 }
 function addMenu(e, id, k){
   if (Array.isArray(id)) return addMenuMulti(e, id, k);
@@ -2184,31 +2270,32 @@ function addMenu(e, id, k){
     MX.auv3Effects.forEach(a=>items.push(["   "+a.name, ()=>mxAddEffect(id, k, {name:a.name, comp:a.comp})]));
     items.push("-", ["Same instance as an existing effect (shared):", null, "h"]);
     allFx().filter(f=>!(o[k]||[]).includes(f)).forEach(f=>items.push(["   "+fxName(f)+fxLetter(f)+"  — on "+fxOwners(f).map(([s])=>mxName(s)).slice(0,3).join(", ")+(fxOwners(f).length>3?" …":""), ()=>mxAddEffect(id, k, {share:f})]));
-    return mxMenu(e, "Add effect → "+mxName(id), items);
+    mxMenu(e, "Add effect → "+mxName(id), items); return mxMenuFilter();
   }
   if (k=="sends"){
     const have = (o.sends||[]).map(s=>(mo(s)||{}).bus);
-    return mxMenu(e, "Add send from "+mxName(id), mxBuses().filter(b=>b!=id).map(b=>[(have.includes(b)?"✓ ":"   ")+mxName(b), have.includes(b)?null:()=>mxAddSend(id, b), have.includes(b)?"off":""]).concat(["-", ["＋ New bus…", ()=>{ const b = mxAddBus(null, true); mxAddSend(id, b); }]]));
+    return mxMenu(e, "Add send from "+mxName(id), mxBuses().filter(b=>b!=id).map(b=>[(have.includes(b)?"✓ ":"   ")+mxName(b), have.includes(b)?null:()=>mxAddSend(id, b), have.includes(b)?"off":""]).concat(["-", ["＋ New bus", ()=>{ const b = mxAddBus(null, true); mxAddSend(id, b); }]]));
   }
   if (k=="dest"){
-    if (MIDI_T_.includes(o.t)) return mxMenu(e, "MIDI destination for "+mxName(id), [["Colour (MIDI clips record / play it):", null, "h"]].concat(mxColours().map(c=>["   "+mxName(c), ()=>mxAddMidiDest(id, "colour", c)]), "-", [["AUv3 instrument:", null, "h"]], mxStrips("PluginAudioSource").map(a=>["   "+mxName(a), ()=>mxAddMidiDest(id, "au", a)])));
+    if (MIDI_T_.includes(o.t)) return mxMenu(e, "MIDI destination for "+mxName(id), [["Color (MIDI clips record / play it):", null, "h"]].concat(mxColours().map(c=>["   "+mxName(c), ()=>mxAddMidiDest(id, "colour", c)]), "-", [["AUv3 instrument:", null, "h"]], mxStrips("PluginAudioSource").map(a=>["   "+mxName(a), ()=>mxAddMidiDest(id, "au", a)])));
     if (o.t=="Group"){ const r = resampleOf(id), cur_ = r ? mo(r).targets||[] : [];
-      return mxMenu(e, "Record "+mxName(id)+" into another colour (resample):", mxColours().filter(c=>c!=id).map(c=>[(cur_.includes(c)?"✓ ":"   ")+mxName(c), ()=>mxToggleResample(id, c)])); }
-    if (o.t=="AudioBus") return mxMenu(e, "Bus destination (bus-to-bus, new in 2.0)", [[((o.dest||[]).includes(MASTER)?"✓ ":"   ")+"Main output", ()=>mxToggleTarget(id, MASTER, "dest")]].concat(mxBuses().filter(b=>b!=id).map(b=>[((o.dest||[]).includes(b)?"✓ ":"   ")+mxName(b), ()=>mxToggleTarget(id, b, "dest")])).concat([["(empty = Main output [U])", null, "h"]]));
-    return mxMenu(e, "Destinations of "+mxName(id)+" (post-fader)", [[((o.outputs||[]).includes(MASTER)?"✓ ":"   ")+"Main output", ()=>mxToggleTarget(id, MASTER, "outputs")], "-", ["Colours (clips record this input):", null, "h"]].concat(mxColours().map(c=>[((o.targets||[]).includes(c)?"✓ ":"   ")+mxName(c), ()=>mxToggleTarget(id, c, "targets")])));
+      return mxMenu(e, "Record "+mxName(id)+" into another color (resample):", mxColours().filter(c=>c!=id).map(c=>[(cur_.includes(c)?"✓ ":"   ")+mxName(c), ()=>mxToggleResample(id, c)])); }
+    if (o.t=="AudioBus") return mxMenu(e, "Bus destination (bus-to-bus, new in 2.0)", [[((o.dest||[]).includes(MASTER)?"✓ ":"   ")+"Main output", ()=>mxToggleTarget(id, MASTER, "dest")]].concat(mxBuses().filter(b=>b!=id).map(b=>[((o.dest||[]).includes(b)?"✓ ":"   ")+mxName(b), ()=>mxToggleTarget(id, b, "dest")])).concat([["(empty = Main output)", null, "h"]]));
+    return mxMenu(e, "Destinations of "+mxName(id)+" (post-fader)", [[((o.outputs||[]).includes(MASTER)?"✓ ":"   ")+"Main output", ()=>mxToggleTarget(id, MASTER, "outputs")], "-", ["Colors (clips record this input):", null, "h"]].concat(mxColours().map(c=>[((o.targets||[]).includes(c)?"✓ ":"   ")+mxName(c), ()=>mxToggleTarget(id, c, "targets")])));
   }
   if (k=="src"){
-    if (o.t=="Group") return mxMenu(e, "Sources of colour "+mxName(id), [["Inputs (audio recorded into this colour):", null, "h"]].concat(mxStrips(["HardwareAudioSource","PluginAudioSource"]).map(s=>[((mo(s).targets||[]).includes(id)?"✓ ":"   ")+mxName(s), ()=>mxToggleTarget(s, id, "targets")]), "-", [["Other colours (resample):", null, "h"]], mxColours().filter(c=>c!=id).map(c=>{ const r=resampleOf(c), on = r && (mo(r).targets||[]).includes(id); return [(on?"✓ ":"   ")+mxName(c), ()=>mxToggleResample(c, id)]; })));
+    if (o.t=="Group") return mxMenu(e, "Sources of color "+mxName(id), [["Inputs (audio recorded into this color):", null, "h"]].concat(mxStrips(["HardwareAudioSource","PluginAudioSource"]).map(s=>[((mo(s).targets||[]).includes(id)?"✓ ":"   ")+mxName(s), ()=>mxToggleTarget(s, id, "targets")]), "-", [["Other colors (resample):", null, "h"]], mxColours().filter(c=>c!=id).map(c=>{ const r=resampleOf(c), on = r && (mo(r).targets||[]).includes(id); return [(on?"✓ ":"   ")+mxName(c), ()=>mxToggleResample(c, id)]; })));
     const gid = o.t=="GroupMIDISource" ? o.group : null;
     return mxMenu(e, "MIDI into "+mxName(id), mxStrips(MIDI_T_).filter(s=>s!=id).map(s=>["   "+mxName(s), ()=>gid ? mxAddMidiDest(s, "colour", gid) : mxAddMidiDest(s, "au", id)]));
   }
 }
 function stripMenu(e, id){
   const o = mo(id), items = [["Select (panel)", ()=>mxSelect(id)], ["◀ Move left", ()=>mxMove(id,-1)], ["Move right ▶", ()=>mxMove(id,1)]];
-  if (o.t=="Group") items.push(["＋ Add a clip of this colour on "+D.pages[cur].name, ()=>mxAddClip(id)]);
+  if (o.t!="MasterOutputChannel" && o.t!="GroupMIDISource") items.splice(1, 0, ["Rename…", ()=>{ mxM = {kind:null, keys:[]}; mxSelect(id); setTimeout(()=>{ const f=document.getElementById("mxname"); if (f){ f.focus(); f.select(); } }, 30); }]);
+  if (o.t=="Group") items.push(["＋ Add a clip of this color on "+D.pages[cur].name, ()=>mxAddClip(id)]);
   if (["HardwareAudioSource","PluginAudioSource"].includes(o.t)) items.push([(o.muteAtInput?"✓ ":"   ")+"Mute position: Input (effects idle)", ()=>mxSet(id,{muteAtInput:!o.muteAtInput})]);
-  items.push("-", ["Copy name + ID (for Claude)", ()=>copyText(TNAME[o.t]+" "+mxName(id)+" #"+(isNewMx(id)?"new":id))]);
-  if (o.t!="MasterOutputChannel" && !(o.t=="Group" && !isNewMx(id))) items.push("-", ["🗑 Delete "+TNAME[o.t].toLowerCase(), ()=>mxDelete(id)]);
+  items.push("-", ["Copy ID", ()=>copyText(isNewMx(id)?"new":String(id))]);
+  if (o.t!="MasterOutputChannel" && !(o.t=="Group" && !isNewMx(id))) items.push("-", ["🗑 Delete "+teTypeLow(o.t), ()=>mxDelete(id)]);
   if ((o.sends||[]).length && o.t!="MasterOutputChannel") items.push("-", ["📋 Copy send order", ()=>mxCopySendOrderClip(id)],
     ["Paste send order"+(mxSendClip?" from "+mxName(mxSendClip.from):"")+"…", mxSendClip ? ()=>openPasteSendOrder([id]) : null, mxSendClip?"":"off"]);
   items.push("-", ...selItems("strip|"+id+"|"+id+"|"));
@@ -2216,9 +2303,9 @@ function stripMenu(e, id){
 }
 function fxMenu(e, strip, where, fid){
   const f = mo(fid), ow = fxOwners(fid);
-  mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off (disable)":"Turn on", ()=>mxSet(fid,{on:!f.on})], ["▲ Move up", ()=>mxMoveEffect(strip, where, fid, -1)], ["▼ Move down", ()=>mxMoveEffect(strip, where, fid, 1)],
+  mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off":"Turn on", ()=>mxSet(fid,{on:!f.on})], ["▲ Move up", ()=>mxMoveEffect(strip, where, fid, -1)], ["▼ Move down", ()=>mxMoveEffect(strip, where, fid, 1)],
     ["Move to "+(where=="pre"?"post":"pre")+"-fader", ()=>mxDropEffect(strip, where, fid, strip, where=="pre"?"post":"pre", false)],
-    ow.length>1 ? ["Make independent copy (only this strip)", ()=>mxUnshare(strip, where, fid)] : ["(not shared)", null, "off"],
+    ow.length>1 ? ["Make independent copy", ()=>mxUnshare(strip, where, fid)] : ["(not shared)", null, "off"],
     "-", ["🗑 Remove from this strip", ()=>mxRemoveEffect(strip, where, fid)], "-"].concat(selItems("fx|"+strip+"|"+fid+"|"+where)));
 }
 function sendMenu(e, strip, sid){
@@ -2279,7 +2366,7 @@ function mxBind(){
     if (kk=="dest"||kk=="src") return chipMenu(e, mi.dataset.mi);
     const fx = e.target.closest("[data-fx]"); if (fx) return fxMenu(e, fx.dataset.s, fx.dataset.w, fx.dataset.fx);
     const sd = e.target.closest("[data-send]"); if (sd) return sendMenu(e, sd.dataset.s, sd.dataset.send);
-    const ds = e.target.closest("[data-dest]"); if (ds){ const s=ds.dataset.s, d=ds.dataset.dest; return mxMenu(e, "MIDI destination", [["Select (panel)", ()=>mxSelect(s,{kind:"dest",id:d,strip:s})], [mo(d).enabled===false?"Enable":"Disable", ()=>mxSet(d,{enabled:mo(d).enabled===false})], ["🗑 Remove", ()=>mxSet(s,{dest:mo(s).dest.filter(x=>x!=d)})]]); }
+    const ds = e.target.closest("[data-dest]"); if (ds){ const s=ds.dataset.s, d=ds.dataset.dest; return mxMenu(e, "MIDI destination", [["Select (panel)", ()=>mxSelect(s,{kind:"dest",id:d,strip:s})], mxDestOnItem(d), ["🗑 Remove", ()=>mxSet(s,{dest:mo(s).dest.filter(x=>x!=d)})]]); }
     const cl = e.target.closest(".cell[data-row]"); if (cl && cellCanAdd(mo(cl.dataset.s), cl.dataset.row)) return addMenu(e, cl.dataset.s, cl.dataset.row);
     const st = e.target.closest("[data-strip]"); if (st) return stripMenu(e, st.dataset.strip);
   });
@@ -2321,21 +2408,19 @@ function mxBind(){
   document.getElementById("mxadd").onclick = e=>mxMenu(e, "Add to the mixer", [["🎤 Hardware input", ()=>mxAddStrip("HardwareAudioSource")], ["🎹 AUv3 instrument:", null, "h"]].concat(
     MX.auv3Instruments.map(([comp,name])=>["   "+name, ()=>mxAddStrip("PluginAudioSource", {name, comp})]),
     [["🎛️ MIDI:", null, "h"], ["   On-screen keyboard", ()=>mxAddStrip("KeyboardMIDISource", {name:"On-screen keyboard"})]], MX.midiDevices.map(n=>["   "+n, ()=>mxAddStrip("CoreMIDISource", {name:n})]),
-    ["-", ["● Colour", ()=>mxAddColour()], ["🚌 Bus", ()=>mxAddBus()]]));
+    ["-", ["● Color", ()=>mxAddColour()], ["🚌 Bus", ()=>mxAddBus()]]));
   setInterval(()=>{ if (!mxOpen) return; document.querySelectorAll("#mxstrips .strip").forEach(s=>{ const o=mo(s.dataset.strip), i=s.querySelector(".meter i"); if (!o||!i) return;
     const lvl = (playing && !o.muted && o.gain>0) ? Math.min(1, gainToPos(o.gain)*(0.55+Math.random()*0.4)) : 0; i.style.height = lvl*100+"%"; }); }, 140);
 }
-let toastLiveT; function toastLive(t){ const T=document.getElementById("toast"); T.innerHTML="<b>"+esc(t)+"</b>"; T.style.display="block"; clearTimeout(toastLiveT); toastLiveT=setTimeout(()=>T.style.display="none",1200); }
+let toastLiveT; function toastLive(t){ const T=document.getElementById("toast"); T.innerHTML="<b>"+esc(t)+"</b>"; T.style.display="block"; teToastPlace(T); clearTimeout(toastLiveT); toastLiveT=setTimeout(()=>T.style.display="none",1200); }
 
 /* --- side panel: Mixer tab --- */
 function sel_(v, opts, cur_){ return opts.map(([k,l])=>opt(k,l,cur_)).join(""); }
 function renderMixPanel(P){
   if (mxM.keys.length) return multiPanel(P);
   if (!mxSel || !mo(mxSel) || isDelMx(mxSel)){ mxSel = null;
-    P.innerHTML = `<h4>🎚 Mixer</h4><div class="sub">${mxOrder().length} strips · ${mxColours().length} colours · ${mxBuses().length} buses · ${allFx().length} effects · from ${esc(FILE)}</div>
-      <div class="acts" style="margin-top:0"><button class="tb" id="pmxopen">${mxOpen?"Hide":"Show"} mixer (M)</button><button class="tb" id="pmxcol">＋ Colour</button><button class="tb" id="pmxbus">＋ Bus</button></div>
-      <div class="hint" style="margin-top:10px">• Click a strip name = select it here.<br>• Fader / balance / send dial: drag (Shift = fine), double-click = reset.<br>• Effect: click = select, double-click = on/off, drag to another FX row (Alt = same instance), right-click = menu.<br>• ＋ in a row = add (effect, send, destination, source).<br>• Drag a strip name = reorder inside its section. Right-click = move / delete / add clip.<br>• Every edit is instant and listed in Changes (🎚 Mixer); Ctrl+Z works.</div>
-      <div class="k">Not known yet [U]</div><div class="hint">Fader range (shown −60…+24 dB), send position numbers, whether new effects need a full plugin state, Loopy's handling of deleted colours with clips. See MIXER_REFERENCE.md.</div>`;
+    P.innerHTML = `<h4>🎚 Mixer</h4><div class="sub">${mxOrder().length} strips · ${mxColours().length} colors · ${mxBuses().length} buses · ${allFx().length} effects · from ${esc(FILE)}</div>
+      <div class="acts" style="margin-top:0"><button class="tb" id="pmxopen">${mxOpen?"Hide":"Show"} mixer (M)</button><button class="tb" id="pmxcol">＋ New color…</button><button class="tb" id="pmxbus">＋ New bus</button></div>`;
     P.querySelector("#pmxopen").onclick=()=>mxToggle(); P.querySelector("#pmxcol").onclick=()=>mxAddColour(); P.querySelector("#pmxbus").onclick=()=>mxAddBus();
     return;
   }
@@ -2343,39 +2428,41 @@ function renderMixPanel(P){
   let h = `<h4>${TICON[o.t]||""} ${esc(mxName(id))}</h4><div class="sub">${TNAME[o.t]}${isNewMx(id)?" · new (ID at Push)":""}${(x.p&&x.p[id])||isNewMx(id)?' · <span style="color:var(--acc)">changed</span>':""}</div>`;
   if (mxSub && mo(mxSub.id)) h += subPanel(mxSub);
   if (o.t!="MasterOutputChannel" && o.t!="GroupMIDISource") h += `<div class="k">Name</div><input type="text" id="mxname" value="${esc(o.name)}">`;
-  if (o.t=="GroupMIDISource") h += `<div class="hint">MIDI part of colour <a href="#" data-goto="${o.group}" style="color:var(--acc)">${esc(mxName(o.group))}</a>. Name and colour come from the colour.</div>`;
+  if (o.t=="GroupMIDISource") h += `<div class="hint">MIDI part of color <a href="#" data-goto="${o.group}" style="color:var(--acc)">${esc(mxName(o.group))}</a>. Name and color come from the color.</div>`;
   if (o.t=="Group"){
     const tr = tracksOfColour(id), pages = [...new Set(tr.map(t=>t.page))];
-    h += `<div class="k">Colour</div><div class="colrow"><input type="color" id="mxcol" value="${o.color}"><span class="hint">${o.color} · clips of this colour redraw with it</span></div>
-      <div class="k">Clips of this colour</div><div class="hint">${tr.length} clip(s)${pages.length?" on "+pages.map(p=>esc(D.pages[p].name)).join(", "):""}</div>
+    h += `<div class="k">Color</div><div class="colrow"><input type="color" id="mxcol" value="${o.color}"><span class="hint">${o.color} · clips of this color redraw with it</span></div>
+      <div class="k">Clips of this color</div><div class="hint">${tr.length} clip(s)${pages.length?" on "+pages.map(p=>esc(D.pages[p].name)).join(", "):""}</div>
       <div class="acts" style="margin-top:6px"><button class="tb" id="mxclip">＋ Add a clip on ${esc(D.pages[cur].name)}</button></div>
-      <div class="k">Colour panel values</div><div class="prow"><span>Color volume (dB) [U]</span>${teDbField(`<input type="text" id="mxvol" value="${gainField(o.volume)}">`)}</div>
+      <div class="k">Color panel values</div><div class="prow"><span>Color volume (dB)</span>${teDbField(`<input type="text" id="mxvol" value="${gainField(o.volume)}">`)}</div>
       ${Object.keys(o.settings||{}).length?`<details class="raw"><summary>Clip-settings overrides in the file (${Object.keys(o.settings).length})</summary>${Object.entries(o.settings).map(([k,v])=>`<div>${esc(k)}: ${esc(JSON.stringify(v))}</div>`).join("")}</details>`:""}`;
   }
   if (audio || MIDI_T_.includes(o.t)){
     h += `<div class="k">${MIDI_T_.includes(o.t)?"Velocity fader":"Fader"} · ${gainToDb(o.gain)} dB</div><div class="prow"><span>Gain (dB)</span>${teDbField(`<input type="text" id="mxgain" value="${gainField(o.gain??1)}">`)}</div>`;
-    if (audio && o.t!="MasterOutputChannel") h += `<div class="prow"><span>Balance −1 … 1 (${balTxt(o.balance)})</span><input type="number" step="0.05" min="-1" max="1" id="mxbal" value="${o.balance||0}"></div>`;
+    if (audio && o.t!="MasterOutputChannel") h += `<div class="prow"><span>Balance −1 … 1 (${balTxt(o.balance)})</span><input type="number" step="0.05" min="-1" max="1" id="mxbal" value="${+(+o.balance||0).toFixed(2)}"></div>`;
     h += `<div class="prow"><span>Mute</span><input type="checkbox" id="mxmute" ${o.muted?"checked":""}></div><div class="prow"><span>Solo</span><input type="checkbox" id="mxsolo" ${o.solo?"checked":""}></div>`;
   }
   if (["HardwareAudioSource","PluginAudioSource"].includes(o.t)){
     h += `<div class="prow"><span>Input gain (dB)</span>${teDbField(`<input type="text" id="mxig" value="${gainField(o.inputGain??1)}">`)}</div>`;
     h += `<div class="prow"><span>Mute position = Input</span><input type="checkbox" id="mxmai" ${o.muteAtInput?"checked":""}></div>
       <div class="k">Monitoring</div><div class="prow"><span>Monitor on</span><input type="checkbox" id="mxmon" ${o.monitor?"checked":""}></div>
-      <div class="hint">Monitor through (hear it via a colour's effects = "monitor wet, record dry"):</div><div class="plist short">${mxColours().map(c=>`<label class="pitem"><input type="checkbox" data-mt="${c}" ${(o.monitorThrough||[]).includes(c)?"checked":""}><b class="sq" style="background:${mo(c).color}"></b>${esc(mxName(c))}</label>`).join("")}</div>
+      <div class="hint">Monitor through (hear it via a color's effects = "monitor wet, record dry"):</div><div class="plist short">${mxColours().map(c=>`<label class="pitem"><input type="checkbox" data-mt="${c}" ${(o.monitorThrough||[]).includes(c)?"checked":""}><b class="sq" style="background:${mo(c).color}"></b>${esc(mxName(c))}</label>`).join("")}</div>
       <div class="k">Destinations (post-fader)</div><div class="plist short"><label class="pitem"><input type="checkbox" data-out="1" ${(o.outputs||[]).includes(MASTER)?"checked":""}>🔊 Main output</label>${mxColours().map(c=>`<label class="pitem"><input type="checkbox" data-tg="${c}" ${(o.targets||[]).includes(c)?"checked":""}><b class="sq" style="background:${mo(c).color}"></b>${esc(mxName(c))}</label>`).join("")}</div>`;
     if (o.t=="HardwareAudioSource") h += `<div class="k">Input channels (per audio interface, read-only)</div><div class="hint">${Object.entries(o.inCfg||{}).map(([k,v])=>esc(k.replace(/AppleUSBAudioEngine:/,""))+": "+esc(v)).join("<br>")||"default"}</div>`;
-    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div><div class="hint">${esc(o.module)} · ${esc(o.comp)}${isNewMx(id)?"<br>⚠ new instance: Loopy needs the plugin's state; the editor writes an empty one [U: iPad test].":""}</div>`;
+    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div><div class="hint">${esc(o.module)} · ${esc(o.comp)}${isNewMx(id)?"<br>⚠ new instance: Loopy needs the plugin's state; the editor writes an empty one.":""}</div>`;
   }
   if (o.t=="AudioBus") h += `<div class="k">Output channels (per audio interface, read-only)</div><div class="hint">${Object.entries(o.outCfg||{}).filter(([k,v])=>v).map(([k,v])=>esc(k.replace(/AppleUSBAudioEngine:/,""))+": "+esc(v)).join("<br>")||"default (Main output)"}</div>`;
-  if (o.t=="MasterOutputChannel") h += `<div class="prow"><span>Clips gain (dB) [U]</span>${teDbField(`<input type="text" id="mxtg" value="${gainField(o.tracksGain??1)}">`)}</div>`;
+  if (o.t=="MasterOutputChannel") h += `<div class="prow"><span>Clips gain (dB)</span>${teDbField(`<input type="text" id="mxtg" value="${gainField(o.tracksGain??1)}">`)}</div>`;
   if (audio){
-    ["pre","post"].forEach(w=>{ h += `<div class="k">${w=="pre"?"Pre":"Post"}-fader effects</div>` + ((o[w]||[]).map(f=>`<div class="pa" style="display:flex;gap:4px;align-items:center"><a href="#" data-sfx="${f}" data-w="${w}" style="color:${mo(f).on?"#ddd":"#777"};flex:1">${esc(fxName(f))}${fxLetter(f)} ${mo(f).on?"":"(off)"} ${fxOwners(f).length>1?"🔗"+fxOwners(f).length:""}</a><span class="ab"><button data-fup="${f}" data-w="${w}">↑</button><button data-fdn="${f}" data-w="${w}">↓</button><button data-frm="${f}" data-w="${w}">✕</button></span></div>`).join("") || `<div class="hint">none</div>`) + `<button class="tb tbs" data-fadd="${w}" style="margin-top:4px">＋ Add effect</button>`; });
+    ["pre","post"].forEach(w=>{ h += `<div class="k">${w=="pre"?"Pre":"Post"}-fader effects</div>` + ((o[w]||[]).map(f=>`<div class="pa" style="display:flex;gap:4px;align-items:center"><a href="#" data-sfx="${f}" data-w="${w}" style="color:${mo(f).on?"#ddd":"#777"};flex:1">${esc(fxName(f))}${fxLetter(f)} ${mo(f).on?"":"(off)"} ${fxOwners(f).length>1?"🔗"+fxOwners(f).length:""}</a><span class="ab"><button data-fup="${f}" data-w="${w}">↑</button><button data-fdn="${f}" data-w="${w}">↓</button><button data-frm="${f}" data-w="${w}" title="Remove from this strip">✕</button></span></div>`).join("") || `<div class="hint">none</div>`) + `<button class="tb tbs" data-fadd="${w}" style="margin-top:4px">＋ Add effect</button>`; });
     if (o.sends) h += `<div class="k">Sends (slot = what actions call "Send N")</div>` + (o.sends.map((s,i)=>{ const sd=mo(s), na=sendActs(id, i+1); return `<div class="prow2"><a href="#" data-ssel="${s}" style="color:#ddd" title="${na} action(s) adjust Send ${i+1} here">${i+1} → ${esc(sendLabel(s))}${sd.title?' <span class="hint">('+esc(mxName(sd.bus))+')</span>':""}${na?' <span class="hint">⚡'+na+'</span>':""}</a><input type="number" step="1" min="0" max="100" data-samt="${s}" value="${Math.round((sd.amount||0)*100)}" title="%"><span class="ab"><button data-sup="${s}" title="Move up">↑</button><button data-sdn="${s}" title="Move down">↓</button><button data-srm="${s}">✕</button></span></div>`; }).join("") || `<div class="hint">none</div>`) + `<div class="acts" style="margin-top:4px"><button class="tb tbs" id="mxsadd">＋ Add send</button>${o.sends.length>1?`<button class="tb tbs" id="mxscopy">📋 Copy send order</button>`:""}${mxSendClip?`<button class="tb tbs" id="mxspaste">Paste send order…</button>`:""}</div>` + (teHasSendRow(id) && !(mxSub && mxSub.kind=="send" && mo(mxSub.id)) ? `<div class="acts" style="margin-top:4px">${teSendBtns(teLiveSends(id), [id])}</div>` : "");
   }
   if (MIDI_T_.includes(o.t)) h += `<div class="k">MIDI destinations</div>` + ((o.dest||[]).map(d=>`<div class="pa"><a href="#" data-dsel="${d}" style="color:#ddd">${esc(destsOf(id).find(z=>z.id==d)?.label||mxName(d))}</a></div>`).join("") || `<div class="hint">none</div>`) + `<button class="tb tbs" id="mxdadd" style="margin-top:4px">＋ Add destination</button>`;
   const R = mxRefs(id);
   h += `<div class="k">Used by</div><div class="hint">${R.actions} action(s) target it${R.sends?" · "+R.sends+" send(s) go to it":""}${o.t=="Group"?" · "+R.clips+" clip(s)":""}</div>`;
-  h += `<div class="acts"><button class="tb" id="mxl">◀ Move</button><button class="tb" id="mxr">Move ▶</button>${o.t!="MasterOutputChannel"?'<button class="tb" id="mxdel">Delete</button>':""}${(x.p&&x.p[id])||isNewMx(id)?'<button class="tb" id="mxrev">Revert strip</button>':""}</div>`;
+  h += `<div class="acts"><button class="tb" id="mxl">◀ Move left</button><button class="tb" id="mxr">Move right ▶</button>${o.t!="MasterOutputChannel"?'<button class="tb" id="mxdel">'+(o.t=="Group"&&!isNewMx(id)?"Delete color…":"Delete")+'</button>':""}${(x.p&&x.p[id])||isNewMx(id)?'<button class="tb" id="mxrev">Revert strip</button>':""}</div>`;
+  h += `<div class="acts">${teStripBtns([id], false)}</div>`;
+  if (teFxStrip(id) && !(mxSub && mxSub.kind=="fx" && mo(mxSub.id))) h += `<div class="acts">${teFxBtns([], [id])}</div>`;
   P.innerHTML = h;
   const on = (sel, ev, fn)=>{ const el = P.querySelector(sel); if (el) el[ev] = fn; };
   on("#mxname","onchange", e=>mxSet(id,{name:e.target.value}));
@@ -2416,24 +2503,24 @@ function subPanel(s){
     h += `<b style="color:var(--acc)">Effect: ${esc(o.name)}${fxLetter(s.id)}</b> <span class="hint">${isNewMx(s.id)?"new · ":""}${o.builtin?"built-in":"AUv3"} ${esc(o.comp||"")}</span>
       <div class="prow"><span>On</span><input type="checkbox" id="sfxon" ${o.on?"checked":""}></div>
       <div class="hint" style="margin-top:4px">Used on: ${ow.map(([st,w])=>`<a href="#" data-goto="${st}" style="color:#ddd">${esc(mxName(st))}</a> (${w})`).join(", ")}${ow.length>1?"<br>🔗 one shared instance: on/off and settings are the same on all of them.":""}${o.copyOf?"<br>Independent copy of "+esc(teObjName(o.copyOf))+".":""}</div>
-      ${Object.keys(o.params||{}).length?`<details class="raw"><summary>Stored parameters (${Object.keys(o.params).length}, read-only)</summary>${Object.entries(o.params).map(([k,v])=>`<div>${esc(k)}: ${esc(v)}</div>`).join("")}</details>`:`<div class="hint">No parameter list stored${o.isNew?" (new effect: default settings)":""}.</div>`}
-      <div class="acts" style="margin-top:6px">${ow.length>1?'<button class="tb tbs" id="sfxun">Make independent copy</button>':""}<button class="tb tbs" id="sfxmv">Move to ${s.where=="pre"?"post":"pre"}-fader</button><button class="tb tbs" id="sfxrm">Remove</button><button class="tb tbs" id="sfxx">Close</button></div>`;
+      ${Object.keys(o.params||{}).length?`<details class="raw"><summary>Stored parameters (${Object.keys(o.params).length}, read-only)</summary>${Object.entries(o.params).map(([k,v])=>`<div>${esc(teParName(s.id, k)||k)}: ${esc(v)}</div>`).join("")}</details>`:`<div class="hint">No parameter list stored${o.isNew?" (new effect: default settings)":""}.</div>`}
+      <div class="acts" style="margin-top:6px">${ow.length>1?'<button class="tb tbs" id="sfxun">Make independent copy</button>':""}<button class="tb tbs" id="sfxmv">Move to ${s.where=="pre"?"post":"pre"}-fader</button><button class="tb tbs" id="sfxrm">Remove from this strip</button><button class="tb tbs" id="sfxx">Close</button></div>
+      <div class="acts" style="margin-top:6px">${teFxBtns([teSlot(s.strip, s.id, s.where)], [s.strip])}</div>`;
   }
   if (s.kind=="send"){ const L = mo(s.strip).sends, i = L.indexOf(s.id), na = sendActs(s.strip, i+1);
     h += `<b style="color:var(--acc)">Send slot ${i+1} → ${esc(mxName(o.bus))}</b> <span class="hint">${na} action(s) adjust "Send ${i+1}" on this strip</span>
-      <div class="prow"><span>Label (shown on the knob) [U]</span><input type="text" id="sstitle" value="${esc(o.title||"")}" placeholder="${esc(mxName(o.bus))}"></div>
+      <div class="prow"><span>Label (shown on the knob)</span><input type="text" id="sstitle" value="${esc(o.title||"")}" placeholder="${esc(mxName(o.bus))}"></div>
       <div class="prow"><span>Slot</span><span class="ab"><button id="ssup" ${i>0?"":"disabled"}>◀ ${i}</button><button id="ssdn" ${i<L.length-1?"":"disabled"}>${i+2} ▶</button></span></div>
       <div class="prow"><span>Amount (%)</span><input type="number" min="0" max="100" step="1" id="ssamt" value="${Math.round((o.amount||0)*100)}"></div>
-      <div class="prow"><span>Position [U]</span><select id="sspos">${sel_(0, SENDPOS.map((p,i)=>[i,p+" ("+i+")"]), o.pos)}</select></div>
+      <div class="prow"><span>Position</span><select id="sspos">${sel_(0, SENDPOS.map((p,i)=>[i,p]), o.pos)}</select></div>
       <div class="hint">Moving a send keeps the slot and changes the bus it points at (Loopy can't reorder sends). Actions that adjust "Send ${i+1}" follow the slot.</div>
       <div class="acts" style="margin-top:6px">${teSendBtns([s.id], [s.strip])}</div>
       <div class="acts" style="margin-top:6px"><button class="tb tbs" id="ssrm">Delete send</button><button class="tb tbs" id="sfxx">Close</button></div>`; }
   if (s.kind=="dest"){ const chs = [["","All channels"]].concat([...Array(16)].map((_,i)=>[i, "Ch "+(i+1)]));
-    h += `<b style="color:var(--acc)">MIDI → ${esc(o.t=="GroupMIDIDestination"?"colour "+mxName(o.group):"AUv3 "+(o.targetName||mxAuName(o.target)))}</b>
+    h += `<b style="color:var(--acc)">MIDI → ${esc(o.t=="GroupMIDIDestination"?"color "+mxName(o.group):"AUv3 "+(o.targetName||mxAuName(o.target)))}</b>
       <div class="prow"><span>Enabled</span><input type="checkbox" id="sden" ${o.enabled!==false?"checked":""}></div>
-      <div class="prow"><span>Channel filter [U]</span><select id="sdch">${sel_(0, chs, o.ch??"")}</select></div>
-      <div class="prow"><span>Destination channel [U]</span><select id="sdtch">${sel_(0, [["","unchanged"]].concat(chs.slice(1)), o.tch??"")}</select></div>
-      <div class="hint">File keys <code>channel</code> / <code>targetChannel</code>, read as 0-based [U]. Range, transpose, Monitor Through, Takeover: not stored in this sample [U].</div>
+      <div class="prow"><span>Channel filter</span><select id="sdch">${sel_(0, chs, o.ch??"")}</select></div>
+      <div class="prow"><span>Destination channel</span><select id="sdtch">${sel_(0, [["","unchanged"]].concat(chs.slice(1)), o.tch??"")}</select></div>
       <div class="acts" style="margin-top:6px"><button class="tb tbs" id="sdrm">Remove</button><button class="tb tbs" id="sfxx">Close</button></div>`; }
   return h + `</div>`;
 }
@@ -2457,8 +2544,8 @@ function bindSubPanel(P){
 }
 
 /* --- Changes list + revert --- */
-const MXKEY = {gain:"fader", balance:"balance", muted:"mute", solo:"solo", name:"name", color:"colour", volume:"colour volume", pre:"pre-fader FX", post:"post-fader FX",
-  sends:"sends", targets:"destinations (colours)", outputs:"destinations (outputs)", monitorThrough:"monitor through", monitor:"monitoring", muteAtInput:"mute position",
+const MXKEY = {gain:"fader", balance:"balance", muted:"mute", solo:"solo", name:"name", color:"color", volume:"color volume", pre:"pre-fader FX", post:"post-fader FX",
+  sends:"sends", targets:"destinations (colors)", outputs:"destinations (outputs)", monitorThrough:"monitor through", monitor:"monitoring", muteAtInput:"mute position",
   on:"on/off", amount:"amount", pos:"position", bus:"bus", title:"label", dest:"destinations", ch:"channel filter", tch:"destination channel", enabled:"enabled", inputGain:"input gain", tracksGain:"clips gain"};
 function mxVal(k, v){
   if (k=="bus") return esc(mxName(v)); if (k=="title") return v ? '"'+esc(v)+'"' : "(bus name)";
@@ -2477,13 +2564,13 @@ function mxChanges(){
   const x = E.mx; if (!x) return [];
   const out = [], push = (uid, cls, t, s, stripId)=>out.push({uid, page:99, cls, rev:"mx", mx:true, strip:stripId, t, s});
   for (const id in x.add){ const o = x.add[id];
-    if (o.t=="Group"||o.t=="AudioBus"||STRIP_T.includes(o.t)){ if (isDelMx(id)) continue; push(id, "new", `New ${TNAME[o.t].toLowerCase()} "${mxName(id)}"`, (o.t=="Group"?mxVal("color",o.color)+" · ":"")+"ID at Push · position "+(mxOrder().indexOf(id)+1)+" in the mixer", id); }
+    if (o.t=="Group"||o.t=="AudioBus"||STRIP_T.includes(o.t)){ if (isDelMx(id)) continue; push(id, "new", `New ${teTypeLow(o.t)} "${mxName(id)}"`, (o.t=="Group"?mxVal("color",o.color)+" · ":"")+"ID at Push · position "+(mxOrder().indexOf(id)+1)+" in the mixer", id); }
     else if (o.t=="Effect"){ const ow = fxOwners(id); if (!ow.length) continue; push(id, "new", `New effect ${o.name}${o.copyOf?" (independent copy)":""}`, "on "+ow.map(([s,w])=>esc(mxName(s))+" ("+w+")").join(", "), ow[0][0]); }
     else if (o.t=="AudioBusSend"){ const s = ownerOfSub(id); if (!s) continue; push(id, "new", `New send ${mxName(s)} → ${mxName(o.bus)}`, pct(o.amount)+" · "+(SENDPOS[o.pos]||o.pos), s); }
     else if (o.t.endsWith("MIDIDestination")){ const s = ownerOfSub(id); if (!s) continue; push(id, "new", `New MIDI destination ${mxName(s)} → ${o.group?mxName(o.group):o.targetName}`, "channel "+mxVal("ch",o.ch)+(o.tch!=null?" → "+mxVal("tch",o.tch):""), s); }
-    else if (o.t=="GroupAudioSource") push(id, "new", `Resample ${mxName(o.group)} → ${(o.targets||[]).map(mxName).join(", ")||"(none)"}`, "colour recorded into other colours", o.group);
+    else if (o.t=="GroupAudioSource") push(id, "new", `Resample ${mxName(o.group)} → ${(o.targets||[]).map(mxName).join(", ")||"(none)"}`, "color recorded into other colors", o.group);
   }
-  for (const id in x.del) if (x.del[id] && MO[id]) push(id, "del", `Delete ${TNAME[MO[id].t].toLowerCase()} "${MO[id].name||mxName(id)}"`, (r=>[r.clips?r.clips+" clip(s) still use it":"", r.actions?r.actions+" action(s) target it":"", (x.del[id].restore||[]).length?(x.del[id].restore.length)+" link(s) on other strips removed (rows below; ↶ here restores them)":""].filter(Boolean).join(" · ")||"removed from the mixer")(mxRefs(id)), null);
+  for (const id in x.del) if (x.del[id] && MO[id]) push(id, "del", `Delete ${teTypeLow(MO[id].t)} "${MO[id].name||mxName(id)}"`, (r=>[r.clips?r.clips+" clip(s) still use it":"", r.actions?r.actions+" action(s) target it":"", (x.del[id].restore||[]).length?(x.del[id].restore.length)+" link(s) on other strips removed (rows below; ✕ here restores them)":""].filter(Boolean).join(" · ")||"removed from the mixer")(mxRefs(id)), null);
   for (const id in x.p){ if (isDelMx(id) || !MO[id]) continue; const b = MO[id], p = x.p[id];
     const parts = Object.keys(p).map(k=>`${MXKEY[k]||k}: ${mxVal(k,b[k])} → ${mxVal(k,p[k])}`);
     let t, s = id;
@@ -2495,7 +2582,7 @@ function mxChanges(){
     push(id, "edit", t, parts.join(" · "), s);
   }
   if (x.order){ const moved = x.order.filter((id,i)=>MX.order.includes(id)).filter((id,i,a)=>{ const base = MX.order.filter(z=>a.includes(z)); return base[i]!=id; });
-    if (moved.length) out.push({uid:"__order", page:99, cls:"edit", rev:"mx", mx:true, t:"Strip order", s:"changed in "+[...new Set(moved.map(secOf))].map(k=>MXSEC[k]).join(", ")+" ("+moved.length+" strip(s) at a new place) → Project.mixerChannelsOrder"}); }
+    if (moved.length) out.push({uid:"__order", page:99, cls:"edit", rev:"mx", mx:true, t:"Strip order", s:"changed in "+[...new Set(moved.map(secOf))].map(k=>MXSEC[k]).join(", ")+" ("+moved.length+" strip(s) at a new place)"}); }
   return out;
 }
 function mxRevert(uid){
@@ -2515,7 +2602,7 @@ function mxPushInfo(){
   const C = mxChanges(); if (!C.length) return "";
   const n = k=>C.filter(c=>c.cls==k).length, newFx = Object.values((E.mx||{}).add||{}).filter(o=>o.t=="Effect").length;
   return `<li><b>Write mixer</b> into <code>Project.sqlite</code>: ${n("edit")} object(s) changed (keys <code>gain</code>, <code>balance</code>, <code>muted</code>, <code>solo</code>, <code>pre/postFaderEffects</code>, <code>sends</code> → <code>AudioBusSend.amount/position</code>, <code>targets</code> …)${n("new")?`; ${n("new")} new object(s) with IDs from ${NEXT_ID} up, added to <code>Project.groups / audioBuses / audioSources / midiSources / effects</code> and <code>mixerChannelsOrder</code>`:""}${n("del")?`; ${n("del")} object(s) removed (and every send/route pointing at them)`:""}.</li>
-    ${newFx?`<li class="warn" style="list-style:none">⚠ ${newFx} new effect(s): Loopy stores each effect with a <code>dictionaryRepresentation</code> (plugin identity + state). The editor would write the plugin identity with default state; whether Loopy accepts that is unknown → one iPad test file first [U].</li>`:""}`;
+    ${newFx?`<li class="warn" style="list-style:none">⚠ ${newFx} new effect(s): Loopy stores each effect with a <code>dictionaryRepresentation</code> (plugin identity + state). The editor would write the plugin identity with default state; whether Loopy accepts that is unknown.</li>`:""}`;
 }
 
 /* ================= v05 · Smart paste + multi-select edit (spec: smartpaste\SMART_PASTE.md) ================= */
@@ -2527,7 +2614,7 @@ function spClip(id){ return RT.clips.find(c=>c.id==id); }
 // every strip (colour / bus / source) an action target points at, e.g. "Group #7245" → 7245; "#3111:gain" → owner of effect 3111
 function spStripsOfSubj(subj){
   const s = String(subj||""), out = [];
-  const g = s.match(/^Group #(\d+)/); if (g){ out.push(g[1]); return out; }
+  const g = s.match(/^(?:Next Empty Track In Group )?Group #(\d+)/); if (g){ out.push(g[1]); return out; }
   s.split(",").filter(Boolean).forEach(part=>{
     const m = part.match(/^#(\d+)/); if (!m) return; const id = m[1], o = mo(id);
     if (o && SP_STRIP_T.includes(o.t)) out.push(id);
@@ -2539,7 +2626,7 @@ function spStripsOfSubj(subj){
 // home guess: 1) clip → its colour; 2) most actions point at one strip; 3) widget colour = a colour group's colour; 4) none
 function spGuessHome(it, acts){
   if (!it) return {id:null, why:""};
-  if (it.kind=="track"){ const g = trackGid(it); if (g) return {id:g, why:"clip colour"}; }
+  if (it.kind=="track"){ const g = trackGid(it); if (g) return {id:g, why:"clip color"}; }
   const L = acts || draftOf(it.uid), n = {};
   L.forEach(b=>b.a.forEach(a=>[...new Set(spStripsOfSubj(a.subj))].forEach(s=>n[s]=(n[s]||0)+1)));
   // a colour wins a tie against a bus/input (e.g. "Send 1 of Keys" + "Open effect on bus Alive" → Keys)
@@ -2547,10 +2634,10 @@ function spGuessHome(it, acts){
   const top = Object.entries(n).sort((a,b)=>score(b)-score(a));
   if (top.length && (top.length==1 || score(top[0])>score(top[1]))){ const tot = L.reduce((k,b)=>k+b.a.length,0); return {id:top[0][0], why:`${top[0][1]} of ${tot} actions target it`}; }
   const col = (E.edits[it.uid]&&E.edits[it.uid].color) || it.color;
-  if (col){ const c = mxColours().find(g=>String(mo(g).color).toLowerCase()==String(col).toLowerCase()); if (c) return {id:c, why:"same colour as the widget"}; }
+  if (col){ const c = mxColours().find(g=>String(mo(g).color).toLowerCase()==String(col).toLowerCase()); if (c) return {id:c, why:"same color as the widget"}; }
   return {id:null, why:top.length?"tie":"no targets"};
 }
-const spHomeName = id => id ? spKindOfStrip(id)=="Group" ? teColPre(mxName(id)) : ({Group:"Colour ",AudioBus:"Bus ",PluginAudioSource:"Synth ",HardwareAudioSource:"Input "})[spKindOfStrip(id)]+mxName(id) : "— none —";
+const spHomeName = id => id ? spKindOfStrip(id)=="Group" ? teColPre(mxName(id)) : ({Group:"Color ",AudioBus:"Bus ",PluginAudioSource:"Synth ",HardwareAudioSource:"Input "})[spKindOfStrip(id)]+mxName(id) : "— none —";
 const spHomeColour = id => id && spKindOfStrip(id)=="Group" ? mo(id).color : "#777";
 const spHomeOptions = cur => mxOrder().filter(id=>SP_STRIP_T.includes(spKindOfStrip(id))).map(id=>`<option value="${id}" ${id==cur?"selected":""}>${esc(spHomeName(id))}</option>`).join("");
 
@@ -2565,12 +2652,13 @@ function spRemapAction(a0, from, to, res){
   if (!s || s.startsWith("[")) return {a, rows, miss};
   const sameType = spKindOfStrip(from)==spKindOfStrip(to);
   // colour
-  const g = s.match(/^Group #(\d+)(:AUDIO)?$/);
-  if (g && g[1]==from && sameType){ a.subj = "Group #"+to+(g[2]||""); rows.push({what:"colour", from:mxName(from), to:mxName(to), st:"ok"}); }
+  const g = s.match(/^((?:Next Empty Track In Group )?)Group #(\d+)(:AUDIO)?$/);
+  if (g && g[2]==from && sameType){ a.subj = g[1]+"Group #"+to+(g[3]||""); rows.push({what:"colour", from:mxName(from), to:mxName(to), st:"ok"}); }
   else if (/^#\d+/.test(s)) {
     const parts = s.split(",").filter(Boolean).map(part=>{
       const m = part.match(/^#(\d+)(:.*)?$/); if (!m) return part; const id = m[1], par = m[2]||"", o = mo(id);
-      if (id==from && sameType){ rows.push({what:o&&o.t=="PluginAudioSource"?"synth":"strip", from:mxName(from)+par, to:mxName(to)+par, st:"ok", note:par?"parameter name kept [U: not checked against the plugin]":""}); return "#"+to+par; }
+      if (id==from && sameType){ const send = teSendOf(par.slice(1)), np = send && mxSendRule=="B" ? ":"+teSendTo("#"+from, par.slice(1), "#"+to) : par;
+        rows.push({what:o&&o.t=="PluginAudioSource"?"synth":"strip", from:mxName(from)+par, to:mxName(to)+(np==":" ? ": none" : np), st:"ok", note:par&&!send?"parameter name kept":""}); return "#"+to+np; }
       if (o && o.t=="Effect" && fxOwners(id).some(([st])=>st==from)){
         const key = "fx|"+id+"|"+to, r = res && res[key];
         const hit = spFindEffect(to, fxName(id), spEffectIndex(from, id));
@@ -2593,15 +2681,21 @@ function spRemapAction(a0, from, to, res){
     a.subj = parts.join(",") + (s.endsWith(",")?",":"");
   }
   // sends: "Send N" follows the bus (rule B) or keeps its slot (rule A)
-  const sm = a.p && typeof a.p.Parameter=="string" && a.p.Parameter.match(/^Send (\d+)$/);
-  if (sm && subjIsStrip(a.subj, to) && subjIsStrip(a0.subj, from)){
-    const n = +sm[1], sFrom = (mo(from).sends||[])[n-1], bus = sFrom && (mo(sFrom)||{}).bus;
-    if (mxSendRule=="A" || !bus) rows.push({what:"send", from:"Send "+n, to:"Send "+n+" (rule A: keep slot"+(bus?"; on "+mxName(to)+" slot "+n+" → "+spSlotBus(to,n):"")+")", st:"kept"});
+  const sm = a.p && teSendOf(a.p.Parameter);
+  const tg = sm ? teSendStrips(a) : [];   // a clip sends through its color
+  if (sm && tg.includes(String(to)) && teSendStrips(a0).includes(String(from))){
+    if (sm.id && String(from) != String(to)) a.p = Object.assign({}, a.p, {Parameter:"Send "+sm.n});   // "#id" is the other strip's send
+    const n = sm.n, sFrom = (mo(from).sends||[])[n-1], bus = sFrom && (mo(sFrom)||{}).bus;
+    const none = ()=>{ a.p = Object.assign({}, a.p, {Parameter:""}); rows.push({what:"send", from:"Send "+n+(bus?" (→ "+mxName(bus)+")":""), to:"none", st:"ok"}); };
+    if (mxSendRule=="A") rows.push({what:"send", from:"Send "+n, to:"Send "+n+" (rule A: keep slot"+(bus?"; on "+mxName(to)+" slot "+n+" → "+spSlotBus(to,n):"")+")", st:"kept"});
+    else if (!bus) none();
     else {
       const j = (mo(to).sends||[]).findIndex(sd=>(mo(sd)||{}).bus==bus), key = "send|"+bus+"|"+to, r = res && res[key];
-      if (j+1==n){ /* same slot already goes to the same bus → nothing to show */ }
+      if (j>=0 && tg.length>1 && teSendSlot(tg, bus)!=j+1) none();   // several targets, different slots
+      else if (j+1==n){ /* same slot already goes to the same bus → nothing to show */ }
       else if (j>=0){ a.p = Object.assign({}, a.p, {Parameter:"Send "+(j+1)}); rows.push({what:"send", from:"Send "+n+" (→ "+mxName(bus)+")", to:"Send "+(j+1)+" (→ "+mxName(bus)+")", st:"ok"}); }
       else if (r && r.slot){ a.p = Object.assign({}, a.p, {Parameter:"Send "+r.slot}); rows.push({what:"send", from:"Send "+n+" (→ "+mxName(bus)+")", to:"Send "+r.slot+" ("+r.label+")", st:"ok"}); }
+      else if (r && r.choice=="none") none();
       else if (r && r.choice=="keep") rows.push({what:"send", from:"Send "+n, to:"Send "+n+" (slot kept)", st:"kept"});
       else if (r && r.choice=="skip"){ a.__skip = true; rows.push({what:"send", from:"Send "+n, to:"not pasted", st:"skip"}); }
       else { miss.push({key, type:"send", bus, strip:to, n}); rows.push({what:"send", from:"Send "+n+" (→ "+mxName(bus)+")", to:"⚠ "+mxName(to)+" has no send to "+mxName(bus), st:"miss"}); }
@@ -2677,7 +2771,8 @@ function spShow(){
         <label class="spo"><input type="radio" name="spc" value="skip"> Don't paste this action</label>`;
     } else {
       h += `<p><b>${esc(users.join(", "))}</b> · "Send ${m.n}" (rule B: follow the bus)<br><span class="spw">${esc(spHomeName(m.strip))} has no send to bus ${esc(mxName(m.bus))}.</span></p>
-        <label class="spo"><input type="radio" name="spc" value="addsend" checked> Add send ${esc(mxName(m.strip))} → ${esc(mxName(m.bus))} <span class="spg">(new slot ${(mo(m.strip).sends||[]).length+1}, amount 0 %)</span></label>
+        <label class="spo"><input type="radio" name="spc" value="none" checked> Choose no send</label>
+        <label class="spo"><input type="radio" name="spc" value="addsend"> Add send ${esc(mxName(m.strip))} → ${esc(mxName(m.bus))} <span class="spg">(new slot ${(mo(m.strip).sends||[]).length+1}, amount 0 %)</span></label>
         <label class="spo"><input type="radio" name="spc" value="slot"> Use another slot <select data-slot>${(mo(m.strip).sends||[]).map((sd,i)=>`<option value="${i+1}">Send ${i+1} → ${esc(sendLabel(sd))}</option>`).join("")||"<option value=''>(no sends)</option>"}</select></label>
         <label class="spo"><input type="radio" name="spc" value="keep"> Keep the slot number (Send ${m.n} → ${esc(spSlotBus(m.strip, m.n))} on ${esc(mxName(m.strip))})</label>
         <label class="spo"><input type="radio" name="spc" value="skip"> Don't paste this action</label>`;
@@ -2747,7 +2842,7 @@ function spFinish(){
 }
 // one commit = mixer objects + drafts on every widget (spec §6)
 function spPasteCommit(per, mode, clip, rows, opt){
-  let skipped = [], createdN = 0; untestedG = [];
+  let skipped = [], createdN = 0;
   const before = {}; const uidsOf = L=>L.map(p=>p.uid);
   let uids = per ? uidsOf(per) : null;
   commit(()=>{ E.drafts = E.drafts||{};
@@ -2757,10 +2852,10 @@ function spPasteCommit(per, mode, clip, rows, opt){
       const it = itemByUid(uid); if (!it) return;
       const ok = gesturesFor(it), L = mode=="all" ? [] : clone(draftOf(uid));
       binds.forEach(b=>{
+        b = {g:b.g, a:clone(b.a).map(a=>teSendPasted(a, clip.fromGid, uid))};
         const [base, cell] = String(b.g).split("#");
         if (!ok.has(base) || (cell!==undefined && (it.kind!==clip.kind || +cell >= Math.max(cellNames(it).length, it.count||0)))){ skipped.push(`${it.label||it.kind}: ${b.g}`); return; }
         const ex = L.find(x=>x.g===b.g);
-        if (!manualFor(it).has(base)) untestedG.push(`${it.label||it.kind}: ${b.g}`);
         if (ex && mode=="add") ex.a.push(...clone(b.a)); else if (ex) ex.a = clone(b.a); else L.push({b:null, g:b.g, a:clone(b.a)});
       });
       E.drafts[uid] = L;
@@ -2772,11 +2867,11 @@ function spPasteCommit(per, mode, clip, rows, opt){
     (mode=="add"?"Added to existing actions. ":mode=="gesture"?"Replaced the copied gestures. ":"Replaced all actions. ")+
     (nRe?`Remapped ${nRe} target(s). `:"")+(createdN?`Created ${createdN} mixer object(s). `:"")+(nSk?`Skipped ${nSk} action(s) (don't paste). `:"")+(nKe?`${nKe} target(s) kept as copied. `:"")+
     (skipped.length?`Skipped ${skipped.length} grid cell(s) the target grid doesn't have (e.g. ${skipped[0]}). `:"")+
-    (untestedG.length?`⚠ ${untestedG.length} gesture(s) pasted that the manual doesn't list for that widget type (e.g. ${untestedG[0]}) — untested on the iPad. `:"")+"One Ctrl+Z undoes the whole paste.");
+    "Ctrl+Z = undo");
 }
 // copy remembers the source widget's home (spec §2)
 const _copyActionsV4 = copyActions;
-copyActions = function(it, g){ _copyActionsV4(it, g); if (ACLIP){ const h = spGuessHome(it); ACLIP.home = h.id; ACLIP.homeWhy = h.why; ACLIP.fromUid = it.uid; } };
+copyActions = function(it, g){ _copyActionsV4(it, g); if (ACLIP){ const h = spGuessHome(it); ACLIP.home = h.id; ACLIP.homeWhy = h.why; ACLIP.fromUid = it.uid; ACLIP.fromGid = teClipColour(it.uid); } };
 const pasteActionsPlain = pasteActions;
 pasteActions = function(uids, mode){ smartPaste(uids, mode); };
 
@@ -2793,25 +2888,16 @@ const spVal = v => v===undefined ? "(not set)" : typeof v=="string" ? v : JSON.s
 function spEditGroup(grp, fn){ // apply fn(action) to every widget in the group → drafts, one undo step
   commit(()=>{ E.drafts = E.drafts||{}; grp.hits.forEach(h=>{ const L = clone(draftOf(h.uid)), B = L.find(b=>b.g===mSelG); if (!B || !B.a[h.i]) return; fn(B.a[h.i], B); B.a = B.a.filter(Boolean); E.drafts[h.uid] = L.filter(b=>b.a.length || b.b!=null); }); });
 }
-let spPend = null;   // a picked target that waits for its parameter: {uids, key, v, picked}
-const spTokPar = t=>{ const m = String(t).trim().match(/^#(\d+):(.+)$/); return m && m[2] !== "AUDIO" ? {id:m[1], name:m[2]} : null; };
-const spParNames = grp=>{ const out = []; grp.hits.forEach(h=>String(h.a.subj||"").split(",").forEach(t=>{ const x = spTokPar(t); if (x && !out.some(n=>n.name.toLowerCase() == x.name.toLowerCase())) out.push({name:x.name, olds:[]}); if (x) out.find(n=>n.name.toLowerCase() == x.name.toLowerCase()).olds.push("#"+x.id); })); return out; };
-function spParPlan(grp, v, picked){   // the parameters a bare new target needs: [{name, known, val}]
-  return spParNames(grp).map(L=>{ const known = fxKnownParams(v, "subj", L); return {name:L.name, known, val:frMatchParam(L.name, known, (picked||{})[L.name.toLowerCase()])}; });
-}
-function spSetTarget(grp, v, picked){
-  const bare = /^#\d+$/.test(v), P = bare ? spParPlan(grp, v, picked) : [];
-  if (P.some(x=>!x.val)){ spPend = {uids:grp.hits.map(h=>h.uid).join(), key:grp.key, v, picked:picked||{}}; renderPanel(); return false; }
-  spPend = null;
-  const val = {}; P.forEach(x=>val[x.name.toLowerCase()] = x.val);
+const spTokPar = t=>{ const m = String(t).trim().match(/^#(\d+):(.*)$/); return m && m[2] !== "AUDIO" ? {id:m[1], name:m[2]} : null; };
+function spSetTarget(grp, v){   // a bare new target: each action keeps its parameter where the new plugin has it, else it is empty (teKeepPar)
+  const bare = /^#\d+$/.test(v), pars0 = a=>String(a.subj||"").split(",").map(spTokPar).filter(Boolean);
   spEditGroup(grp, a=>{ const pars = bare ? String(a.subj||"").split(",").map(spTokPar).filter(Boolean) : [];
-    a.subj = pars.length ? [...new Set(pars.map(x=>v+":"+val[x.name.toLowerCase()]))].join(",") : v; });
+    const was = teSendWas(a), st = bare ? null : pars0(a).find(x=>teSendOf(x.name));
+    a.subj = pars.length ? [...new Set(pars.map(x=>v+":"+teKeepPar(x.id, x.name, v.slice(1))))].join(",") : v;
+    if (st && !v.includes(":")) a.p = Object.assign({}, a.p, {Parameter:teSendTo("#"+st.id, st.name, v)});   // a send kept in the subject, onto a color
+    else teSendFollow(a, was); });
   toast("Target set on "+grp.hits.length+" widget(s)", nameOfV3(v)+" · drafts · Ctrl+Z = undo");
   return true;
-}
-function spParAsk(grp){   // the Parameter field(s), as in the one-widget panel: nothing changes until every one is filled
-  if (!spPend || spPend.key !== grp.key || spPend.uids !== grp.hits.map(h=>h.uid).join()) return "";
-  return `<div class="hint">${esc(nameOfV3(spPend.v))} needs a parameter.</div>` + spParPlan(grp, spPend.v, spPend.picked).map((x,j)=>`<div class="prow2"><span>${esc(x.name)} →</span><input type="text" data-mpar="${esc(x.name.toLowerCase())}" list="mpl${j}" value="${esc(x.val)}" placeholder="Parameter name or number"><datalist id="mpl${j}">${x.known.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>`).join("") + `<button class="tb tbs" data-mpset>Set target</button> <button class="tb tbs" data-mpno>Cancel</button>`;
 }
 function spTargetChoices(grp){
   let k = kindOf(grp.hits[0].a, resolveR(grp.hits[0].a)); const vals = [...new Set(grp.hits.map(h=>h.a.subj||""))];
@@ -2829,8 +2915,8 @@ function renderMulti(P, items){
   if (!gs.includes(mSelG)) mSelG = gs[0] || null;
   const m = items.length, nDr = items.filter(it=>E.drafts[it.uid]).length;
   let h = `<h4>${selHead(items)}</h4><div class="sub">${esc(items.slice(0,6).map(SP_LBL).join(", "))}${m>6?" …":""}</div>
-    ${nDr?`<div class="draftbar"><b>✎ ${nDr} draft(s)</b> in this selection <div class="acts" style="margin-top:6px"><button class="tb primary" id="mapply">Apply drafts → these ${nDr}</button></div></div>`:""}
-    <div class="acts" style="margin:4px 0 8px"><button class="tb" id="mdelall">Delete all actions on these ${m}</button>${ACLIP?`<button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button>`:""}</div>`;
+    ${nDr?`<div class="draftbar"><b>✎ ${nDr} draft(s)</b> in this selection <div class="acts" style="margin-top:6px"><button class="tb primary" id="mapply">Apply to draft (${nDr})</button></div></div>`:""}
+    <div class="acts" style="margin:4px 0 8px"><button class="tb" id="mdelall">Remove all actions on these ${m}</button>${ACLIP?`<button class="tb" id="mpaste">Paste "${esc(ACLIP.from)}" (add)</button>`:""}</div>`;
   const addg = `<select id="maddg"><option value="">＋ gesture…</option>${spGestureOptions(items)}</select>`;
   if (!gs.length){ P.innerHTML = h + `<div class="k">Gesture</div><div class="mgrow">${addg}</div><div class="hint">None of these widgets has actions yet.</div>`; spMultiBind(P, items, []); return; }
   h += `<div class="k">Gesture</div><div class="mgrow"><select id="mgest">${gs.map(g=>{ const n = items.filter(it=>draftOf(it.uid).some(b=>b.g===g)).length; return `<option value="${esc(g)}" ${g===mSelG?"selected":""}>${esc(gLabel(items.find(it=>draftOf(it.uid).some(b=>b.g===g)),g))} · on ${n} of ${m}</option>`; }).join("")}</select>${addg}</div>`;
@@ -2843,7 +2929,7 @@ function renderMulti(P, items){
       <select data-mk title="Change the kind of this action on every widget that has it (target and timing are kept where the new kind has them)"><option value="">Change kind${k>1?" for all "+k:""}…</option>${spKindOptions(grp.hits[0].a)}</select>
       ${k<m?`<div class="spg">has it: ${esc(grp.hits.map(x=>SP_LBL(x.it)).join(", "))}</div>`:""}
       <label>Target</label>${tc.vals.length>1?`<div class="mixed">mixed (${tc.vals.length} values): ${esc(tc.vals.map(v=>grp.hits.filter(x=>(x.a.subj||"")==v).map(x=>SP_LBL(x.it)).join("+")+": "+nameOfV3(v)).join(" · "))}</div>`:`<div>${esc(nameOfV3(tc.vals[0]))}</div>`}
-      <select data-mt><option value="">${tc.vals.length>1?"set for all…":"change for all…"}</option><optgroup label="Values on these widgets">${tc.vals.map(v=>`<option value="${esc(v)}">${esc(nameOfV3(v))}</option>`).join("")}</optgroup>${tc.list.length?`<optgroup label="All">${tc.list.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("")}</optgroup>`:""}</select>${spParAsk(grp)}`;
+      <select data-mt><option value="">${tc.vals.length>1?"set for all…":"change for all…"}</option><optgroup label="Values on these widgets">${tc.vals.map(v=>`<option value="${esc(v)}">${esc(nameOfV3(v))}</option>`).join("")}</optgroup>${tc.list.length?`<optgroup label="All">${tc.list.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("")}</optgroup>`:""}</select>`;
     const keys = [...new Set(grp.hits.flatMap(x=>Object.keys(x.a.p||{}).filter(q=>q!="Message Is Custom")))];
     const rowsF = [["t","Timing", x=>x.a.t]].concat(keys.map(q=>["p:"+q, q, x=>(x.a.p||{})[q]]));
     const typeWord = (fk, v)=>{ if (fk!="p:Type" && fk!="p:Action") return v; const r = resolveR(rep), x = r && typeof teDirOf=="function" ? teDirOf(rep, r) : null, w = typeof teTypeWords=="function" ? teTypeWords(x) : null;   // TE-98: the name of a Type code
@@ -2853,18 +2939,16 @@ function renderMulti(P, items){
     h += `<div class="acts" style="margin-top:6px"><button class="tb" data-mrm>Remove from ${k==1?esc(grp.hits[0].it.label||"this widget"):"all "+k}</button>${others.length?`<button class="tb" data-madd>Add to the other ${others.length}</button>`:""}</div></div>`;
   });
   h += `<div class="acts" style="margin-top:6px"><button class="tb" id="maddall">＋ Add action to all ${m}</button></div>
-    <div class="hint" style="font-size:11px">Same action = same gesture + same action type (2nd of a type matches the 2nd). Changing a field sets it on every widget that has this action; "keep each" leaves mixed values alone. Every change is a draft per widget (one Ctrl+Z).</div>`;
+`;
   P.innerHTML = h; spMultiBind(P, items, groups);
 }
 /* "＋ gesture…" for several widgets: what the one-widget list offers each of them, unless all of them have it already */
 function spGestureChoices(items){
   const G = new Map();
   items.forEach(it=>gestureList(it, []).forEach(gr=>gr.opts.forEach(o=>{
-    const note = o.note.replace(/ · \d+× in your file$/, "");
     let e = G.get(o.g);
-    if (!e) G.set(o.g, e = {g:o.g, group:gr.label, rank:gr.rank, note, fit:[]});
-    else if (gr.rank < e.rank) Object.assign(e, {group:gr.label, rank:gr.rank, note});
-    else if (gr.rank == e.rank && !note) e.note = "";
+    if (!e) G.set(o.g, e = {g:o.g, group:gr.label, rank:gr.rank, fit:[]});
+    else if (gr.rank < e.rank) Object.assign(e, {group:gr.label, rank:gr.rank});
     e.fit.push(it); })));
   const L = [...G.values()].filter(e=>!items.every(it=>draftOf(it.uid).some(b=>b.g===e.g)));
   L.forEach(e=>{ const names = [...new Set(e.fit.map(it=>gLabel(it, e.g)))];
@@ -2877,7 +2961,7 @@ function spGestureOptions(items){
     const E2 = L.filter(e=>e.group===label), first = {};
     E2.forEach((e,i)=>{ const [b,n] = e.g.split("#"); if (n!==undefined && !(b in first)) first[b] = i; });
     const pos = E2.map((e,i)=>{ const [b,n] = e.g.split("#"); return {e, p: n===undefined ? i : first[b] + n/1000}; }).sort((a,b)=>a.p-b.p);   // the cells stay together, in order
-    return `<optgroup label="${esc(label)}">` + pos.map(({e})=>`<option value="${esc(e.g)}">${esc(e.label)}${e.note}${e.fit.length<items.length?` · valid on ${e.fit.length} of ${items.length}`:""}</option>`).join("") + `</optgroup>`;
+    return `<optgroup label="${esc(label)}">` + pos.map(({e})=>`<option value="${esc(e.g)}">${esc(e.label)}${e.fit.length<items.length?` · valid on ${e.fit.length} of ${items.length}`:""}</option>`).join("") + `</optgroup>`;
   }).join("");
 }
 function spAddGesture(items, g){
@@ -2885,14 +2969,16 @@ function spAddGesture(items, g){
   const has = it=>draftOf(it.uid).some(b=>b.g===g);
   const had = items.filter(has).length, to = e.fit.filter(it=>!has(it)), cant = items.length - had - to.length;
   mSelG = g;
+  to.forEach(it=>{ teColOp(it.uid, g, "reset"); teColAdd(it.uid, g, []); });
   if (to.length) commit(()=>{ E.drafts = E.drafts||{}; to.forEach(it=>{ const L = clone(draftOf(it.uid)); L.push({b:null, g, a:[defaultAction(it.kind, g)]}); E.drafts[it.uid] = L; }); });
   else renderPanel();
+  if (to.length) teShowNew(".mcard:not(.collapsed)");
   toast(to.length ? `${e.label} added to ${to.length} widget(s)` : "Nothing added", `${had?`${had} widget(s) already had ${e.label} and were left alone. `:""}${cant?`${cant} widget(s) can't have ${e.label} and were left alone. `:""}${to.length?"Drafts · Ctrl+Z = undo":""}`.trim());
 }
 /* change the kind of a shared action / move a gesture's actions, for all selected widgets (v0.19 build C) */
 function spKindOptions(a){
   const cur = (resolveR(a)||{}).name;
-  return RGROUPS.map(gr=>{ const L = RA.filter(x=>x.group==gr && x.name!=cur); return L.length ? `<optgroup label="${esc(gr)}">${L.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}${actKnown(fileId(x))?"":" ⚠ spelling in the file unknown"}</option>`).join("")}</optgroup>` : ""; }).join("");
+  return RGROUPS.map(gr=>{ const L = RA.filter(x=>x.group==gr && x.name!=cur); return L.length ? `<optgroup label="${esc(gr)}">${L.map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join("")}</optgroup>` : ""; }).join("");
 }
 function spKindSwap(a, r2){ // a new action of kind r2 that keeps what the old one shares with it; returns {na, dropped, target}
   const r1 = resolveR(a), na = makeActionR(r2), sameFile = !!r1 && fileId(r1)==fileId(r2), dropped = [];
@@ -2902,6 +2988,7 @@ function spKindSwap(a, r2){ // a new action of kind r2 that keeps what the old o
   Object.keys(a.p||{}).forEach(key=>{ if (key=="Message Is Custom") return;
     if (key in na.p && (sameFile || (key!="Type" && key!="Action"))) na.p[key] = clone(a.p[key]); else dropped.push(key); });   // a direction code means something else in another kind
   if (sameFile && a.x) na.x = clone(a.x); else if (a.x) dropped.push(...Object.keys(a.x).map(q=>q));
+  teSendFollow(na, {subj:a.subj, par:a.p && a.p.Parameter});   // the new kind's default target: the send goes to the same bus there
   const names = new Set(((r2.parameters)||[]).map(q=>q.name));
   Object.keys(a.o||{}).forEach(key=>{ if (names.has(key)) { na.o = na.o||{}; na.o[key] = clone(a.o[key]); } else if (!dropped.includes(key)) dropped.push(key); });
   return {na, dropped, target:fits};
@@ -2948,19 +3035,18 @@ function spMultiBind(P, items, groups){
   const mg = P.querySelector("#mgest"); if (mg) mg.onchange = ()=>{ mSelG = mg.value; renderPanel(); };
   const mag = P.querySelector("#maddg"); if (mag) mag.onchange = ()=>{ if (mag.value) spAddGesture(items, mag.value); };
   const mm = P.querySelector("#mmove"); if (mm) mm.onchange = ()=>{ if (mm.value) spMoveGesture(items, mm.value); };
-  const aa = P.querySelector("#maddall"); if (aa) aa.onclick = ()=>{ if (!mSelG) return; commit(()=>{ E.drafts = E.drafts||{}; items.forEach(it=>{ const L = clone(draftOf(it.uid)); let B = L.find(b=>b.g===mSelG); if (!B){ B = {b:null, g:mSelG, a:[]}; L.push(B); } B.a.push(defaultAction(it.kind, mSelG)); E.drafts[it.uid] = L; }); }); toast("Added an action to "+items.length+" widget(s)", "As drafts. Ctrl+Z = undo."); };
+  const aa = P.querySelector("#maddall"); if (aa) aa.onclick = ()=>{ if (!mSelG) return; commit(()=>{ E.drafts = E.drafts||{}; items.forEach(it=>{ const L = clone(draftOf(it.uid)); let B = L.find(b=>b.g===mSelG); if (!B){ B = {b:null, g:mSelG, a:[]}; L.push(B); } teColAdd(it.uid, mSelG, B.a); B.a.push(defaultAction(it.kind, mSelG)); E.drafts[it.uid] = L; }); }); teShowNew(".mcard:not(.collapsed)"); toast("Added an action to "+items.length+" widget(s)", "As drafts. Ctrl+Z = undo."); };
   on(".mcard", card=>{ const grp = groups[+card.dataset.g];
+    teMultiColWire(card, grp);
     const mk = card.querySelector("[data-mk]"); if (mk) mk.onchange = ()=>{ if (mk.value) spChangeKind(grp, mk.value); };
     const t = card.querySelector("[data-mt]"); if (t) t.onchange = ()=>{ if (t.value) spSetTarget(grp, t.value); };
-    const ps = card.querySelector("[data-mpset]"); if (ps) ps.onclick = ()=>{ const picked = {}; card.querySelectorAll("[data-mpar]").forEach(f=>picked[f.dataset.mpar] = f.value.trim()); spSetTarget(grp, spPend.v, picked); };
-    const pn = card.querySelector("[data-mpno]"); if (pn) pn.onclick = ()=>{ spPend = null; renderPanel(); };
     const setF = (fk, v)=>spEditGroup(grp, a=>{ if (fk=="t") a.t = v; else { a.p = Object.assign({}, a.p); a.p[fk.slice(2)] = v; } });
     card.querySelectorAll("[data-mf]").forEach(f=>f.onchange = ()=>{ if (f.value==="") return; setF(f.dataset.mf, f.dataset.mf=="t" ? f.value : spParse(f.value)); });
     card.querySelectorAll("[data-mv]").forEach(f=>f.onkeydown = e=>{ if (e.key=="Enter"){ e.stopPropagation(); setF(f.dataset.mv, spParse(f.value)); } });
     const rm = card.querySelector("[data-mrm]"); if (rm) rm.onclick = ()=>{ spEditGroup(grp, (a, B)=>{ B.a[B.a.indexOf(a)] = null; }); toast("Removed "+aName(grp.hits[0].a)+" from "+grp.hits.length+" widget(s)", "Drafts · Ctrl+Z = undo"); };
     const ad = card.querySelector("[data-madd]"); if (ad) ad.onclick = ()=>{ const src = grp.hits[0], others = items.filter(it=>!grp.hits.some(x=>x.uid==it.uid));
       const clip = {from:src.it.label||"(no label)", kind:src.it.kind, cells:cellNames(src.it).length, bindings:[{g:mSelG, a:[clone(src.a)]}]};
-      const h0 = spGuessHome(src.it); clip.home = h0.id; clip.homeWhy = h0.why;
+      const h0 = spGuessHome(src.it); clip.home = h0.id; clip.homeWhy = h0.why; clip.fromGid = teClipColour(src.uid);
       smartPaste(others.map(o=>o.uid), "add", clip); };
   });
 }
@@ -2978,7 +3064,7 @@ const FK = ["ghost","noaction","nostate","onoff"];
 const FKHINT = ["noaction","nostate","onoff"];   // "Worth a look": never counted as problems
 const FKSHORT = {ghost:"ghost", noaction:"no action", nostate:"no on/off state", onoff:"no on/off gesture"};
 const FKNAME = {ghost:"Ghost", noaction:"No action", nostate:"No on/off state", onoff:"No on/off gesture"};
-const FKDESC = {ghost:"An action points at something that was deleted. Replace the target or remove the action.",
+const FKDESC = {ghost:"An action has no target, or points at something that was deleted. Replace the target or remove the action.",
   noaction:"Touching it does nothing on screen. Delete the widget, or give it an action.",
   nostate:"A mute / solo button that never lights up. Turn feedback on or make it a Toggle.",
   onoff:'An "on/off" action on a gesture without on and off. Use it on Toggle or Press/Release, or pick another option.'};
@@ -2997,10 +3083,16 @@ function idDeleted(id){ if (OTYPE[id] || MXIDS.has(id) || (E.mx&&E.mx.add&&E.mx.
 function subjGhostIds(s){ // ids in a target string that point at deleted objects
   return teTargets(s).filter(t=>/^\d+$/.test(t.id) && (t.pre=="#" ? idDeleted(t.id) : isDelMx(t.id))).map(t=>t.id);
 }
+// an action that works on an object but is stored without one (TE-188). Pages, projects, profiles and MIDI targets may go without a Subject, so they never count
+const TE_NEEDS = /^(clip_|color_|play_group|effect|audio_source|midi_source$|bus$|widget$)/;
+function teNoTarget(a){ if (a.subj) return false; const r = resolveR(a), tk = (r && r.target_kinds) || []; return tk.length > 0 && tk.every(k=>TE_NEEDS.test(k)); }
+// a plugin is picked but none of its parameters: "#id:"
+function teNoPar(a){ if (a.p && a.p.Parameter === "" && a.act != "Send MIDI" && teTargets(a.subj).some(t=>t.id && (!t.par || t.par==":AUDIO"))) return true;   // an emptied send
+  return !(a.p && a.p.Parameter) && teTargets(a.subj).some(t=>t.pre=="#" && t.par==":"); }
 const hasLabel = it => it.label && it.label!="(no label)";
 const MUTESOLO = /\b(Mute|Solo)/; // tested on manual name + file name ("Mute/Unmute Audio Source | Audio Source Mute")
 const isMuteSolo = a => MUTESOLO.test(aName(a)+" "+a.act);
-const DYN = /Next Tapped|Gesture Target|Group Of Next Tapped Track|^\[/;
+const DYN = /Tapped|Selected|Next Empty|Gesture Target|^\[/;
 let FLAGMEMO = {key:null, map:null};
 function allFlags(){ // uid → [{k, ...info}]  (cached per edit state)
   const key = snap(); if (FLAGMEMO.key===key) return FLAGMEMO.map;
@@ -3008,7 +3100,7 @@ function allFlags(){ // uid → [{k, ...info}]  (cached per edit state)
   D.pages.forEach((p,i)=>itemsOf(i).forEach(it=>{
     const uid = it.uid, L = draftOf(uid), st = it.flags||[];
     // ghost
-    const gh = []; L.forEach((b,bi)=>b.a.forEach((a,ai)=>{ const ids = subjGhostIds(a.subj); if (ids.length) gh.push({g:b.g, bi, ai, ids, act:a.act}); }));
+    const gh = []; L.forEach((b,bi)=>b.a.forEach((a,ai)=>{ const ids = subjGhostIds(a.subj); const nopar = teNoPar(a); if (ids.length || nopar || teNoTarget(a)) gh.push({g:b.g, bi, ai, ids, nopar, act:a.act, rname:a.rname, subj:a.subj||""}); }));
     if (gh.length) add(uid, {k:"ghost", list:gh});
     // no action (live, only widgets that can have actions)
     if (!L.length && (st.includes("noaction") || ["slider","button","steppeddial","xypad","buttongrid","rotaryencoder"].includes(it.kind))) add(uid, {k:"noaction"});
@@ -3021,7 +3113,7 @@ function allFlags(){ // uid → [{k, ...info}]  (cached per edit state)
 const openFlags = uid => allFlags()[uid]||[];
 function mxDupProblems(){
   const out = [], byName = (ids, what)=>{ const g = {}; ids.forEach(id=>{ const n = mxName(id); (g[n]=g[n]||[]).push(id); }); for (const n in g) if (g[n].length>1) out.push({t:`${g[n].length} ${what} named "${n}"`, ids:g[n]}); };
-  byName(mxColours(), "colours"); byName(mxBuses(), "buses");
+  byName(mxColours(), "colors"); byName(mxBuses(), "buses");
   mxOrder().forEach(id=>{ const o = mo(id); const seen = {}; (o.sends||[]).forEach(s=>{ const b = (mo(s)||{}).bus; if (!b) return; if (seen[b]) out.push({t:`${mxName(id)}: two sends to bus "${mxName(b)}"`, ids:[id]}); seen[b]=1; }); });
   return out;
 }
@@ -3041,7 +3133,7 @@ function removeGhostTargets(uids){ // drafts, one undo step
       if (ghostStrip(a, ids)){ nT += before-String(a.subj).split(",").length; return true; }
       nA++; return false; }); });
     const L2 = L.filter(b=>b.a.length); if (ch){ E.drafts[uid] = L2; nW++; } }); });
-  toast(`Deleted targets removed on ${nW} widget(s)`, `${nT} deleted target(s) taken out of lists, ${nA} action(s) removed (they only pointed at deleted objects). Drafts: Apply to make them active. Ctrl+Z = undo.`);
+  toast(`Deleted targets removed on ${nW} widget(s)`, `${nT} deleted target(s) taken out of lists, ${nA} action(s) removed (they only pointed at deleted objects). Drafts: Apply to draft puts them in Changes. Ctrl+Z = undo.`);
 }
 function deleteWidgets(uids){ // one undo step
   commit(()=>{ uids.forEach(uid=>{ const it = itemByUid(uid); if (!it) return;
@@ -3049,15 +3141,15 @@ function deleteWidgets(uids){ // one undo step
   toast(`Deleted ${uids.length} widget(s)`, "Ctrl+Z = undo");
 }
 function feedbackOn(uids){ commit(()=>uids.forEach(u=>setEdit(u, {feedback:true})));
-  toast(`Feedback on: ${uids.length} button(s)`, "The button lights while its target is muted/soloed. [U] exact Loopy behaviour untested. Ctrl+Z = undo."); }
+  toast(`Feedback on: ${uids.length} button(s)`, "The button lights while its target is muted/soloed. Ctrl+Z = undo."); }
 function makeToggle(uids){ let moved = 0;
   commit(()=>{ E.drafts = E.drafts||{}; uids.forEach(u=>{ const f = (allFlags()[u]||[]).find(x=>x.k=="nostate"); setEdit(u, {toggle:true, feedback:true});
     if (!f) return; const L = clone(draftOf(u)); let T = L.find(b=>b.g=="Toggle"); if (!T){ T = {b:null, g:"Toggle", a:[]}; L.push(T); }
     f.gs.forEach(g=>{ const B = L.find(b=>b.g===g); if (!B) return; const keep = []; B.a.forEach(a=>{ if (isMuteSolo(a) && !DYN.test(a.subj||"")){ T.a.push(a); moved++; } else keep.push(a); }); B.a = keep; });
     E.drafts[u] = L.filter(b=>b.a.length); }); });
-  toast(`Made ${uids.length} button(s) a Toggle`, `${moved} mute/solo action(s) moved to the "Toggle" gesture (drafts: Apply to activate); toggle + feedback on. [U] untested on the iPad. Ctrl+Z = undo.`); }
+  toast(`Made ${uids.length} button(s) a Toggle`, `${moved} mute/solo action(s) moved to the "Toggle" gesture (drafts); toggle + feedback on. Ctrl+Z = undo.`); }
 function goWidget(uid, t, g){ const it = itemByUid(uid); if (!it) return; if (mxOpen) mxToggle(false); if (mode!="setup") setMode("setup"); if (it.page!==cur) show(it.page);
-  sel = new Set([uid]); tab = t||"w"; if (g!==undefined) selG = g; drawSel(); renderPanel();
+  sel = new Set([uid]); tab = t||"w"; if (g!==undefined) selG = g; if (tab=="a") teColShowGhosts(uid, selG); drawSel(); renderPanel();
   if (t=="a") setTimeout(()=>{ const c = document.querySelector("#pbody .acard.ghost"); if (c) c.scrollIntoView({block:"center"}); }, 30); }
 function parkSet(uid, k, txt){ commit(()=>{ fxE(); if (txt) E.park[okKey(uid,k)] = txt; else delete E.park[okKey(uid,k)]; }); }
 
@@ -3068,8 +3160,9 @@ function problemRow(it, f){
   const u = it.uid, k = f.k, pk = parkOf(u,k);
   let d = "", b = "";
   if (k=="ghost"){
-    d = `${f.list.length} action(s) point at something deleted: ${esc(f.list.slice(0,3).map(x=>`${gLabel(it,x.g)} → ${aName({act:x.act})} `).join(" · "))}`;
-    b = `<button class="tb tbs" data-fx="ghostrm">Remove deleted targets</button><button class="tb tbs" data-fx="ghostpick" data-g="${esc(f.list[0].g)}">Pick a new target →</button>`; }
+    const dead = f.list.filter(x=>x.ids.length), none = f.list.filter(x=>!x.ids.length && !x.nopar), nopar = f.list.filter(x=>!x.ids.length && x.nopar), names = L=>esc(L.slice(0,3).map(x=>`${gLabel(it,x.g)} → ${aName(x)} `).join(" · "));
+    d = [dead.length ? `${dead.length} action(s) point at something deleted: ${names(dead)}` : "", none.length ? `${none.length} action(s) without a target: ${names(none)}` : "", nopar.length ? `${nopar.length} action(s) without a parameter: ${names(nopar)}` : ""].filter(Boolean).join("<br>");
+    b = (dead.length ? `<button class="tb tbs" data-fx="ghostrm">Remove deleted targets</button>` : "") + `<button class="tb tbs" data-fx="ghostpick" data-g="${esc(f.list[0].g)}">Pick a new target →</button>`; }
   if (k=="noaction"){ d = "Touching it does nothing (no on-screen action).";
     b = `<button class="tb tbs" data-fx="addact">Add action… →</button><button class="tb tbs" data-fx="delw">Delete widget</button>`; }
   if (k=="nostate"){ d = `Mute/solo on a fixed target (${esc(f.gs.join(", "))}), but the button can't show on/off.`;
@@ -3118,17 +3211,17 @@ function renderProblems(P){
   const sec = k=>{ const L = probEntries(k), op = !!probOpen[k]; let body = "", extra = "";
     if (k=="ghost"){ const G = ghostGroups(probPageOnly);
       extra = G.length ? ` · ${G.length} deleted object(s)` : "";
-      if (op) body = G.map(g=>`<div class="pgrp"><div class="pgh"><b>${esc(g.title)}</b><button class="tb tbs" data-fxg="${esc(g.id)}">Fix all…</button></div><div class="hint">${esc(g.summary)} · ${g.acts.length} action(s) on ${g.widgets} widget(s)</div>${g.acts.map(x=>row(x.uid, esc(x.text))).join("")}</div>`).join("");
+      if (op) body = L.flatMap(([u,f])=>f.list.filter(x=>!x.ids.length).map(x=>row(u, esc(gLabel(itemByUid(u),x.g)+" → "+teNoNum(aName(x))+(x.nopar ? " · no parameter" : " · no target"))))).join("") + G.map(g=>`<div class="pgrp"><div class="pgh"><b>${esc(g.title)}</b><button class="tb tbs" data-fxg="${esc(g.id)}">Fix all…</button></div><div class="hint">${esc(g.summary)} · ${g.acts.length} action(s) on ${g.widgets} widget(s)</div>${g.acts.map(x=>row(x.uid, esc(x.text))).join("")}</div>`).join("");
     } else if (op) body = L.map(([u,f])=>row(u, esc(k=="nostate" ? f.gs.map(g=>gLabel(itemByUid(u),g)).join(", ")+" · mute / solo"
       : k=="onoff" ? f.list.map(x=>gLabel(itemByUid(u),x.g)+" · "+x.word).join(", ") : (KINDNAME[itemByUid(u).kind]||itemByUid(u).kind)))).join("");
     return `<div class="psec" data-kind="${k}"><div class="psh" data-tog="${k}">${op?"▾":"▸"} <span class="fchip" style="background:${FLAGC[k]}">${FLAGT[k]}</span> <b>${FKNAME[k]}</b> · ${L.length} widget(s)${extra}</div>
       <div class="hint">${esc(FKDESC[k])}</div>
-      <div class="pbulk"><label class="pdots" title="Show these dots on the page"><input type="checkbox" data-vis="${k}" ${FLAGVIS[k]?"checked":""}><i class="dot" style="background:${FLAGC[k]}"></i>dots</label>${k=="onoff" ? "" : `<button class="tb tbs" data-fxall="${k}" ${L.length?"":"disabled"}>Fix all…</button>`}</div>${op?`<div class="plist">${body}</div>`:""}</div>`; };
+      <div class="pbulk"><label class="pdots" title="Show these dots on the page"><input type="checkbox" data-vis="${k}" ${FLAGVIS[k]?"checked":""}><i class="dot" style="background:${FLAGC[k]}"></i>dots</label>${k=="onoff" ? "" : `<button class="tb tbs" data-fxall="${k}" ${L.length && (k!="ghost" || ghostGroups(probPageOnly).length)?"":"disabled"}>Fix all…</button>`}</div>${op?`<div class="plist">${body}</div>`:""}</div>`; };
   h += sec("ghost") + `<div class="k">Worth a look</div>` + FKHINT.map(sec).join("");
   const md = mxDupProblems();
-  h += `<div class="psec"><div class="psh">🎚 <b>Mixer: same names / double sends</b> · ${md.length}</div>${md.length?`<div class="plist">${md.map((m,i)=>`<div class="prow"><span>${esc(m.t)}</span><span></span><span><button class="tb tbs" data-mxgo="${m.ids[0]}">Show in mixer →</button></span></div>`).join("")}</div>`:`<div class="hint">0 found (colours, buses, two sends on one strip to the same bus).</div>`}</div>`;
+  h += `<div class="psec"><div class="psh">🎚 <b>Mixer: same names / double sends</b> · ${md.length}</div>${md.length?`<div class="plist">${md.map((m,i)=>`<div class="prow"><span>${esc(m.t)}</span><span></span><span><button class="tb tbs" data-mxgo="${m.ids[0]}">Show in mixer →</button></span></div>`).join("")}</div>`:`<div class="hint">0 found (colors, buses, two sends on one strip to the same bus).</div>`}</div>`;
   const parks = Object.entries(E.park||{});
-  h += `<div class="psec"><div class="psh">💬 <b>Parked comments</b> · ${parks.length}</div>${parks.length?`<div class="plist">${parks.map(([key,t])=>{ const [u,k] = key.split("|"); return `<div class="prow"><a href="#" data-fgo="${u}">${esc(where(itemByUid(u)))}</a><span class="pt">${FKSHORT[k]?FKSHORT[k]+": ":""}${esc(t)}</span><span><button class="tb tbs" data-unpark="${esc(key)}">✕</button></span></div>`; }).join("")}</div><div class="acts"><button class="tb tbs" id="pcopy">Copy comments (for Claude)</button></div>`:`<div class="hint">None. Use "💬 Park as comment" on any problem.</div>`}</div>`;
+  h += `<div class="psec"><div class="psh">💬 <b>Parked comments</b> · ${parks.length}</div>${parks.length?`<div class="plist">${parks.map(([key,t])=>{ const [u,k] = key.split("|"); return `<div class="prow"><a href="#" data-fgo="${u}">${esc(where(itemByUid(u)))}</a><span class="pt">${FKSHORT[k]?FKSHORT[k]+": ":""}${esc(t)}</span><span><button class="tb tbs" data-unpark="${esc(key)}">✕</button></span></div>`; }).join("")}</div><div class="acts"><button class="tb tbs" id="pcopy">Copy comments</button></div>`:`<div class="hint">None. Use "💬 Park as comment" on any problem.</div>`}</div>`;
   const keep = P.scrollTop; P.innerHTML = h; P.scrollTop = keep;
   // binding
   const only = P.querySelector("#ponly"); if (only) only.onchange = ()=>{ probPageOnly = !!only.checked; renderPanel(); };
@@ -3159,13 +3252,12 @@ renderPanel = function(){
   _renderPanelV05();
   if (tab!="w" || mode!="setup" || sel.size!=1) return;
   const it = itemByUid([...sel][0]); if (!it) return; const P = document.getElementById("pbody");
-  P.querySelectorAll(":scope > .fchip, :scope > .note").forEach(x=>x.remove());
+  P.querySelectorAll(":scope > .fchip").forEach(x=>x.remove());
   const sub = P.querySelector(".sub"); const html = problemsSection(it);
-  const notes = (it.notes||[]).length ? `<details class="pnotes"><summary>Inventory notes (${it.notes.length})</summary>${it.notes.map(n=>`<div class="note">⚠ ${esc(n)}</div>`).join("")}</details>` : "";
-  if (sub) sub.insertAdjacentHTML("afterend", html+notes);
+  if (sub) sub.insertAdjacentHTML("afterend", html);
   if (html) bindProblems(P, it);
   if (it.kind=="button"){ const fb = !!it.feedback, tg = !!it.toggle; const k = [...P.querySelectorAll(".k")].find(x=>/Position and size/.test(x.textContent));
-    if (k){ k.insertAdjacentHTML("beforebegin", `<div class="k">Shows on/off</div><div class="hint"><label><input type="checkbox" id="ffb" ${fb?"checked":""}> Feedback (lights while the target is active)</label><br><label><input type="checkbox" id="ftg" ${tg?"checked":""}> Toggle (stays on/off)</label> <span style="font-size:11px">[U] file keys + Loopy behaviour untested</span></div>`);
+    if (k){ k.insertAdjacentHTML("beforebegin", `<div class="k">Shows on/off</div><div class="hint"><label><input type="checkbox" id="ffb" ${fb?"checked":""}> Feedback (lights while the target is active)</label><br><label><input type="checkbox" id="ftg" ${tg?"checked":""}> Toggle (stays on/off)</label></div>`);
       P.querySelector("#ffb").onchange = e=>setField(it.uid, {feedback:e.target.checked}); P.querySelector("#ftg").onchange = e=>setField(it.uid, {toggle:e.target.checked}); } }
 };
 const _renderActionsV05 = renderActions; // mark every card whose target holds a deleted object (also "#id:param" forms the v03 check missed)
@@ -3191,7 +3283,7 @@ renderChanges = function(P){ _renderChangesV05(P); const C = changes();
     if (e.target.dataset.r!==undefined){ e.stopPropagation(); return commit(()=>{ const x = E.edits[c.uid]; if (x){ delete x.feedback; delete x.toggle; } }); }
     goWidget(c.uid); }; }); };
 const _changeTextV05 = changeText;
-changeText = function(){ return _changeTextV05().split("\n").map(l=>l.replace(/^- undefined · /,"- Project-wide · ")).join("\n").replace("mockup v05","mockup v06"); };
+changeText = function(){ return _changeTextV05().split("\n").map(l=>l.replace(/^- undefined · /,"- Project-wide · ")).join("\n"); };
 const _openApplyV05 = openApply;
 openApply = function(){ _openApplyV05(); const B = document.getElementById("mbox"); const li = [...B.querySelectorAll("li")].find(l=>/Validate:/.test(l.textContent)); if (!li) return;
   const nOn = Object.values(E.edits).filter(e=>!e.deleted && ("feedback" in e || "toggle" in e)).length, ex = [];

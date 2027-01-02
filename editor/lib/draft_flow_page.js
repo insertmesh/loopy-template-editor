@@ -335,11 +335,11 @@ function teChangeGo(c, ev){
 renderChanges = function(P){
   const C = changes(), d = tePendingDiff(), nw = new Set(teCoverage().map(x=>x.key));
   let h = "<div class='acts' style='margin:0 0 10px'><button class='tb primary' id='teapp2'" + (d.n ? "" : " disabled") + ">Apply to draft (" + d.n + ")</button>" +
-    "<button class='tb' id='ccopy'>Copy list (for Claude)</button><button class='tb' id='cclear'" + ((C.length || d.n) ? "" : " disabled") + ">Discard all</button></div>";
+    "<button class='tb' id='ccopy'>Copy list</button><button class='tb' id='cclear'" + ((C.length || d.n) ? "" : " disabled") + ">Discard all</button></div>";
   if (d.n){
     h += "<div class='draftbar'><b>✎ Not applied yet (" + d.n + ")</b> — these are on screen but not in the Changes list. <b>Apply to draft</b> moves them there; a save applies them too." +
       d.items.map(it=>"<div class='drow'><span>" + esc(teKindWord[it.kind]) + ": " + esc(strip(it.e.t)) + "</span></div>").join("") +
-      "<div class='acts' style='margin-top:4px'><button class='tb tbs' id='tediscp'>Discard these edits</button></div></div>";
+      "<div class='acts' style='margin-top:4px'><button class='tb tbs' id='tediscp'>Discard not applied</button></div></div>";
   }
   if (!C.length) h += "<div class='hint'>" + (d.n ? "The Changes list is empty until you apply." : "No changes yet. Everything stays in this page until you save; the project file is untouched.") + "</div>";
   let g = null;
@@ -375,7 +375,7 @@ changeText = function(){
 function teUpdateTopDf(){
   const d = tePendingDiff(), b = document.getElementById("teapply"); if (!b) return;
   b.textContent = "Apply to draft (" + d.n + ")"; b.disabled = !d.n; b.classList.toggle("hot", d.n > 0);
-  const cb = document.getElementById("tecancel"); if (cb){ cb.disabled = !d.n; cb.title = d.n ? "Drop the " + d.n + " edit(s) that are not applied yet" : "Nothing to cancel"; }
+  const cb = document.getElementById("tecancel"); if (cb){ cb.disabled = !d.n; cb.title = d.n ? "Discard the " + d.n + " edit(s) that are not applied yet" : "Nothing to discard"; }
   b.title = d.n ? "Move the " + d.n + " edit(s) you made since the last apply into the Changes list" : "Nothing to apply: everything you did is already in the Changes list";
   const dirty = new Set(d.entries.map(c=>c.page)), pb = document.getElementById("pagebar");
   if (pb) [...pb.children].forEach((x, k)=>{ const j = x.dataset.pg === undefined ? k : +x.dataset.pg; x.classList.toggle("dirty", dirty.has(j)); }); const mb = document.getElementById("temixtop"); if (mb) mb.classList.toggle("dirty", dirty.has(99));

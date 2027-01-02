@@ -39,7 +39,7 @@ const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|a
   /* 1. types */
   open();
   const typeOpts = [...(mbox().match(/<select id="frtype"[^>]*>(.*?)<\/select>/) || [, ""])[1].matchAll(/<option [^>]*>([^<]*)</g)].map(m => m[1]);
-  ck("1.1 the type picker: Widget / clip, Plugin, Target, Action, Gesture, Controller bindings, MIDI", typeOpts.join("|") === "Widget / clip|Plugin|Target|Action|Gesture|Controller bindings|MIDI", typeOpts);
+  ck("1.1 the type picker: Widget / clip, Plugin, Target, Action, Gesture, Controller mappings, MIDI", typeOpts.join("|") === "Widget / clip|Plugin|Target|Action|Gesture|Controller mappings|MIDI", typeOpts);
   ck("1.2 no placeholder text", !/coming soon|not built|todo/i.test(mbox()), "");
   ck("1.3 the popup has a What picker, Find, Select ticked, Replace…", /id="frwhat"/.test(mbox()) && /id="frfind"/.test(mbox()) && /id="frselect"[^>]*>Select ticked</.test(mbox()) && /id="frrepl"[^>]*>Replace…</.test(mbox()));
   setup("target");
@@ -189,7 +189,7 @@ const visible = h => { const t = []; String(h).replace(/\b(?:title|placeholder|a
   R(`sel=new Set(${JSON.stringify(act2)}); tab="a"; renderPanel()`);
   const mb = els.maddall || els["q:#maddall"], g = !!(mb && mb.onclick);
   ck("7.11 Actions tab with widgets of 2 pages: 'Add action to all N'", /Add action to all 2/.test(els.pbody.innerHTML) || !/maddall/.test(els.pbody.innerHTML), els.pbody.innerHTML.slice(-300));
-  if (g) { mb.onclick(); ck("7.12 ... gives a draft to every one of them", act2.every(u => J(`!!E.drafts[${JSON.stringify(u)}]`)), ""); R("undo()"); }
+  if (g) { mb.onclick(); if (R("!!TE_TL")) R('TE_TL.pick("Play/Stop")'); ck("7.12 ... gives a draft to every one of them", act2.every(u => J(`!!E.drafts[${JSON.stringify(u)}]`)), ""); R("undo()"); }
   ck("7.13 no object number in any of these panels", !NUM.test(visible(els.pbody.innerHTML)), "");
 
   /* 8. Replace */

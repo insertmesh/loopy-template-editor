@@ -14,6 +14,8 @@ import lp_core, lp_names, decode_actions  # noqa: E402
 _CODE = {n: compile((HERE / (n + ".py")).read_bytes(), str(HERE / (n + ".py")), "exec") for n in ("make_actions_js", "make_mixer_js")}
 _CATALOG = json.loads((HERE / "actions_catalog.json").read_text(encoding="utf-8"))
 _KNOWN = json.loads((HERE / "loopy_known.json").read_text(encoding="utf-8"))
+# parameter names by the plugin's own identity (TE-194): written by hand, no project file holds them
+_KNOWN["params"] = json.loads((HERE / "loopy_params.json").read_text(encoding="utf-8"))
 
 
 def _load(name):

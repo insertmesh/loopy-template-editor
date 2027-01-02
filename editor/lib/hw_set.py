@@ -104,7 +104,7 @@ def build_actions(specs, old_actions, objs, deleted, trig=None, src=None):
                 raise PushError(f"controller: there is no existing action #{j} on this control")
             a = dict(pool[j])
             if "par" in s:           # TE-125: the new target is a send: which "Send N"
-                if not mx_delete.RE_SEND.match(str(s["par"])):
+                if s["par"] != "" and not mx_delete.RE_SEND.match(str(s["par"])):   # "" = the send is emptied
                     raise PushError(f"controller: {s['par']!r} is not a send")
                 a = mx_delete.clean(a)
                 a["Parameters"] = dict(a.get("Parameters") or {}, Parameter=str(s["par"]))
@@ -176,14 +176,14 @@ def apply(n, sets, old, newb, keep, drop, appended, known_triggers, objs, delete
             continue
         if not actions:
             drop.update(idxs)
-            lines.append(f"{name}: binding {trig} removed")
+            lines.append(f"{name}: mapping {trig} removed")
             continue
         if idxs:
             first = idxs[0]
             newb[first], keep[first] = {**old[first], "Actions": actions}, None
             drop.update(idxs[1:])
-            lines.append(f"{name}: binding {trig} changed ({len(actions)} action(s))")
+            lines.append(f"{name}: mapping {trig} changed ({len(actions)} action(s))")
         else:
             appended.append({"Actions": actions, "Trigger": trig})
-            lines.append(f"{name}: new binding {trig} ({len(actions)} action(s))")
+            lines.append(f"{name}: new mapping {trig} ({len(actions)} action(s))")
     return done, lines

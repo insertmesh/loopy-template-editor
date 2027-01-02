@@ -10,7 +10,7 @@ function teMidiHtml(a){
       <select data-m="t">${Object.entries(MIDI_T).map(([k,v])=>`<option value="${k}" ${k==m.t?"selected":""}>${v}</option>`).join("")}</select>
       <input type="number" min="1" max="16" data-m="ch" value="${m.ch}" title="Channel 1–16">
       <input type="number" min="0" max="127" data-m="d1" value="${m.d1}" title="Note / CC / program number">
-      ${m.d2===null||m.t==12 ? `<input type="text" disabled value="—" title="No value byte in this message; Loopy probably fills it in [U]">` : `<input type="number" min="0" max="127" data-m="d2" value="${m.d2}" title="Velocity / value">`}</div>
+      ${m.d2===null||m.t==12 ? `<input type="text" disabled value="—" title="No value byte in this message; Loopy probably fills it in">` : `<input type="number" min="0" max="127" data-m="d2" value="${m.d2}" title="Velocity / value">`}</div>
       <div class="hint" style="font-size:11px">type · channel · number · value — raw: <span data-raw>${esc(a.p.Message||"")}</span></div>`;
 }
 function teTimingHtml(a){ return `<label>Timing</label><select data-f="t">${ACT.timings.map(t=>`<option value="${esc(t)}" ${t==a.t?"selected":""}>${esc(teTimWord(t))}</option>`).join("")}</select>`; }
@@ -63,11 +63,11 @@ function teMultiTarget(grp){
   const oneKind = new Set(acts.map(teKindOfAct)).size == 1;
   const base = oneKind ? acts.reduce((x, y) => rows(y) > rows(x) ? y : x) : acts[0];
   let h = draw(base, oneKind ? acts : [base]), each = acts.map(a => draw(a, [a]));
-  if (!oneKind) h = h.slice(0, h.indexOf("</select>") + 9);   // the lists below depend on the target kind: pick one for all first
+  if (!oneKind) h = h.slice(0, h.indexOf("</select>") + 9).replace(' style="display:none"', "");   // the lists below depend on the target kind: pick one for all first
   h = teMixHtml(h, each);
   if (vals.length > 1) h += `<div class="mixed">mixed (${vals.length} values): ${esc(vals.map(v => grp.hits.filter(x => (x.a.subj || "") == v).map(x => SP_LBL(x.it)).join("+") + ": " + nameOfV3(v)).join(" · "))}</div>`
-    + `<select data-mt><option value="">set for all…</option><optgroup label="Values on these widgets">${vals.map(v => `<option value="${esc(v)}">${esc(nameOfV3(v))}</option>`).join("")}</optgroup></select>`;
-  return h + spParAsk(grp);
+    + `<select data-mt data-tl="tg"><option value="">set for all…</option><optgroup label="Values on these widgets">${vals.map(v => `<option value="${esc(v)}">${esc(nameOfV3(v))}</option>`).join("")}</optgroup></select>`;
+  return h;
 }
 function teMultiMidi(grp){
   if (!grp.hits.every(h => h.a.act == "Send MIDI")) return "";
@@ -83,13 +83,14 @@ function teMultiOptions(grp){
   const fields = a => { const r = resolveR(a); return r ? teOptFields(a, r, mSelG) : {rows: [], specs: [], unknown: []}; };
   const own = acts.map(fields), wide = acts.map(a => fields(Object.assign({}, a, {subj})));   // wide: every target's sends are offered
   const labels = [], tmpl = {};
-  wide.forEach(f => f.specs.forEach((s, j) => { if (!(s.label in tmpl)){ tmpl[s.label] = f.rows[j]; labels.push(s.label); } }));
+  const most = {};   // the row with the most controls is drawn (a custom quantization has its length and unit)
+  wide.forEach(f => f.specs.forEach((s, j) => { if (!(s.label in tmpl)) labels.push(s.label); if (!(s.ctl.length <= most[s.label])){ most[s.label] = s.ctl.length; tmpl[s.label] = f.rows[j]; } }));
   const rowOf = (f, l) => { const j = f.specs.findIndex(s => s.label == l); return j < 0 ? "" : f.rows[j]; };
   let h = labels.map(l => teMixHtml(tmpl[l], own.map(f => rowOf(f, l)))).join("");
   // "... on/off" stored on a gesture without on and off: shown when every action holds it, never offered to the others
   if (!acts.every(a => teOnOffBad(a, mSelG))) h = h.replace(/<option value="3"[^>]*>⚠[^<]*<\/option>/g, "");
   const unk = [...new Set([].concat(...own.map(f => f.unknown)))];
-  return h || unk.length ? `<div class="opts">` + h + (unk.length ? `<div class="hint ounk" title="Loopy has these settings, but where and how it stores them in the file is not known yet. What the file holds stays as it is.">Only on the iPad: ${esc(unk.join(" · "))}</div>` : "") + `</div>` : "";
+  return h || unk.length ? `<div class="opts">` + h + (unk.length ? `<div class="hint ounk">Only on the iPad: ${esc(unk.join(" · "))}</div>` : "") + `</div>` : "";
 }
 function teMultiRaw(grp){
   const acts = grp.hits.map(h => h.a), keys = [...new Set([].concat(...acts.map(a => teRawKeys(a, resolveR(a), mSelG))))];
@@ -100,22 +101,37 @@ function teMultiRaw(grp){
 function teMultiCard(grp, gi, items){
   const m = items.length, k = grp.hits.length, have = new Set(grp.hits.map(x => x.uid)), others = items.filter(it => !have.has(it.uid)), rep = grp.hits[0].a;
   const tim = grp.hits.map(h => teTimingHtml(h.a));
-  return `<div class="acard mcard" data-g="${gi}"><div class="ah"><b>${esc(aName(rep))}${grp.n>1?" ("+grp.n+")":""}</b><span class="${k==m?"spok":"spw"}" style="margin-left:auto">on ${k} of ${m}</span></div>
+  const col = !grp.hits.some(h => !teIsCol(h.uid, mSelG, h.i));
+  return `<div class="acard mcard${col?" collapsed":""}" data-g="${gi}"><div class="ah"><button class="tb tbs acol" data-ac title="${col?"Expand this action":"Collapse this action"}">${col?"▸":"▾"}</button>${teMultiSum(grp)}<b>${esc(aName(rep))}${grp.n>1?" ("+grp.n+")":""}</b><span class="${k==m?"spok":"spw"}" style="margin-left:auto">on ${k} of ${m}</span></div>
       <select data-mk title="Change the kind of this action on every widget that has it (target and timing are kept where the new kind has them)"><option value="">Change kind${k>1?" for all "+k:""}…</option>${spKindOptions(rep)}</select>
       ${k<m?`<div class="spg">has it: ${esc(grp.hits.map(x=>SP_LBL(x.it)).join(", "))}</div>`:""}
       ${teMultiTarget(grp)}${teMultiMidi(grp)}${teMultiOptions(grp)}${teMultiRaw(grp)}${teMixHtml(tim[0], tim)}
       <div class="acts" style="margin-top:6px"><button class="tb" data-mrm>Remove from ${k==1?esc(grp.hits[0].it.label||"this widget"):"all "+k}</button>${others.length?`<button class="tb" data-madd>Add to the other ${others.length}</button>`:""}</div></div>`;
 }
+function teMultiSum(grp){ // the one line of a collapsed shared card; what differs between the widgets says "mixed"
+  const I = grp.hits.map(h => { try { return teSumInfo(h.a); } catch (e) { return {head: aName(h.a), tgText: "", det: [], full: aName(h.a), items: []}; } });
+  if (I.every(i => i.full === I[0].full)) return teAsumHtml(grp.hits[0].a);
+  const one = f => I.every(i => f(i) === f(I[0])) ? f(I[0]) : "mixed";
+  const [head, msg, par, val, ramp] = ["head", "msg", "par", "val", "ramp"].map(k => one(i => i[k] || "")), det = one(i => i.det.join(" · "));
+  const t = teSLine({head, msg, par, val, ramp, det: det ? [det] : []}, one(i => i.tgText));
+  return `<span class="asum" title="${esc(grp.hits.map((h, j) => SP_LBL(h.it) + ": " + I[j].full).join("\n"))}">${esc(t)}</span>`;
+}
+function teMultiColWire(card, grp){ // the arrow of a shared card: expands / collapses the action on every widget that has it
+  const b = card.querySelector("[data-ac]"); if (!b) return;
+  b.onclick = e => { e.stopPropagation(); const col = !card.classList.contains("collapsed");
+    grp.hits.forEach(h => teColSet(h.uid, mSelG, h.i, col));
+    card.classList.toggle("collapsed", col); b.textContent = col ? "▸" : "▾"; b.title = col ? "Expand this action" : "Collapse this action"; };
+}
 function teMultiWire(card, grp){
   const t = card.querySelector("[data-mt]"); if (t) t.onchange = ()=>{ if (t.value) spSetTarget(grp, t.value); };
-  const ps = card.querySelector("[data-mpset]"); if (ps) ps.onclick = ()=>{ const picked = {}; card.querySelectorAll("[data-mpar]").forEach(f=>picked[f.dataset.mpar] = f.value.trim()); spSetTarget(grp, spPend.v, picked); };
-  const pn = card.querySelector("[data-mpno]"); if (pn) pn.onclick = ()=>{ spPend = null; renderPanel(); };
   const vit = teMultiVit(grp);
   teCardWire(card, {multi: true, acts: grp.hits.map(h => h.a), pickKey: teMultiKey(grp), page: vit.page, edit: fn => spEditGroup(grp, fn), target: v => spSetTarget(grp, v)});
 }
 
 /* ---- the handlers of a card. C = {multi, acts, pickKey, page, edit(fn(action)) = one undo step, target(subject), act(name)} ---- */
 function teCardWire(card, C){
+  const edit0 = C.edit;   // every change of a target made here takes the send along (TE-197)
+  C = Object.assign({}, C, {edit: fn => edit0((a, B) => { const was = teSendWas(a); fn(a, B); teSendFollow(a, was); })});
   const on = (s, ev, fn)=>card.querySelectorAll(s).forEach(el=>el[ev] = ()=>fn(el));
   card.querySelectorAll("[data-mix]").forEach(el => { el.indeterminate = true; });
   const listed = ()=>RT.clips.filter(c=>pickPage<0||c.page==pickPage);
@@ -135,11 +151,10 @@ function teCardWire(card, C){
   on("[data-col]","onclick", el=>C.edit(a=>{ const part = ((a.subj||"").match(/:AUDIO$/)||[""])[0]; a.subj = "Group #"+el.dataset.col+part; }));
   on("[data-part]","onchange", f=>C.edit(a=>{ a.subj = (a.subj||"").replace(/:AUDIO$/,"") + f.value; }));
   on("[data-ep]","onchange", f=>{ const j = +f.dataset.ep;
-    if (C.multi && C.acts.every(a=>{ const r = rowsOf(a); return r.length==1 && r[0][1]; })) return C.target(f.value);   // one parameter each: kept by name on the new target, else asked
-    epEdit(rows=>{ if (rows[j]) rows[j][0] = f.value; }); });
-  on("[data-epp]","onchange", f=>epEdit(rows=>{ const r = rows[+f.dataset.epp]; if (r) r[1] = f.value; }));
+    epEdit(rows=>{ const r = rows[j]; if (!r || r[0] === f.value) return; r[1] = teKeepPar(r[0].slice(1), r[1] || "", f.value.slice(1)); r[0] = f.value; }); });
+  on("[data-epp]","onchange", f=>epEdit(rows=>{ const r = rows[+f.dataset.epp]; if (!r) return; const v = teParPick(C.acts, r[0], f.value); if (v !== null) r[1] = v; }));
   on("[data-epdel]","onclick", bt=>epEdit(rows=>{ rows.splice(+bt.dataset.epdel,1); }));
-  on("[data-epadd]","onclick", ()=>epEdit((rows, a)=>{ rows.push((defaultSubj(teKindOfAct(a))||"#0:0").split(":")); }));
+  on("[data-epadd]","onclick", ()=>epEdit((rows, a)=>{ rows.push((defaultSubj(teKindOfAct(a))||"#0:").split(":")); }));
   on("[data-pto]","onchange", f=>C.edit(a=>{ if (String(a.subj||"") !== f.value) teProfSet(a, {to: f.value}); }));
   on("[data-poff],[data-poffx]","onchange", cb=>{ const name = cb.dataset.poff !== undefined ? cb.dataset.poff : cb.dataset.poffx;   // only this entry, per action
     C.edit(a=>{ const s = teProfState(a), has = s.off.indexOf(name) >= 0; if (cb.checked ? has || s.to === name : !has) return;

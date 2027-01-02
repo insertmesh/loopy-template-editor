@@ -147,10 +147,10 @@ def apply(entries, names, raws, parsed, midi=None):
                 raws[target], parsed[target] = orig_raw[n], orig_parsed[n]
                 ops.moves[target] = n
                 ops.added.append(target)
-            ops.lines.append(f"profile {name!r} created as a copy of {source!r}")
+            ops.lines.append(f"profile {name!r} created as a duplicate of {source!r}")
             continue
         if not isinstance(devices, list) or not devices:
-            raise PushError(f"profile {name!r}: choose at least one device, or copy an existing profile")
+            raise PushError(f"profile {name!r}: choose at least one device, or duplicate an existing profile")
         for device in devices:          # device file name without the extension, as everywhere in payload["hw"]
             dev = f"{device}{EXT}"
             like = next((v[dev] for v in original.values() if dev in v), None)

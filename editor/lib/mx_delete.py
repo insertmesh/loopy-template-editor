@@ -17,21 +17,23 @@ from lp_core import PushError
 STRIPS = ("AudioBus", "HardwareAudioSource", "PluginAudioSource", "PluginMIDISource", "GroupMIDISource", "CoreMIDISource",
           "KeyboardMIDISource")
 # every sample project Loopy wrote has at least one of each of these; none is known to open without it
-REQUIRED = {"AudioBus": "bus", "HardwareAudioSource": "input", "GroupMIDISource": "MIDI colour", "CoreMIDISource": "MIDI device",
+REQUIRED = {"AudioBus": "bus", "HardwareAudioSource": "input", "GroupMIDISource": "MIDI color", "CoreMIDISource": "MIDI device",
             "KeyboardMIDISource": "on-screen keyboard"}
 PLUGIN_STRIPS = ("PluginAudioSource", "PluginMIDISource")
 COLOUR_PARTS = ("GroupMIDISource", "GroupAudioSource", "GroupMIDIDestination")     # rows that belong to one color ("group")
 PROJECT_LISTS = ("audioBuses", "audioSources", "midiSources", "mixerChannelsOrder", "masterOutputChannel")
 MARK = "_te_file"   # on an action read from the file: its "Send N" still counts the sends as they are in the file
-RE_SEND = re.compile(r"^send (\d+)$", re.I)
+# a send in an action: "Send N" (N = the slot), or "Send N#<id of the send>" as Loopy writes it (TE-192)
+RE_SEND = re.compile(r"^send (\d+)(#\d+)?$", re.I)
 RE_STORE_ID = re.compile(r"__(\d+)_")
-RE_STORE_SEND = re.compile(r"^(.*__(\d+)_Send_)(\d+)(_.*)$")
+RE_STORE_SEND = re.compile(r"^(.*__(\d+)_Send_)(\d+)((?:#\d+)?_.*)$")
 
 
 class Result:
     def __init__(self):
         self.asked, self.dead, self.uids, self.missing = set(), set(), set(), []
         self.slots, self.counts = {}, {}
+        self.holders = {}      # id of a send in the file -> the strips that hold it
 
 
 def _listed(O):
@@ -92,6 +94,10 @@ def plan(O, payload, instance_id):
     mx = mx if isinstance(mx, dict) else {}
     dels = mx.get("del")
     colours = _colours(O, payload, mx)
+    for i, (_, d) in O.items():
+        if isinstance(d.get("sends"), list):
+            for s in lp_core.refs(d["sends"]):
+                R.holders.setdefault(s, set()).add(i)
     if not dels and not colours:
         return R
     listed = _listed(O)
@@ -228,14 +234,14 @@ def send_fix(a, R):
                     changed = True
                     continue
                 if n != int(suffix.group(1)):
-                    tok, changed = f"{pre}{i}:Send {n}", True
+                    tok, changed = f"{pre}{i}:Send {n}{suffix.group(2) or ''}", True
             elif par_m:
                 n = _new_number(R, strip, int(par_m.group(1)))
                 if n is None:
                     changed = True
                     continue
                 if n != int(par_m.group(1)):
-                    key, changed = f"Send {n}", True
+                    key, changed = f"Send {n}{par_m.group(2) or ''}", True
         groups.setdefault(key, []).append(tok)
     if not changed:
         return [a]
@@ -246,6 +252,19 @@ def send_fix(a, R):
             b["Parameters"] = dict(b.get("Parameters") or {}, Parameter=key)
         out.append(b)
     return out
+
+
+def own_send(a, R):
+    """"Send N#id" names one send row. An action that now points at another strip keeps only "Send N"; an id that no strip
+    holds is left as it is."""
+    par = (a.get("Parameters") or {}).get("Parameter")
+    m = RE_SEND.match(par) if isinstance(par, str) else None
+    if not m or not m.group(2):
+        return a
+    held = R.holders.get(int(m.group(2)[1:]))
+    if not held or held & set(lp_targets.ids(a.get("Subject"))):
+        return a
+    return dict(a, Parameters=dict(a["Parameters"], Parameter=par[:par.index("#")]))
 
 
 # ------------------------------------------------------------------ Loopy's per-action value store (Project.keyValueStore)

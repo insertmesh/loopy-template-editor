@@ -39,8 +39,8 @@ Object.keys(LP.views||{}).forEach(dv=>{ FILE_OFFS[dv]=((LP.views[dv]||{}).banks|
 const CM = {source: (PW.TE && PW.TE.file) || "", pages: LP.layout || [], files: LP.files || [], pictures: LP.pictures || {},
   pageLinks: LP.pageLinks || {}, views: LP.views || {}};
 const IMG = "/ctrl2/img/";
-const GEST = {"press":"Press","double-tap":"Double press","hold":"Long press","turn / range":"Turn"};
-const GPREFIX = {"Press":"","Double press":"d:","Long press":"h:","Turn":""};
+const GEST = {"press":"Press","double-tap":"Double Tap","hold":"Long Press","turn / range":"Turn"};
+const GPREFIX = {"Press":"","Double Tap":"d:","Long Press":"h:","Turn":""};
 const KIND_ICON = {track:"◉",button:"▢",slider:"▮",steppeddial:"◔",dial:"◔",knob:"◔",buttongrid:"▦",xypad:"✛",clipslicer:"✂",text:"T",cell:"▫",slice:"▫"};
 const KIND_NAME = {track:"Clip",button:"Button",slider:"Slider",steppeddial:"Stepped dial",dial:"Dial",knob:"Dial",buttongrid:"Button grid",xypad:"XY pad",clipslicer:"Clip slicer",text:"Text",tutorial:"Info",cell:"Grid cell",slice:"Slice"};
 const RANGE_W = new Set(["slider","steppeddial","dial","knob"]);
@@ -64,9 +64,9 @@ const DEVICES = Object.keys(CM.views).sort().map(key=>{
   /* banks (MPD232): selector buttons that give the same shapes another set of controls; see controls() */
   const banks = (v.banks||[]).map(mkBank);
   return {key, ctl:v.ctl||key, short:v.short||key, banks, img:v.img, ar:(v.imgW||1)/(v.imgH||1), pxAr:(v.imgW||1)/(v.imgH||1), shapes0:v.shapes||{}, hidden0:Array.isArray(v.hidden)?v.hidden.filter(x=>typeof x==='string'):[], crop0:v.crop,
-    nomap0:v.nomap||[], parked:!!v.parked};
+    nomap0:v.nomap||[]};
 });
-if (!DEVICES.length) DEVICES.push({key:"", short:"no controller", img:"", ar:1, pxAr:1, shapes0:{}, hidden0:[], nomap0:[], banks:[], parked:true});
+if (!DEVICES.length) DEVICES.push({key:"", short:"no controller", img:"", ar:1, pxAr:1, shapes0:{}, hidden0:[], nomap0:[], banks:[]});
 
 /* ---------- state ---------- */
 /* the selected controls, in click order (a Set keeps insertion order). st.selHow remembers whether an id came in by a box select;
@@ -159,7 +159,7 @@ const itemById = {}; CM.pages.forEach(p=>p.items.forEach(it=>{ itemById[it.id]=i
 const GLOB_ICON = "\u{1F310} ";
 const isGlob = n=>typeof n==="string" && n.startsWith(GLOB_ICON);
 const GKIND = {ButtonWidget:"button", ButtonGridWidget:"button grid", SliderWidget:"slider", XYPadWidget:"XY pad", ClipSlicerWidget:"clip slicer", Track:"clip"};   // Track = a clip: a global profile names it "<page>:<n>" (Track Play/Stop)
-const gWord = g => String(g).replace(/^Hold(?=$|[#:])/, "Press/Release");   // the word Loopy shows; the file keeps "Hold"
+const gWord = g => PW.teGWord? PW.teGWord(g) : String(g).replace(/^Hold(?=$|[#:])/, "Press/Release");   // shown words (the editor page's gWord); the file keeps its own
 const GWA = {ButtonWidget:["Press","Release","Long Press","Hold","Double-Tap","Toggle"], SliderWidget:["Value"], XYPadWidget:["Y-Value"]};
 /* actions a global profile may get besides widgets (form as in real files; lib\global_profiles.MAKE_ACTIONS): "none" = no subject, "group", "scene" = 0-based page index */
 const G_ACTS = {"Scene Activate":"scene", "Undo":"none", "Redo":"none", "Clock Pause":"none", "Group Mute":"group", "Group Parameter":"group", "Group Mixer Solo":"group"};
@@ -297,7 +297,7 @@ function stageGlobalFor(g, trigs, kidList){
   /* v0.17: the controls whose value moved these mappings (the Changes list folds the edits under them); only edits that still move something keep a note */
   const kids = Object.assign({}, cur.kids); (kidList||[]).forEach(k=>{ kids[k.to] = {ctl:k.ctl, device:k.device, line:k.line, from:k.from}; });
   Object.keys(kids).forEach(t=>{ if (!map[t] || !(map[t].actions||[]).some(s=>s.from!=null)) delete kids[t]; });
-  const entry = {token: cur.token || g.token, edits, label:g.name, sum: edits.length+" binding change(s) in "+g.name};
+  const entry = {token: cur.token || g.token, edits, label:g.name, sum: edits.length+" mapping change(s) in "+g.name};
   if (Object.keys(kids).length) entry.kids = kids;
   API.stageGlobal(g.path, entry);
   return res;
@@ -380,7 +380,7 @@ function renderViewPanel(){
   if (!gl.length) h += `<div class="hint">None found for this controller. Put the profile folder (*.lpcontrolprofile) next to the project file or into a TEMPLATES folder beside it, or open it below.</div>`;
   gl.forEach(g=>{ const nb=gBadCount(g), nr=gRoCount(g), pend=(API.globals()||{})[g.path];
     h += row(GLOB_ICON+g.name, GLOB_ICON+g.name,
-      (nb?` <span class="chip bad" title="These bindings point at a page or widget that is not in this project.">${nb} invalid</span>`:"")
+      (nb?` <span class="chip bad" title="These mappings point at a page or widget that is not in this project.">${nb} invalid</span>`:"")
       +(nr?` <span class="chip" title="Actions the editor cannot change (Group Mute, Scene Activate, Undo, …). They stay as they are.">${nr} read-only</span>`:"")
       +(pend?` <span class="chip new" title="In the Changes list">edited</span>`:""), g.path); });
   if (GP.bad.length) h += `<div class="hint">${GP.bad.length} file${GP.bad.length===1?"":"s"} could not be read: ${esc(GP.bad.map(b=>b.name||b.path).join(", "))}</div>`;
@@ -435,7 +435,7 @@ const dev = ()=>DEVICES[st.dev];
 /* one entry per controller: the MIDI ports of one controller (the same file) are one entry, its ports are picked beside it */
 /* a port counts when the project or a global profile maps something on it; the port select shows only when two ports of one controller do */
 const portUsed = d=>binds.some(b=>b.device===d.key) || GP.items.some(g=>g.device===d.key);
-const devGroups = ()=>{ const gs=[]; DEVICES.forEach((d,i)=>{ let g=gs.find(x=>x.ctl===d.ctl); if (!g) gs.push(g={ctl:d.ctl, short:d.short, parked:d.parked, first:i}); else if (!portUsed(DEVICES[g.first]) && portUsed(d)) g.first=i; }); return gs; };
+const devGroups = ()=>{ const gs=[]; DEVICES.forEach((d,i)=>{ let g=gs.find(x=>x.ctl===d.ctl); if (!g) gs.push(g={ctl:d.ctl, short:d.short, first:i}); else if (!portUsed(DEVICES[g.first]) && portUsed(d)) g.first=i; }); return gs; };
 const page = ()=>CM.pages[st.page];
 const profilesOf = key=>API? API.profileList().filter(p=>key in API.devicesOf(p.name)).map(p=>p.name) : [];
 const curProf = ()=>st.prof[dev().key] ?? profilesOf(dev().key)[0] ?? "";
@@ -516,7 +516,20 @@ const ctrlById = id=>controls().find(c=>c.id===id);
 const fnById = id=>fnKeys().find(f=>f.id===id);
 
 /* ---------- plain-language names ---------- */
-function tLabel(T){ const n = T.label || "unnamed "+kname(T.parentKind||T.kind, T.id).toLowerCase(); return T.cell!=null? n+" · "+T.cellLabel : n; }
+function tPlain(T){ const n = T.label || "unnamed "+kname(T.parentKind||T.kind, T.id).toLowerCase(); return T.cell!=null? n+" · "+T.cellLabel : n; }
+function tColorName(T){
+  const c = String(T.color||"").slice(0,7).toLowerCase(); if (!c) return "";
+  try { const o = PW.mxStrips("Group").map(i=>PW.mo(i)).find(g=>String(g.color||"").slice(0,7).toLowerCase()===c); if (o && o.name && !o.noName) return o.name; } catch(e){}
+  return PW.teColorWord? PW.teColorWord(c) : "";
+}
+function tLabel(T){   // widgets of one page that read the same get their color (and, if still the same, which one in reading order)
+  const n = tPlain(T), twins = pageTargets(T.page).filter(x=>x.kind!=="text" && tPlain(x)===n);
+  if (twins.length<2) return n;
+  const col = tColorName(T), more = col? " ("+col+")" : "";
+  if (col && twins.filter(x=>tColorName(x)===col).length===1) return n+more;
+  const i = twins.slice().sort((a,b)=>a.frame[1]-b.frame[1] || a.frame[0]-b.frame[0]).findIndex(x=>x.key===T.key);
+  return (PW.TE_ORD? PW.TE_ORD(i+1) : "#"+(i+1))+" "+n+more;
+}
 function tName(t){
   if (!t) return "invalid target";
   if (t.gone) return t.posText? "invalid target ("+t.posText+" is not in this project)" : "invalid target (widget deleted)";
@@ -658,7 +671,7 @@ function renderBars(){
   $("srcName").textContent = CM.source;
   $("pageTabs").innerHTML = CM.pages.map((p,i)=>{const l=pageLink(p.sid); return `<button class="${i===st.page?"on":""}" data-p="${i}" title="Page ${p.n}${l?" · switches to "+esc(l.prof):""}">${p.n} ${esc(p.name)}${l?" 🔗":""}</button>`;}).join("");
   { const gs=devGroups(), cur=dev().ctl, ports=DEVICES.map((d,i)=>[d,i]).filter(x=>x[0].ctl===cur);
-    $("devSel").innerHTML = gs.map(g=>`<option value="${g.ctl}" ${g.ctl===cur?"selected":""}>${esc(g.short)}${g.parked?" (parked)":""}</option>`).join("");
+    $("devSel").innerHTML = gs.map(g=>`<option value="${g.ctl}" ${g.ctl===cur?"selected":""}>${esc(g.short)}</option>`).join("");
     const used=ports.filter(x=>portUsed(x[0]) || x[1]===st.dev);
     $("portSel").style.display = used.length>1? "" : "none";
     $("portSel").innerHTML = used.map(([d,i])=>`<option value="${i}" ${i===st.dev?"selected":""}>${esc(d.key)}</option>`).join("");
@@ -767,12 +780,11 @@ function renderCtrl(){
   const S = st.shapes[d.key];
   const linked = st.sel.w.size===1 && !st.sel.c.size ? partnersOfWidget([...st.sel.w][0]) : null;
   const autoC = {}; (st.auto||[]).forEach((pr,i)=>autoC[pr.c]=i+1);
-  $("ctrlHint").innerHTML = d.parked? '<div class="note">This controller is parked until it arrives. Its banks will use the same function-key system (BANK buttons).</div>'
-    : st.mode==="crop"?"Drag a box over the part of the photo you want to keep."
+  $("ctrlHint").innerHTML = st.mode==="crop"?"Drag a box over the part of the photo you want to keep."
     : st.mode==="edit"? (st.draw?"Drag on the photo to draw a "+st.draw+". Then choose in the sidebar which control it is."
         : st.fit?"Drag the 2 corner squares of a group. All shapes in that group follow."
-        : "Click / Shift-click / drag a box to select shapes. Drag a selected shape to move all selected · drag the white squares to scale (buttons and faders: width and height separately; encoders stay circles). Delete key = delete the selected shapes (Undo / Restore bring them back).")
-    : "Hover shows the partner. Click = select (Shift adds, Alt = one item of a group) · drag on empty space = box select · Delete = remove the shape (mappings stay) · right-click = actions.";
+        : "")
+    : "";
   const add = (id,cls,html,title,sid)=>{const sh=S[sid]; if(!sh || isHidden(sid)) return; const e=document.createElement("div"); e.className="s "+shapeType(sid)+" "+cls; e.dataset.c=id;
     Object.assign(e.style,{left:sh.x+"%",top:sh.y+"%",width:sh.w+"%",height:sh.h+"%"}); e.innerHTML=html; e.title=title; inner.appendChild(e);};
   const gm = id=>groupOf("c",id)?'<span class="gmark">⛓</span>':"";
@@ -900,7 +912,7 @@ function moveMap(b){
 }
 function editCard(b,a){
   const range = b.msg.gesture==="turn / range";
-  const gs = range? ["Turn"] : ["Press","Double press","Long press"], cur=GEST[b.msg.gesture];
+  const gs = range? ["Turn"] : ["Press","Double Tap","Long Press"], cur=GEST[b.msg.gesture];
   const t=(a.targets||[])[0], wt=t? widgetType(t.id) : null;
   const was = t && t.cell!=null? [] : a.id!=="Trigger Widget"? [] : (WIDGET_WA[wt] || (range? ["Value"] : ["Press","Release","Long Press","Hold","Double-Tap","Toggle"]));
   return `<div class="card new"><div class="t">Edit mapping</div>
@@ -912,9 +924,7 @@ function editCard(b,a){
 function emptySide(){
   const ol = orphanLinks();
   return `<h3>Nothing selected</h3>${globSide()}
-   <p class="hint"><b>Click</b> a control or widget (Shift adds, Alt = one item out of a group). <b>Drag on empty space</b> = box select. Each side keeps its own selection, so you can select on the page and then on the controller.<br><b>Right-click</b> = Group, Automap, Remap, Map to…, Remove, Transform.<br><b>Map</b> ⇄ tool: click one side, then the other.</p>
-   <h4>Page ⇄ profile</h4>
-   <p class="hint">Loopy stores this in the project's <i>Internal</i> profile: “when page X opens → Switch Control Profile Y”. The editor can write it (one iPad check after the first build).</p>
+   ${ol.length?`<h4>Page ⇄ profile</h4>`:""}
    ${ol.length?`<div class="note">The file has ${ol.length} old link${ol.length>1?"s":""} for pages that no longer exist: ${ol.map(([,p])=>esc(p)).join(", ")}. They do nothing. <button id="cleanLinks">Remove them</button></div>`:""}`;
 }
 function renderSide(){
@@ -959,13 +969,13 @@ function renderCtrlSide(id){
   const stateTxt={map:"mapped (this page / action)",far:"mapped – the widget is on another page",gone:"mapped to an invalid target (deleted widget)",un:"not mapped in "+editedName(),other:"not mapped in "+editedName()+" – mapped in another profile"}[cs.s];
   /* 1. the mappings come first, right under the heading: the edited profile per gesture, then every other viewed profile (the one place that says "also used elsewhere") */
   let h=`<h3>${esc(c.label)}</h3>`;
-  const gestures = isRange? ["Turn"] : ["Press","Double press","Long press"];
+  const gestures = isRange? ["Turn"] : ["Press","Double Tap","Long Press"];
   gestures.forEach(g=>{
     const list = cs.mine.filter(b=>(GEST[b.msg.gesture]||b.msg.gesture)===g);
     h+=`<h4>${g}</h4>`;
     list.forEach(b=>b.actions.forEach(a=>h+=actionCard(b,a,{from:trigText(b)})));
     if(!list.length) h+=`<div class="hint">nothing</div>`;
-    h+=`<button class="assign" data-assign="${g}">＋ Assign ${g.toLowerCase()} → widget or action</button>`;
+    h+=`<button class="assign" data-assign="${g}">＋ Assign ${g.includes(" ")? g : g.toLowerCase()} → widget or action</button>`;
   });
   if (cs.others.length){
     h+=`<h4>Also mapped in other viewed profiles (${cs.others.length})</h4>`;
@@ -993,8 +1003,7 @@ function renderCtrlSide(id){
     h+= rel? `<div class="row"><label>Speed</label><input type="number" id="spV" data-b="${binds.indexOf(rb)}" min="0.1" max="10" step="0.05" value="${sp!=null?sp:1}"> <span class="hint">relative knob · 1 = normal</span></div>`
             : `<div class="row"><label>Speed</label><span class="hint">only for a relative (endless) knob</span></div>`;
     h+=`<div class="row"><label>Pick up</label><input type="checkbox" ${pu?"checked":""} disabled> <span class="hint">${pu?"on in file":"off / not set"}</span></div>
-     <div class="row"><label>Input start / end</label><input type="number" value="0" disabled> <input type="number" value="127" disabled></div>
-     <div class="note">Output range and speed are written. Greyed out: Pick up and input range were not found in a real file (they probably only exist for absolute knobs).</div>`;
+     <div class="row"><label>Input start / end</label><input type="number" value="0" disabled> <input type="number" value="127" disabled></div>`;
   }
   h+=numberEditor(c);
   h+=`<h4>Selection</h4>`+selActions();
@@ -1328,7 +1337,6 @@ function renderNewShapeSide(id){
 function renderWidgetSide(key){
   const T=allT[key], ws=widgetState(T), sd=$("side");
   let h=`<h3>${esc(tLabel(T))}</h3><div class="kv"><div>Kind</div><div>${esc(kname(T.kind, T.id))}${T.cell!=null?" of "+esc(kname(T.parentKind)):""}</div><div>Page</div><div>${esc(T.page.n+" "+T.page.name)}</div>${groupOf("w",key)?`<div>Group</div><div>⛓ ${esc(groupOf("w",key).name)}</div>`:""}</div>`;
-  if (T.cell!=null) h+=`<div class="note">Each ${T.kind==="slice"?"slice":"cell"} counts as its own target here. How Loopy stores a mapping to one cell is not known yet (your file only maps whole widgets) – probe.${T.kind==="slice"?" 8 slices = assumed.":""}</div>`;
   ws.warn.forEach(w=>h+=`<div class="warnl">${esc(w)}</div>`);
   h+=`<h4>On-screen actions</h4>`+((T.gestures||[]).length? T.gestures.map(g=>`<div class="card">${esc(gWord(g))}</div>`).join("") : '<div class="hint">none</div>');
   h+=`<h4>Controlled by (viewed profiles)${ws.nProf>1?" – "+ws.nProf+" profiles":""}</h4>`;
@@ -1389,13 +1397,13 @@ function removalSet(){
 }
 function renderPick(){
   const pk=st.pick, sd=$("side");
-  const head = pk.ctrl? `Assign <b>${esc(pk.gesture.toLowerCase())}</b> of <b>${esc(pk.ctrl.label)}</b>` : pk.retarget? `New target for this mapping` : `Pick a control for <b>${esc(tLabel(allT[pk.widget]))}</b>`;
+  const head = pk.ctrl? `Assign <b>${esc(pk.gesture.includes(" ")? pk.gesture : pk.gesture.toLowerCase())}</b> of <b>${esc(pk.ctrl.label)}</b>` : pk.retarget? `New target for this mapping` : `Pick a control for <b>${esc(tLabel(allT[pk.widget]))}</b>`;
   let h=`<h3>Pick target</h3><p>${head} in profile <b>${esc(curProf())}</b>.</p>`;
   if (pk.ctrl||pk.retarget){
     h+=`<p class="hint">Click a widget on the page – or search:</p><input id="search" placeholder="widget, track, or action name…" value="${esc(pk.q||"")}"><div class="res" id="res"></div>`;
-    if (pk.ctrl) h+=`<div class="row"><label>Widget action</label><select id="waSel">${(pk.ctrl.type==="knob"||pk.ctrl.type==="fader"?["Value"]:["Toggle","Press","Release","Long Press","Double-Tap"]).map(x=>`<option>${x}</option>`).join("")}</select></div>`;
+    if (pk.ctrl) h+=`<div class="row"><label>Widget action</label><select id="waSel">${(pk.ctrl.type==="knob"||pk.ctrl.type==="fader"?["Value"]:["Toggle","Press","Release","Long Press","Double-Tap"]).map(x=>`<option value="${x}">${gWord(x)}</option>`).join("")}</select></div>`;
   } else h+=`<p class="hint">Click a control on the controller photo.</p>
-    <div class="row"><label>Gesture</label><select id="gSel"><option>Press</option><option>Double press</option><option>Long press</option><option>Turn</option></select></div>`;
+    <div class="row"><label>Gesture</label><select id="gSel"><option>Press</option><option>Double Tap</option><option>Long Press</option><option>Turn</option></select></div>`;
   h+=`<div class="row"><button id="pickCancel">Cancel</button></div>`;
   sd.innerHTML=h;
   if (pk.ctrl||pk.retarget){ const s=$("search"); s.oninput=()=>{pk.q=s.value; fillRes();}; fillRes(); s.focus(); }
@@ -1424,22 +1432,22 @@ function newBinding(c, gesture, T, wa){
   const status=(c.kind==="cc"?0xB0:0x90)+(c.ch-1), hex=v=>v.toString(16).padStart(2,"0");
   const q=qOf(c), pre=GPREFIX[gesture]||(q&&c.kind==="cc"?"r:":"");
   const trig = pre+hex(status)+hex(c.num)+(pre||c.kind==="cc"?"":"7f")+(q?"#"+q:"");
-  const msgG={Press:"press","Double press":"double-tap","Long press":"hold",Turn:"turn / range"}[gesture];
+  const msgG={Press:"press","Double Tap":"double-tap","Long Press":"hold",Turn:"turn / range"}[gesture];
   const prof=curProf(), b={prof,device:dev().key,dev:API? API.devicesOf(prof)[dev().key] : null,trig,isNew:true,msg:{type:c.kind,num:c.num,ch:c.ch,gesture:msgG,q}};
   if (isGlob(prof)){ const g0=GPbyName(prof, dev().key); b.glob=g0.path; b.dev=""; }
-  const clip = T.kind==="track"? {Press:"Track Play/Stop","Long press":"Track Record/Stop","Double press":"Clear Track"}[gesture] : null;
+  const clip = T.kind==="track"? {Press:"Track Play/Stop","Long Press":"Track Record/Stop","Double Tap":"Clear Track"}[gesture] : null;
   b.actions=[T.action? {id:T.action,wa:"",subj:T.subj||"",params:{},targets:[]} : clip? {id:clip,wa:"",params:{},targets:[{id:T.wid,cell:null,name:T.label,type:"Track",page:itemPage[T.wid],gone:false}]} :
     {id:"Trigger Widget",wa:T.cell!=null?"Press#"+T.cell:wa,params:{},targets:[{id:T.wid,cell:T.cell,name:T.label,type:T.parentKind||T.kind,page:itemPage[T.wid],gone:false}]}];
   return b;
 }
 const defGesture = c=>(c.type==="knob"||c.type==="fader")?"Turn":"Press";
-const defWA = (g,T)=>g==="Turn"?"Value":g==="Long press"?"Long Press":g==="Double press"?"Double-Tap":"Press";
+const defWA = (g,T)=>g==="Turn"?"Value":g==="Long Press"?"Long Press":g==="Double Tap"?"Double-Tap":"Press";
 function addMap(c, gesture, T, wa, quiet){
   if (c.noNum){ if(!quiet) toast(NONUM_MSG, 7000); return null; }                 // never writes a binding with the normal set's number
   if (isGlob(curProf())){ const why=globWhyNot(T, gesture); if (why){ if(!quiet) toast(why, 7000); return null; } }
   const gw = quiet? [] : viewWarnLines(c, gesture);          // other viewed profiles that already use this control: warn, mapping stays allowed
   const b=newBinding(c,gesture,T,wa); binds.push(b); st.changes.push({kind:"add",b,status:"new"});
-  if(!quiet) toast(`Mapped ${c.label} (${gesture.toLowerCase()}) → ${T.action||tLabel(T)}`+(gw.length? " · WARNING: "+gw.join(" ") : ""), gw.length? 10000 : 0);
+  if(!quiet) toast(`Mapped ${c.label} (${gesture.includes(" ")? gesture : gesture.toLowerCase()}) → ${T.action||tLabel(T)}`+(gw.length? " · WARNING: "+gw.join(" ") : ""), gw.length? 10000 : 0);
   return b;
 }
 function removeMap(b,quiet){const i=binds.indexOf(b); if(i<0) return; binds.splice(i,1);
@@ -1482,7 +1490,7 @@ function clearAll(){st.setEd=null; st.sel.c.clear(); st.sel.w.clear(); st.arm=nu
 let hovEls=[];
 document.addEventListener("mouseover", e=>{
   const el=e.target.closest(".s[data-c],.w[data-w]"); hovEls.forEach(x=>x.classList.remove("hov")); hovEls=[];
-  if (!el || drag) return;
+  if (!el || drag || window.teMqActive) return;
   const ids = el.dataset.c? partnersOfCtrl(el.dataset.c) : partnersOfWidget(el.dataset.w);
   const sel = el.dataset.c? (id=>`.w[data-w="${id}"]`) : (id=>`.s[data-c="${id}"]`);
   hovEls=[el,...[...ids].map(id=>document.querySelector(sel(id))).filter(Boolean)];
@@ -1923,7 +1931,7 @@ function globKids(path, list){
     seen.add(nw.trig);
     const rows=binds.filter(b=>b.glob===path && b.trig===nw.trig);
     const sum=rows.flatMap(b=>b.actions).map(a=>a.id+(a.wa? " ("+gWord(a.wa)+")" : "")+" → "+((a.targets||[]).map(t=>t.name||t.posText||"").filter(Boolean).join(", ")||a.subj||"—")).join(" + ");
-    out.push({to:nw.trig, from, ctl, device:nw.device, line:g.name+" (global) · "+((API.parseTrig && API.parseTrig(nw.trig) || {}).gesture||"press")+": "+sum}); });
+    out.push({to:nw.trig, from, ctl, device:nw.device, line:g.name+" (global) · "+gWord((API.parseTrig && API.parseTrig(nw.trig) || {}).gesture||"press")+": "+sum}); });
   return out;
 }
 function saveMappings(list){             // -> {n, skipped:[reason]}
@@ -1957,7 +1965,7 @@ function flush(){
 }
 function closeView(){ flush(); API.close(); }
 document.addEventListener("keydown", e=>{
-  if (e.key==="Escape"){hideMenu(); if (st.arm||st.pick||st.auto||st.draw||st.edit||st.setEd){st.setEd=null; st.arm=null; st.pick=null; st.auto=null; st.draw=""; st.edit=null;} else if (st.sel.c.size||st.sel.w.size) {st.sel.c.clear(); st.sel.w.clear();} else return closeView(); renderAll();}
+  if (e.key==="Escape"){hideMenu(); if (st.arm||st.pick||st.auto||st.draw||st.edit||st.setEd){st.setEd=null; st.arm=null; st.pick=null; st.auto=null; st.draw=""; st.edit=null;} else if (st.tool==="map" && !st.mode) st.tool="select"; else if (st.sel.c.size||st.sel.w.size) {st.sel.c.clear(); st.sel.w.clear();} else return closeView(); renderAll();}
   if (e.key==="Enter" && st.arm && st.arm.more.size) commitMap();
   const tg=e.target||{}, typing = /^(TEXTAREA|SELECT)$/.test(tg.tagName||"") || (tg.tagName==="INPUT" && !/^(range|checkbox|radio|button|submit|file)$/i.test(tg.type||"text"));   // a slider or checkbox that still has the focus is not typing
   if ((e.ctrlKey||e.metaKey) && !typing && (st.mode==="edit" || e.key.toLowerCase()==="z")){
@@ -2055,9 +2063,9 @@ $("side").addEventListener("focusout", ()=>flushStep());
 $("side").addEventListener("keydown", e=>{ if (e.key==="Enter") flushStep(); });
 $("side").addEventListener("click", e=>{ if (e.target.id==="ownBack") applyOwn(true); else if (e.target.id==="mnBack") applyMulti(true); });
 const ownEdited = (e, final=true)=>{ if (e.target.closest(".ownmsg")) ownPreview(final); };
-$("promptCancel").onclick=()=>{st.arm=null; st.pick=null; renderAll();};
+$("promptCancel").onclick=()=>{ if (!st.arm && !st.pick && !st.mode) st.tool="select"; st.arm=null; st.pick=null; renderAll();};
 $("promptGo").onclick=()=>commitMap();
-/* ---------- profile New / Copy / Rename / Delete (the parent's own functions, window.CTRL_API.profileOps) ----------
+/* ---------- profile New / Duplicate / Rename / Delete (the parent's own functions, window.CTRL_API.profileOps) ----------
    They change the editor's drafts (Changes list, undo, save), then the page is reloaded from the editor so every
    list reads the new state. Unsaved mapping / shape edits of this view must be saved first (they would be lost by the reload). */
 const PO = API && API.profileOps, pf = {what:null, name:""};
@@ -2067,7 +2075,7 @@ function renderProfOps(cur){
   if (isGlob(cur)){   // a global profile is a file outside the project: only what the code can do safely is offered
     $("pNew").disabled = false; $("pNew").title="Make a new, empty project profile";
     ["pCopy","pRen","pDel"].forEach(id=>{ $(id).disabled=true; });
-    $("pCopy").title="A global profile is copied by saving: type the name of the copy in the side panel.";
+    $("pCopy").title="A global profile is duplicated by saving: type the name of the duplicate in the side panel.";
     $("pRen").title="A global profile cannot be renamed here: it is a file outside the project.";
     $("pDel").title="A global profile cannot be deleted here: it is a file outside the project.";
     return;
@@ -2075,7 +2083,7 @@ function renderProfOps(cur){
   const inf = cur? PO.info(cur) : null, none = !inf;
   $("pNew").disabled = false; $("pNew").title="Make a new, empty controller profile (a draft until you save to the project file)";
   $("pCopy").disabled = none || inf.source==null; $("pRen").disabled = none || inf.busy; $("pDel").disabled = none || inf.busy;
-  $("pCopy").title = none? "Select a profile first" : inf.source==null? "A new empty profile has nothing to copy yet" : "Copy the selected profile as it is saved in the file";
+  $("pCopy").title = none? "Select a profile first" : inf.source==null? "A new empty profile has nothing to duplicate yet" : "Duplicate the selected profile as it is saved in the file";
   $("pRen").title = none? "Select a profile first" : inf.busy? "This profile has unsaved control changes: save or revert them first" : "Rename the selected profile";
   $("pDel").title = none? "Select a profile first" : inf.busy? "This profile has unsaved control changes: save or revert them first" : "Delete the selected profile";
 }
@@ -2087,10 +2095,10 @@ function profFormOpen(what){
   $("pfErr").textContent=""; $("profForm").style.display="flex"; $("pfDevs").innerHTML=""; $("pfName").style.display="";
   $("pfOk").className="primary";
   if (what==="delete"){ $("pfName").style.display="none"; $("pfOk").className="danger"; $("pfOk").textContent="Delete";
-    $("pfLabel").textContent="Delete profile \u201C"+inf.name+"\u201D with all its bindings?"+(inf.refs&&inf.state!=="new"? " "+inf.refs+" page-switch action(s) in the project name it; they are removed or updated." : "")+" (A draft: you can undo it.)"; }
+    $("pfLabel").textContent="Delete profile \u201C"+inf.name+"\u201D with all its mappings?"+(inf.refs&&inf.state!=="new"? " "+inf.refs+" page-switch action(s) in the project name it; they are removed or updated." : "")+" (A draft: you can undo it.)"; }
   else {
-    $("pfOk").textContent = what==="new"? "Create" : what==="copy"? "Copy" : "Rename";
-    $("pfLabel").textContent = what==="new"? "New empty profile, name:" : what==="copy"? "Name of the copy of \u201C"+inf.name+"\u201D:" : "New name for \u201C"+inf.name+"\u201D:";
+    $("pfOk").textContent = what==="new"? "Create" : what==="copy"? "Duplicate" : "Rename";
+    $("pfLabel").textContent = what==="new"? "New empty profile, name:" : what==="copy"? "Name of the duplicate of \u201C"+inf.name+"\u201D:" : "New name for \u201C"+inf.name+"\u201D:";
     $("pfName").value = what==="copy"? (inf.name+" copy").slice(0,60) : what==="rename"? inf.name : "";
     if (what==="new") $("pfDevs").innerHTML = PO.devices().map(d=>`<label><input type="checkbox" data-nd="${esc(d.dev)}" ${CM.views[d.dev]?"checked":""}> ${esc(d.label)}</label>`).join("") || '<span class="hint">No MIDI controller is known in this project.</span>';
     $("pfName").focus(); $("pfName").select();
@@ -2126,7 +2134,16 @@ let ofMode="view";
 function openFormShow(mode){ ofMode=mode; $("ofErr").textContent=""; $("openForm").style.display="flex"; $("ofPath").focus(); }
 function openFormGo(){ const r=openOtherFile($("ofPath").value, ofMode); if (r.error){ $("ofErr").textContent=r.error; return; }
   $("openForm").style.display="none"; $("ofPath").value=""; toast("Opened global profile “"+r.g.name+"”"); renderAll(); }
-function openFormPick(op){ const x=gPost(op, {}); if (!x || x.cancelled) return; if (!x.ok){ $("ofErr").textContent=x.error||"The file could not be read."; return; }
+async function pickPost(url, body){   // the server waits for a Windows file window: the page stays alive and shows Cancel; null = no answer
+  const d=document.createElement("div"); d.className="dlg"; d.style.display="flex";
+  d.innerHTML='<div class="box">A Windows file picker is opening.<div class="row"><button data-pickcancel>Cancel</button></div></div>';
+  document.body.appendChild(d);
+  const done = PW.tePickWatch? PW.tePickWatch(document) : ()=>{};
+  try { const r=await fetch(url, {method:"POST", headers:{"X-TE":"1","Content-Type":"application/json"}, body:JSON.stringify(body||{})}); return r.ok? await r.json() : null; }
+  catch(e){ return null; }
+  finally { done(); d.remove(); }
+}
+async function openFormPick(op){ const x=await pickPost("/api/globals/"+op, {}); if (!x || x.cancelled) return; if (!x.ok){ $("ofErr").textContent=x.error||"The file could not be read."; return; }
   const r=openOtherFile("", ofMode, x); if (r.error){ $("ofErr").textContent=r.error; return; }
   $("openForm").style.display="none"; toast("Opened global profile “"+r.g.name+"”"); renderAll(); }
 /* the controller list: the dropdown, Add… (a controller of the folder, or Browse… for a .tecontroller file) and Remove (off the list only) */
@@ -2144,7 +2161,7 @@ function ctlAddShow(ask){
 $("ctlAdd").onclick = ()=>ctlAddShow("");
 $("ctlNo").onclick = ()=>{ $("ctlDlg").style.display="none"; };
 $("ctlList").addEventListener("click", e=>{ const k=e.target.dataset && e.target.dataset.ctl; if (!k) return; const r=ctlPost("add", {key:k}); if (r && r.ok){ $("ctlDlg").style.display="none"; ctlReload(); } else $("ctlErr").textContent=(r&&r.error)||""; });
-$("ctlBrowse").onclick = ()=>{ const r=ctlPost("pick"); if (!r || r.cancelled) return; if (!r.ok){ $("ctlErr").textContent=r.error||""; return; }
+$("ctlBrowse").onclick = async ()=>{ const r=await pickPost("/api/controllers/pick", {devices:LP.devNames||[]}); if (!r || r.cancelled) return; if (!r.ok){ $("ctlErr").textContent=r.error||""; return; }
   if (r.exists){ $("ctlAsk").style.display=""; $("ctlAskTxt").textContent="“"+r.name+"” is already in the controllers folder. Replace it?"; return; }
   const a=ctlPost("add", {}); if (a && a.ok){ $("ctlDlg").style.display="none"; ctlReload(); } else $("ctlErr").textContent=(a&&a.error)||""; };
 $("ctlReplace").onclick = ()=>{ const a=ctlPost("add", {replace:true}); if (a && a.ok){ $("ctlDlg").style.display="none"; ctlReload(); } else $("ctlErr").textContent=(a&&a.error)||""; };
@@ -2188,7 +2205,7 @@ $("autoBtn").onclick=()=>{st.shapes[dev().key]=JSON.parse(JSON.stringify(dev().s
 $("upBtn").onclick=()=>$("upFile").click();
 $("upFile").onchange=e=>{const f=e.target.files[0]; if(!f) return; const u=URL.createObjectURL(f); const im=new Image(); im.onload=()=>{dev().upload=u; dev().ar=im.width/im.height; st.crop[dev().key]={x:0,y:0,w:100,h:100}; renderCtrl(); toast("Image loaded. Use Crop, then Fit groups.");}; im.src=u;};
 
-/* drag: splitter, marquee (any empty space), shape move / scale, group corners, crop, draw */
+/* drag: splitter, marquee (lib\marquee_page.js: any empty space), shape move / scale, group corners, crop, draw */
 let drag=null;
 const pct=(ev)=>{const r=$("inner").getBoundingClientRect(); return {x:(ev.clientX-r.left)/r.width*100, y:(ev.clientY-r.top)/r.height*100};};
 document.addEventListener("pointerdown", ev=>{
@@ -2199,22 +2216,44 @@ document.addEventListener("pointerdown", ev=>{
   if (inEdit && st.fit && ev.target.classList.contains("h")){drag={k:"grp",g:ev.target.dataset.g,corner:ev.target.dataset.corner,box:groupBoxes(S)[ev.target.dataset.g],orig:JSON.parse(JSON.stringify(S))}; ev.preventDefault(); return;}
   if (inEdit && ev.target.classList.contains("th")){const ids=selShapeIds(); drag={k:"scale",dir:ev.target.dataset.th,ids,b:bboxOf(S,ids),orig:JSON.parse(JSON.stringify(S))}; ev.preventDefault(); return;}
   if (inEdit && st.draw && ev.target.closest("#inner")){drag={k:"draw",p0:pct(ev)}; const r=document.createElement("div"); r.id="drawRect"; if(st.draw==="encoder") r.style.borderRadius="50%"; $("inner").appendChild(r); ev.preventDefault(); return;}
-  if (inEdit && ev.target.closest(".s")){const id=ev.target.closest(".s").dataset.c, was=st.sel.c.has(id);
+  const mq = typeof teIsMarquee==="function" && teIsMarquee();   // "Marquee select": a drag from a shape, control or widget draws the marquee too
+  if (inEdit && !mq && ev.target.closest(".s")){const id=ev.target.closest(".s").dataset.c, was=st.sel.c.has(id);
     if (!was){ if(!ev.shiftKey) st.sel.c.clear(); st.sel.c.add(id); st.selHow.set(id,"click"); }
     drag={k:"move",id,was,shift:ev.shiftKey,p0:pct(ev),ids:selShapeIds(),orig:JSON.parse(JSON.stringify(S)),moved:false};
     if (!was) renderAll();
     ev.preventDefault(); return;}
   if (st.mode==="crop" && ev.target.closest("#inner")){drag={k:"crop",p0:pct(ev)}; const r=document.createElement("div"); r.id="cropRect"; $("inner").appendChild(r); ev.preventDefault(); return;}
   const inPage=ev.target.closest("#pagePane"), inCtrl=ev.target.closest("#ctrlBox");
-  if (st.mode!=="crop" && !st.draw && (inPage||inCtrl) && !ev.target.closest(".s,.w,button,input,select,label,.th,.h")){
-    drag={k:"marq",side:inCtrl?"c":"w",x0:ev.clientX,y0:ev.clientY,add:ev.shiftKey||ev.ctrlKey||ev.metaKey,moved:false}; ev.preventDefault();}
+  if (st.mode!=="crop" && !st.draw && (inPage||inCtrl) && !ev.target.closest("input,select,textarea,.th,.h") && (mq || !ev.target.closest(".s,.w,button,label"))) ctrlMarquee(ev, !!inCtrl);
 });
+/* the marquee of controls / shapes (photo) or of widgets (page pane); the selection follows while dragging */
+function ctrlMarquee(ev, inCtrl){
+  if (typeof teMarquee!=="function" || teMqOnScrollbar(ev)) return;
+  const side=inCtrl?"c":"w", set=st.sel[side], add=teMqAdd(ev), thing=ev.target.closest(".s,.w"), q=inCtrl?".s[data-c]":".w[data-w]";
+  const base=[...set], how=new Map(st.selHow);
+  teMarquee(ev, {box:$("marq"), scroll:[$(inCtrl?"ctrlPane":"pagePane")], prevent:!thing,
+    move(r){
+      set.clear(); if (add) base.forEach(id=>{ set.add(id); if (inCtrl && how.has(id)) st.selHow.set(id,how.get(id)); });
+      const hit=e=>teMqHit(e,r);
+      if (side==="w") document.querySelectorAll(q).forEach(e=>{const k=e.dataset.w; if(allT[k].kind!=="text"&&hit(e)) set.add(k);});
+      else {   // boxed controls join the selection in picture order (left to right, top to bottom)
+        const hits=[]; document.querySelectorAll(q).forEach(e=>{const id=e.dataset.c; if((st.mode==="edit"||ctrlById(id))&&hit(e)) hits.push(id);});
+        pictureSort(hits).forEach(id=>{ if (!set.has(id)){ set.add(id); st.selHow.set(id,"box"); } }); }
+      document.querySelectorAll(q).forEach(e=>e.classList.toggle("msel", set.has(inCtrl?e.dataset.c:e.dataset.w)));
+    },
+    end(){ st.auto=null; lastSide=side; renderAll(); },
+    click(){
+      if (!thing){ suppressClick=true; if(!add) set.clear(); st.auto=null; return renderAll(); }
+      if (st.mode!=="edit" || !thing.dataset.c) return;   // a control or widget: its own click follows
+      const id=thing.dataset.c; suppressClick=true;
+      if (add && set.has(id)) set.delete(id); else { if(!add) set.clear(); if(!set.has(id)){ set.add(id); st.selHow.set(id,"click"); } }
+      return renderAll();
+    }});
+}
 document.addEventListener("pointermove", ev=>{
   if (!drag) return;
   if (drag.k==="split"){const w=$("work").getBoundingClientRect(); const f= st.stack? (ev.clientY-w.top)/w.height : (ev.clientX-w.left)/w.width;
     $("pagePane").style.flexBasis=Math.min(85,Math.max(15,f*100))+"%"; renderPage(); renderCtrl(); return;}
-  if (drag.k==="marq"){const m=$("marq"), x=Math.min(ev.clientX,drag.x0), y=Math.min(ev.clientY,drag.y0), w=Math.abs(ev.clientX-drag.x0), h=Math.abs(ev.clientY-drag.y0);
-    if (w+h>6) drag.moved=true; if(!drag.moved) return; Object.assign(m.style,{display:"block",left:x+"px",top:y+"px",width:w+"px",height:h+"px"}); drag.r={x1:x,y1:y,x2:x+w,y2:y+h}; return;}
   const p=pct(ev), S=st.shapes[dev().key];
   if (drag.k==="move"){const dx=p.x-drag.p0.x, dy=p.y-drag.p0.y; if(Math.abs(dx)+Math.abs(dy)>0.3) drag.moved=true; if(!drag.moved) return;
     drag.ids.forEach(sid=>{const o=drag.orig[sid]; S[sid]={...o,x:o.x+dx,y:o.y+dy};}); st.shapesDirty[dev().key]=true; renderCtrl(); return;}
@@ -2233,16 +2272,6 @@ document.addEventListener("pointermove", ev=>{
 });
 document.addEventListener("pointerup", ev=>{
   const d=drag; drag=null; if(!d) return;
-  if (d.k==="marq"){$("marq").style.display="none"; suppressClick=true;
-    const set=st.sel[d.side];
-    if (!d.moved){ if(!d.add) set.clear(); st.auto=null; return renderAll(); }
-    if (!d.add) set.clear();
-    const hit=e=>{const r=e.getBoundingClientRect(); return r.left<d.r.x2&&r.right>d.r.x1&&r.top<d.r.y2&&r.bottom>d.r.y1;};
-    if (d.side==="w") document.querySelectorAll(".w[data-w]").forEach(e=>{const k=e.dataset.w; if(allT[k].kind!=="text"&&hit(e)) set.add(k);});
-    else {   // boxed controls join the selection in picture order (left to right, top to bottom)
-      const hits=[]; document.querySelectorAll(".s[data-c]").forEach(e=>{const id=e.dataset.c; if((st.mode==="edit"||ctrlById(id))&&hit(e)) hits.push(id);});
-      pictureSort(hits).forEach(id=>{ if (!set.has(id)){ set.add(id); st.selHow.set(id,"box"); } }); }
-    st.auto=null; lastSide=d.side; return renderAll();}
   if (d.k==="move"){suppressClick=true;
     if (!d.moved && d.was && d.shift){st.sel.c.delete(d.id);}
     else if (!d.moved && d.was && !d.shift){st.sel.c.clear(); st.sel.c.add(d.id);}
@@ -2266,7 +2295,7 @@ if (!R0){ const g=devGroups().find(x=>x.ctl===DEVICES[st.dev].ctl); if (g && !po
 applyPageLink();
 try { if (R0 && R0.profs) Object.keys(R0.profs).forEach(k=>{ const v=R0.profs[k]; if (profilesOf(k).includes(v) || (isGlob(v) && GP.items.some(g=>g.device===k && GLOB_ICON+g.name===v))){ st.prof[k]=v; st.profWhy[k]="chosen by hand"; } });
   if (R0){ (R0.c||[]).forEach(id=>{ if (ctrlById(id)) st.sel.c.add(id); }); (R0.w||[]).forEach(k=>{ if (allT[k]) st.sel.w.add(k); }); if (R0.mode==="edit") st.mode="edit"; } } catch(e){}
-/* ---------- Export as CSV: the profiles in the FILES (project + global), one CSV next to the project file ---------- */
+/* ---------- Export mappings (CSV): the profiles in the FILES (project + global), one CSV next to the project file ---------- */
 const csvPost = body=>gPost("", body, "/api/ctrl_csv");
 function csvOpen(){
   const r = csvPost({op:"list"}), box = $("csvList");

@@ -43,7 +43,7 @@ How the editor protects your files, what it can't do, and what to do when someth
 
 ## Things that are not known yet
 
-Some Loopy settings have never been seen in a real export, so the editor shows them but can't promise what Loopy does with them. The Mixer tab lists them under **NOT KNOWN YET [U]** (for example the exact fader range and some built-in filters). Test such changes on the iPad before you rely on them.
+Some Loopy settings have never been seen in a real export, so the editor shows them but can't promise what Loopy does with them. Examples are the exact fader range and some built-in filters. Test such changes on the iPad before you rely on them.
 
 ## If something looks wrong after a save
 

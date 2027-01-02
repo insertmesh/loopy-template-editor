@@ -34,8 +34,6 @@ Open **Controllers…**, pick the controller tab. **View profiles** lists the gl
 - choose it in **Active profile** and map it like a project profile: select controls and widgets, Map / Automap / Edit / Remove. A control already mapped in another viewed profile (same message and gesture) asks first: **Keep both**, **Remove from other profile** or **Cancel**. Global mappings are blue on the photo and the page, project mappings green. A control mapped in several viewed profiles shows a count badge, and its side panel lists each mapping with **Remove** and **Move to <edited profile>**;
 - use **Open another file…** for a profile that is not in the folders searched: **Browse…** opens a file picker for a `.lpcontrolprofile.zip`, **Folder…** one for a `.lpcontrolprofile` folder. **✕** next to a global profile unloads it from the lists (the file is not touched; open it again to load it). A profile with changes is not unloaded.
 
-The old **Global profiles** page is gone: everything it did is in the Controllers view.
-
 ## Add a mapping
 
 Select a control on the photo, then use **Assign** in its side panel (a global profile needs an open project, so it can offer its pages and widgets). Only these control forms can be added, because they are the ones seen in files Loopy wrote: pad / key press, press while **Shift** is held, held, double-tap, a button sending CC, a knob turn, and a knob turn with the **VOLUME / SEND / PAN / DEVICE** bank on. A control that already has a mapping is changed in its row, not added twice.

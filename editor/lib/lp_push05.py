@@ -50,6 +50,7 @@ import lp_names
 import lp_targets
 import mx_delete
 from lp_core import PushError, HardStop, WholeStop, Gone, NothingToWrite, ref, refs, WIDGET_TYPES
+import decode_actions  # gesture words in the report lines
 import hw_set  # 21_controller_remap R3
 RE_RETRIG = re.compile(r"^(?:[a-z]:)?[89abc][0-9a-f][0-7][0-9a-f](?:[0-7][0-9a-f])?(?:#[0-9a-f]+)?$")   # v0.19 build F: a controller trigger as the page writes it
 import profile_ops  # 21_controller_remap R4
@@ -262,7 +263,7 @@ def _map_ref_list(items, mapping, types, strict):
         m = REF_ID.search(x)
         if not m:
             if strict:
-                raise HardStop(f"colour delete: cannot read a reference {x!r}")
+                raise HardStop(f"color delete: cannot read a reference {x!r}")
             out.append(x)
             continue
         t, v = m.group(1), int(m.group(2))
@@ -286,10 +287,10 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
     n = raw.count(tag)
     if n == 0:
         if strict:
-            raise HardStop(f"colour delete: {key} is missing in this object")
+            raise HardStop(f"color delete: {key} is missing in this object")
         return None
     if n != 1:
-        raise HardStop(f"colour delete: {key} found {n} times in one object")
+        raise HardStop(f"color delete: {key} found {n} times in one object")
     i = raw.index(tag) + len(tag)
     c = raw[i:i + 1]
     if c == b"[":
@@ -298,7 +299,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
         items = REF_OBJ.findall(body)
         if ",".join(items) != body:
             if strict:
-                raise HardStop(f"colour delete: {key} list has an unexpected layout")
+                raise HardStop(f"color delete: {key} list has an unexpected layout")
             return None
         new, changed = _map_ref_list(items, mapping, types, strict)
         if not changed:
@@ -314,7 +315,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
             items = REF_OBJ.findall(inner)
             if ",".join(items) != inner:
                 if strict:
-                    raise HardStop(f"colour delete: {key} Set has an unexpected layout")
+                    raise HardStop(f"color delete: {key} Set has an unexpected layout")
                 return None
             new, changed = _map_ref_list(items, mapping, types, strict)
             if not changed:
@@ -324,7 +325,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
             items = REF_OBJ.findall(body)
             if len(items) != 1 or ",".join(items) != body:
                 if strict:
-                    raise HardStop(f"colour delete: {key} is not a reference")
+                    raise HardStop(f"color delete: {key} is not a reference")
                 return None
             new, changed = _map_ref_list(items, mapping, types, strict)
             if not changed:
@@ -332,7 +333,7 @@ def _touch_refs(raw, key, mapping, types=None, strict=True):
             out = raw[:i] + new[0].encode("utf-8") + raw[end:] if new else _del_field(raw, key)
     else:
         if strict:
-            raise HardStop(f"colour delete: {key} is not a reference list or a reference")
+            raise HardStop(f"color delete: {key} is not a reference list or a reference")
         return None
     json.loads(out)
     return out if out != raw else None
@@ -365,8 +366,8 @@ MX_PATCH_TYPES = {
     "AudioBus":            {"gain", "balance", "muted", "solo", "name", "pre", "post"},
     "MasterOutputChannel": {"gain", "balance", "muted", "solo", "pre", "post", "tracksGain"},
     "HardwareAudioSource": {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor",
-                            "inputConf", "mutedAuto", "inputGain"},   # 2026-11-22 dummy iPad-mic inputs (shape: #11208)
-    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor", "blobFrom", "lib", "inputGain"},   # blobFrom / lib: the instrument itself is swapped (Find & replace)
+                            "inputConf", "mutedAuto", "inputGain", "muteAtInput"},   # 2026-11-22 dummy iPad-mic inputs (shape: #11208)
+    "PluginAudioSource":   {"gain", "balance", "muted", "solo", "name", "pre", "post", "hidden", "monitor", "blobFrom", "lib", "inputGain", "muteAtInput"},   # blobFrom / lib: the instrument itself is swapped (Find & replace)
     "KeyboardMIDISource":  {"gain", "muted", "solo", "hidden"},
     "CoreMIDISource":      {"gain", "muted", "solo", "name", "hidden"},
     "PluginMIDISource":    {"gain", "muted", "solo", "name", "hidden", "blobFrom", "lib"},
@@ -378,7 +379,7 @@ MX_FILE_KEY = {"gain": "gain", "balance": "balance", "muted": "muted", "solo": "
                "amount": "amount", "pos": "position", "bus": "bus",
                "pre": "preFaderEffects", "post": "postFaderEffects", "hidden": "hidden",
                "monitor": "monitor", "inputConf": "inputConfigurations", "mutedAuto": "mutedAutomatically", "color": "color",
-               "volume": "volume", "inputGain": "inputGain", "tracksGain": "tracksGain"}   # 2026-11-22 stage 06 routing: input monitoring on/off
+               "volume": "volume", "inputGain": "inputGain", "tracksGain": "tracksGain", "muteAtInput": "mixerMuteControlsInput"}   # 2026-11-22 stage 06 routing: input monitoring on/off
 MX_GAINS = ("gain", "volume", "inputGain", "tracksGain")   # linear factors: 0 = silent, 15.8489 = +24 dB
 MX_RANGE = {**{k: (0.0, 16.0) for k in MX_GAINS}, "balance": (-1.0, 1.0), "amount": (0.0, 1.0)}
 
@@ -420,14 +421,14 @@ def _patch_text(typ, d, mk, value, O):
         if isinstance(cur, dict) and isinstance(cur.get("_value"), list) and len(cur["_value"]) == 4:
             alpha = lp_core.col_num(cur["_value"][3])
         if not isinstance(value, str):
-            raise PushError(f"mixer: bad colour {value!r}")
+            raise PushError(f"mixer: bad color {value!r}")
         return _color_json(value, alpha)
     if mk == "inputConf":
         if not isinstance(value, dict) or not value or not all(
                 isinstance(k, str) and isinstance(v, str) and k for k, v in value.items()):
             raise PushError("mixer: inputConf must be null (remove) or a non-empty {device: channels} map")
         return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
-    if mk in ("muted", "solo", "on", "hidden", "monitor", "mutedAuto"):
+    if mk in ("muted", "solo", "on", "hidden", "monitor", "mutedAuto", "muteAtInput"):
         if not isinstance(value, bool):
             raise PushError(f"mixer: {mk} must be true or false")
         return "true" if value else "false"
@@ -919,7 +920,7 @@ def _no_dangling(objs, extra_ok=()):
 def _color_json(hexc, alpha="1"):
     m = re.fullmatch(r"#([0-9a-fA-F]{6})", hexc or "")
     if not m:
-        raise PushError(f"bad colour {hexc!r}")
+        raise PushError(f"bad color {hexc!r}")
     h = m.group(1)
     return '{"_type":"Color","_value":[%s,%s]}' % (",".join(lp_core.col_num(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4)), alpha)
 
@@ -1036,6 +1037,12 @@ def type_map(profiles):
     return tm
 
 
+REAL_PATHS = {"Delay", "Range[]", "Value Range[]", "Time Quantum/value"} | {"Parameters/" + k for k in (
+    "Play Quantization", "Stop Quantization", "One Shot Quantization", "Quantization", "Quantum", "Value", "Ramp Duration",
+    "Phase Quantum", "Phase Quantum Duration/value", "Transition Duration", "Final Speed Or Rate", "Relative Control Speed",
+    "Record Count In", "Record Count In Duration/value", "Crossfade")}
+
+
 def restore(v, refv, path, act, tm):
     """Give a JSON value from the page back its plist type (JSON can't tell 1 from 1.0)."""
     if v is None:
@@ -1048,6 +1055,8 @@ def restore(v, refv, path, act, tm):
         return v
     if isinstance(v, (int, float)):
         t = type(refv) if isinstance(refv, (int, float)) and not isinstance(refv, bool) else tm.get((act, path)) or tm.get((None, path))
+        if t is None and path in REAL_PATHS:      # Loopy stores these as decimal numbers, also when they are whole
+            t = float
         if t is float:
             return float(v)
         if t is int and float(v).is_integer():
@@ -1101,6 +1110,8 @@ def build_action(a, entry_b, orig, tm):
     if _db_action(act, params):   # silent: the page has no -Infinity, it sends null
         params.update({k: float("-inf") for k in ("Constant", "Constant Alternate") if k in params and params[k] is None})
     d["Parameters"] = restore(params, (src or {}).get("Parameters"), "Parameters", act, tm)
+    if act == "Set Beats Per Bar" and type(d["Parameters"].get("Constant")) is int:   # Loopy stores 3.0
+        d["Parameters"]["Constant"] = float(d["Parameters"]["Constant"])
     subj = a.get("subj")
     if subj:
         d["Subject"] = str(subj)
@@ -1243,9 +1254,9 @@ def _group_ref_set(ids, O, what):
         try:
             gid = int(g)
         except (TypeError, ValueError):
-            raise PushError(f"{what}: bad colour id {g!r}")
+            raise PushError(f"{what}: bad color id {g!r}")
         if gid not in O or O[gid][0] != "Group":
-            raise PushError(f"{what}: #{g} is not a colour in this file")
+            raise PushError(f"{what}: #{g} is not a color in this file")
         out.append(_wref("Group", gid))
     return '{"_type":"Set","_value":[' + ",".join(out) + "]}"
 
@@ -1629,13 +1640,13 @@ def _mx_add_objects(p, pl, O, add, seq, deleted_widgets):
             try:
                 gid = pl.obj_ids.get(str(dest.get("target"))) or int(dest.get("target"))
             except (TypeError, ValueError):
-                raise HardStop(f"mixer: {what}: bad colour id")
+                raise HardStop(f"mixer: {what}: bad color id")
             if (pl.sql_new[gid][0] if gid in pl.sql_new else O[gid][0] if gid in O else None) != "Group":
-                raise HardStop(f"mixer: {what}: #{dest.get('target')} is not a colour in this file")
+                raise HardStop(f"mixer: {what}: #{dest.get('target')} is not a color in this file")
             drow = {"group": {"_type": "Group", "_value": gid}}
             dtyp = "GroupMIDIDestination"
         else:
-            raise HardStop(f"mixer: {what} needs a destination: an instrument or a colour. Nothing written.")
+            raise HardStop(f"mixer: {what} needs a destination: an instrument or a color. Nothing written.")
         seq += 1
         pl.sql_new[seq] = (dtyp, _row_bytes(drow))
         pl.sql_new[nid] = ("PluginMIDISource", _set_field(pl.sql_new[nid][1], "destinations", "[" + _wref(dtyp, seq) + "]"))
@@ -1915,7 +1926,7 @@ def _apply_retype(p, pl, payload, O, seq, gone_ids, gone, name_of):
             if gid is None and str(want).isdigit():
                 gid = int(want)
             if gid not in colour_groups():
-                raise PushError(f"{name}: the colour it should go into is not in this file any more")
+                raise PushError(f"{name}: the color it should go into is not in this file any more")
             return gid
         best = None
         for g in colour_groups():
@@ -1924,7 +1935,7 @@ def _apply_retype(p, pl, payload, O, seq, gone_ids, gone, name_of):
             if best is None or dist < best[0]:
                 best = (dist, g)
         if best is None:
-            raise PushError(f"{name}: this project has no colour to put a clip into")
+            raise PushError(f"{name}: this project has no color to put a clip into")
         return best[1]
 
     for k, spec in (payload.get("retype") or {}).items():
@@ -2038,7 +2049,7 @@ def _apply_retype(p, pl, payload, O, seq, gone_ids, gone, name_of):
             pl.sql_new[seq] = ("TrackPlaybackSequenceTrack", ('{"track":%s,"segments":[]}' % _wref("Track", rk)).encode())
             add_ref(seqid, "sequenceTracks", "TrackPlaybackSequenceTrack", seq)
             pl.retype_cut.add(rk)
-            pl.lines.append(f"{name} becomes an empty {'MIDI' if midi else 'audio'} {'loop' if loop else 'one-shot'} clip of the colour "
+            pl.lines.append(f"{name} becomes an empty {'MIDI' if midi else 'audio'} {'loop' if loop else 'one-shot'} clip of the color "
                             f"{data(gid).get('name') or ''}".rstrip())
         elif old in WIDGET_TYPES:
             if to not in kind_types:
@@ -2233,7 +2244,7 @@ def _make_plan(p, payload):
             t, d = O[oid]
             kind = {"ButtonWidget": "button", "SliderWidget": "slider / dial", "SteppedDialWidget": "stepped dial",
                     "ButtonGridWidget": "button grid", "XYPadWidget": "XY pad", "ClipSlicerWidget": "clip slicer",
-                    "TextWidget": "text", "TutorialWidget": "info widget", "Track": "clip", "Scene": "page", "Group": "colour", "Effect": "effect"}.get(t, t)
+                    "TextWidget": "text", "TutorialWidget": "info widget", "Track": "clip", "Scene": "page", "Group": "color", "Effect": "effect"}.get(t, t)
             nm = d.get("title") or d.get("name") or ""
             return f'{kind} "{nm}"' if nm else f"{kind} without name"   # v0.19 TE-94: no object number
         return "a deleted object"
@@ -2523,9 +2534,9 @@ def _make_plan(p, payload):
         if typ == "HardwareAudioSource" and row.get("monitor") is True and row.get("monitorWithSpeakerOutput") is not True:
             raw = _set_field(raw, "monitorWithSpeakerOutput", "true")   # without it Loopy shows the monitoring as off
         pl.sql_new[nid] = (typ, raw)
+        if typ in COPY_STRIPS + ("Group",) and c.get("lists"):   # "Group": the effects of a new color
+            pl.mx_lists[nid] = c["lists"]
         if typ in COPY_STRIPS:
-            if c.get("lists"):
-                pl.mx_lists[nid] = c["lists"]
             if typ in ("PluginAudioSource", "PluginMIDISource") and c.get("au"):
                 pl.au_of[nid] = str(c["au"])
         if typ in COPY_STRIPS and typ != "AudioBus" and "hidden" in js:
@@ -2914,7 +2925,7 @@ def _make_plan(p, payload):
         hw_by_file.setdefault(n, []).append((i, j, subj, None))
         par = e.get("par")           # TE-125: the new target is a send: which "Send N"
         if par is not None:
-            if not isinstance(par, str) or not mx_delete.RE_SEND.match(par):
+            if not isinstance(par, str) or (par and not mx_delete.RE_SEND.match(par)):   # "" = the send is emptied
                 raise PushError(f"hw: {par!r} is not a send")
             pl.hw_par[(n, i, j)] = par
 
@@ -2937,19 +2948,20 @@ def _make_plan(p, payload):
                         acts[j] = mx_delete.clean(acts[j])   # another target chosen: counted as the sends are after the save
                     if (n, i, j) in pl.hw_par:
                         acts[j]["Parameters"] = dict(acts[j].get("Parameters") or {}, Parameter=pl.hw_par[(n, i, j)])
+                    acts[j] = mx_delete.own_send(acts[j], md)
                 newb[i] = {**old[i], "Actions": acts}
                 keep[i] = None
                 pl.hw_edits.append((n, i, j, was, subj if gest is None else was, gest))
                 if gest is not None:
-                    act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} action {j} "
+                    act_lines.append(f"{n.split('/')[-1][:40]}: mapping {old[i].get('Trigger')} action {j} "
                                      f"gesture {was!r} → {gest!r}")
                 else:
-                    act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} action {j} "
+                    act_lines.append(f"{n.split('/')[-1][:40]}: mapping {old[i].get('Trigger')} action {j} "
                                      f"({acts[j].get('Identifier')}) Subject {was!r} → {subj!r}")
         if n in hw_new and n != lp_core.PROFILE:   # v06.7/v06.8: "+ Add binding" → append to the profile
             for nb in hw_new[n]:
                 appended.append(nb)
-                act_lines.append(f"{n.split('/')[-1][:40]}: new binding ({nb['Actions'][0]['Identifier']}) {nb['Actions'][0]['Subject']}")
+                act_lines.append(f"{n.split('/')[-1][:40]}: new mapping ({nb['Actions'][0]['Identifier']}) {nb['Actions'][0]['Subject']}")
         dels = {}
         for dn, i, j in hw_del:                   # v06.7/v06.8: the MIDI tab's ✕ → remove the action
             if dn == n and i < len(old) and j < len(old[i].get("Actions", [])):
@@ -2957,7 +2969,7 @@ def _make_plan(p, payload):
         for i, js in sorted(dels.items()):
             cur = [dict(a) for k, a in enumerate(newb[i].get("Actions", [])) if k not in js]
             for j in sorted(js):
-                act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} action {j} deleted ({old[i]['Actions'][j].get('Subject')!r})")
+                act_lines.append(f"{n.split('/')[-1][:40]}: mapping {old[i].get('Trigger')} action {j} deleted ({old[i]['Actions'][j].get('Subject')!r})")
             if cur:
                 newb[i] = {**old[i], "Actions": cur}
                 keep[i] = None
@@ -2976,7 +2988,7 @@ def _make_plan(p, payload):
                 newb[i] = {**base, "Trigger": nt}
                 keep[i] = None
                 pl.hw_retrig[(n, i)] = nt
-                act_lines.append(f"{n.split('/')[-1][:40]}: binding {old[i].get('Trigger')} now triggers on {nt}")
+                act_lines.append(f"{n.split('/')[-1][:40]}: mapping {old[i].get('Trigger')} now triggers on {nt}")
         if n in hw_sets:                          # 21_controller_remap R3
             touched = {i for i, _, _, _ in hw_by_file.get(n, [])} | {i for dn, i, _ in hw_del if dn == n} | set(hw_retrig.get(n, {}))
             dev_file = n.split("/")[-1]
@@ -3002,7 +3014,7 @@ def _make_plan(p, payload):
                                 if left:
                                     raise HardStop(f"#{oid}: an action parameter still names the new object "
                                                     f"{left[0]!r}, which is not in this push. Nothing written.")
-                        acts.append(build_action(a, e.get("b"), orig, tm))
+                        acts.append(mx_delete.own_send(build_action(a, e.get("b"), orig, tm), md))
                     for a in acts:      # G1 guard: a target must be a real id (#123, #123:param)
                         for tok in [x.strip() for x in str(a.get("Subject") or "").split(",")]:
                             if (tok.startswith("#") and not re.match(r"^#\d+(?::|$)", tok)) or _uid_tokens(tok):
@@ -3020,10 +3032,10 @@ def _make_plan(p, payload):
                             newb[slot] = bd      # the page's own numbering: nothing to renumber
                         else:
                             newb[slot], keep[slot] = bd, None
-                            act_lines.append(f"#{oid} {g}: {len(acts)} action(s) replaced")
+                            act_lines.append(f"#{oid} {decode_actions.gesture_word(g)}: {len(acts)} action(s) replaced")
                     else:
                         appended.append(bd)
-                        act_lines.append(f"#{oid} {g}: new gesture, {len(acts)} action(s)")
+                        act_lines.append(f"#{oid} {decode_actions.gesture_word(g)}: new gesture, {len(acts)} action(s)")
                 for i in own:
                     if i not in used:
                         drop.add(i)
@@ -3380,7 +3392,7 @@ def _make_plan(p, payload):
                 if to == gid:
                     raise PushError(f"deletedGroups: #{gid} cannot move its clips to itself")
                 if to not in O or O[to][0] != "Group":
-                    raise PushError(f"deletedGroups: #{to} is not a Group in this file (the destination colour)")
+                    raise PushError(f"deletedGroups: #{to} is not a Group in this file (the destination color)")
         else:
             try:
                 gid = int(entry)
@@ -3397,14 +3409,14 @@ def _make_plan(p, payload):
         if any(s[0] == gid for s in colour_specs):
             raise PushError(f"deletedGroups: Group #{gid} is listed twice. Nothing written.")
         if to is not None and any(s[0] == to for s in colour_specs):
-            raise PushError(f"deletedGroups: cannot move clips into Group #{to}, which is deleted in this Push")
+            raise PushError(f"deletedGroups: cannot move clips into Group #{to}, which is deleted in this save")
         colour_specs.append((gid, mode, to))
     pl.colour_specs, pl.colour_clips, pl.colour_deleted_rows = colour_specs, {}, set()
     staged = {}        # oid -> raw bytes; rewrites accumulate across all specs in this one Push
 
     def _stage(oid, new):
         if oid in pl.sql_new:
-            raise PushError(f"colour delete: #{oid} is created in this Push, so it cannot also be edited here")
+            raise PushError(f"color delete: #{oid} is created in this save, so it cannot also be edited here")
         cur = staged.get(oid, pl.sql_changed.get(oid, p.raw[oid]))
         if new != cur:
             staged[oid] = new
@@ -3439,7 +3451,7 @@ def _make_plan(p, payload):
                                 deps.append(f"{n.split('/')[-1]} binding {bi} ({trig}) action {ai} "
                                             f"{act.get('Identifier', '')} Subject {subj!r}")
                 if deps:   # S61: skipped, not a stop (2026-12-14): the colour stays and is listed; nothing else depends on the skipped delete
-                    raise PushError(f"Cannot delete colour Group #{gid} {g.get('name') or ''!r}: still "
+                    raise PushError(f"Cannot delete color Group #{gid} {g.get('name') or ''!r}: still "
                                     "referenced by " + ", ".join(deps[:12])
                                     + (f" (+{len(deps) - 12} more)" if len(deps) > 12 else "")
                                     + ". Nothing written.")
@@ -3449,9 +3461,9 @@ def _make_plan(p, payload):
                     doomed |= _clip_rows(tid, O)
                 for rid in doomed:
                     if rid not in O:
-                        raise PushError(f"colour delete: clip row #{rid} is not in this file")
+                        raise PushError(f"color delete: clip row #{rid} is not in this file")
                     if O[rid][0] == "Group" and rid != gid:
-                        raise PushError(f"colour delete: #{rid} is a Group, not a clip row")
+                        raise PushError(f"color delete: #{rid} is a Group, not a clip row")
                 pl.colour_deleted_rows |= doomed
                 pl.sql_deleted |= doomed
             else:    # move: the clips stay and their Group.tracks + source targets are re-pointed
@@ -3498,7 +3510,7 @@ def _make_plan(p, payload):
                 detail = (f"{len(pl.colour_clips[gid])} clip(s) moved to Group #{to}; "
                           "Group.tracks and source targets re-pointed")
             else:
-                detail = "0 dependents (the original empty-colour rule)"
+                detail = "0 dependents (the original empty-color rule)"
             pl.group_lines.append(f"#{gid} Group {nm!r} deleted ({mode}): {detail}; "
                                   "refs removed from Project.groups + mixerChannelsOrder")
 
@@ -3746,14 +3758,14 @@ def _write_temp(src, tmp_out, work, pl, steps):
             repl[n] = data
         steps.append(f"Write plugin state: {len(pl.res_new)} new Resources/*.moduleState file(s) + Resources.plist")
     if pl.profiles:
-        steps.append(f"Write bindings: {len(pl.profiles)} profile file(s) rewritten ({len(pl.act_lines)} binding change(s))")
+        steps.append(f"Write mappings: {len(pl.profiles)} profile file(s) rewritten ({len(pl.act_lines)} mapping change(s))")
         if pl.hw_sets:
-            steps.append(f"Write controller remap: {len(pl.hw_sets)} control binding(s) set "
+            steps.append(f"Write controller remap: {len(pl.hw_sets)} control mapping(s) set "
                          "(every other binding kept byte for byte)")
         if getattr(pl, "hw_retrig", None):
-            steps.append(f"Write controller bindings: {len(pl.hw_retrig)} binding(s) now trigger on another channel, number or message kind (their actions stay)")
+            steps.append(f"Write controller mappings: {len(pl.hw_retrig)} mapping(s) now trigger on another channel, number or message kind (their actions stay)")
         if pl.hw_edits:
-            steps.append(f"Write hardware bindings: {len(pl.hw_edits)} APC / nano controller binding(s) rewritten "
+            steps.append(f"Write controller mappings: {len(pl.hw_edits)} controller mapping(s) rewritten "
                          "(every other binding kept byte for byte)")
     if pl.pops.any:
         steps.append("Controller profiles: " + "; ".join(pl.pops.lines))
@@ -3813,7 +3825,7 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
             rep["dest"] = str(dest)
         return rep
     if getattr(pl, "deleted_groups", None):
-        steps.append("Delete colours: " + "; ".join(pl.group_lines))
+        steps.append("Delete colors: " + "; ".join(pl.group_lines))
 
     if skipped:
         steps.append(f"Skipped {sum(1 for x in skipped if x['kind'] != 'gone')} item(s) that could not be written and ignored "
@@ -3855,7 +3867,7 @@ def push(path, token, payload, log=print, new_file=False, dest=None):
             if pl2 is None or not skipped2 or len(skipped2) <= len(skipped):
                 raise PushError("Validation failed, nothing replaced: " + first)
             pl, skipped = pl2, skipped2
-            steps = [x for x in steps if not x.startswith(("Write ", "Controller profiles", "Delete colours"))]
+            steps = [x for x in steps if not x.startswith(("Write ", "Controller profiles", "Delete colors"))]
             steps.append(f"One item made the finished file fail its check and was left out ({first[:120]}); the rest was checked again as a whole")
             tmp_out.unlink(missing_ok=True)   # else the writer keeps a copy of the failed attempt in _backups beside the project
             _write_temp(src, tmp_out, work, pl, steps)
@@ -4161,6 +4173,7 @@ def validate(src, new, p, pl):
                             want["Actions"][j2] = mx_delete.clean(want["Actions"][j2])
                         if (n, i, j2) in pl.hw_par:
                             want["Actions"][j2]["Parameters"] = dict(want["Actions"][j2].get("Parameters") or {}, Parameter=pl.hw_par[(n, i, j2)])
+                        want["Actions"][j2] = mx_delete.own_send(want["Actions"][j2], pl.md)
             gone_j = {j2 for n2, i2, j2 in pl.hw_dels if (n2, i2) == (n, i)}
             want["Actions"] = [mx_delete.clean(a) for a in _fix_actions([a for k, a in enumerate(want["Actions"]) if k not in gone_j], pl)]
             if not want["Actions"]:
@@ -4418,7 +4431,7 @@ def validate(src, new, p, pl):
         if getattr(pl, "deleted_groups", None):
             for gid in pl.deleted_groups:
                 if gid in objs:
-                    problems.append(f"deleted colour Group #{gid} is still an object")
+                    problems.append(f"deleted color Group #{gid} is still an object")
             for rid in sorted(getattr(pl, "colour_deleted_rows", ())):
                 if rid in objs:
                     problems.append(f"deleted clip/playback row #{rid} is still an object")
@@ -4427,9 +4440,9 @@ def validate(src, new, p, pl):
                 left = [r["_value"] for r in (proj_new.get(key) or []) if isinstance(r, dict)]
                 for gid in pl.deleted_groups:
                     if gid in left:
-                        problems.append(f"deleted colour #{gid} is still in Project.{key}")
+                        problems.append(f"deleted color #{gid} is still in Project.{key}")
             for x in _no_dangling(objs):
-                problems.append("deleted colour left a dangling reference: " + x)
+                problems.append("deleted color left a dangling reference: " + x)
     except Exception as ex:
         problems.append(f"validation error: {ex}")
     return problems

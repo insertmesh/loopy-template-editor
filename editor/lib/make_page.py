@@ -40,10 +40,9 @@ rep('<!--DATA-->', '<!--TE-->\n<!--DATA-->')
 # 2. Push dialog = real
 rep('function openApply(){', 'function openApply(){ const LE = layoutEdits(), NL = Object.keys(LE).length, SK = skippedInfo();')
 rep_line('<div class="hint">${C.length} change(s) from this editor',
-         '    <div class="hint"><b>${NL} layout edit(s) will be written</b> (position, size, label, colour). ${C.length} change(s) in this session in total.</div>\n'
+         '    <div class="hint"><b>${NL} layout edit(s) will be written</b> (position, size, label, color). ${C.length} change(s) in this session in total.</div>\n'
          '    ${SK.length?`<div class="warn">⚠ <b>Not written in this step</b> (they stay only in the editor and are lost on reload): ${SK.join(" · ")}. Actions come in step 05, bulk tools in 06.</div>`:""}')
 rep_line('${(nNew||nDel)?`<div class="warn">', '')
-rep_line('${untested?`<div class="warn">', '')
 rep_line('${ghosts?`<div class="warn">', '')
 rep_line('<li><span class="ok">✓</span> <b>Build check:</b>',
          '      <li><span class="ok">${TE.buildOk?"✓":"✗"}</span> <b>Build check:</b> the file says Loopy Pro build ${TE.build}; only build 725 is supported. (Checked again at Push.)</li>')
@@ -52,7 +51,7 @@ rep_line('<li><span class="ok">✓</span> <b>Stale check:</b>',
 rep_line('<li><span class="ok">✓</span> <b>Backup:</b>',
          '      <li><span class="ok">✓</span> <b>Backup:</b> <code>${TE.backupDir}\\\\${TE.stem}.${stamp}.lpproj</code> (a full copy, before anything is written)</li>')
 rep_line('<li><b>Write</b> into <code>Project.sqlite</code>:',
-         '      <li><b>Write</b> into <code>Project.sqlite</code>: ${NL} object(s) changed (position/size = <code>frame</code>, label = <code>title</code>, colour = <code>color</code>), as byte-exact text edits into a temp file. Everything else (audio, plugin states, action plists) is copied byte for byte.</li>')
+         '      <li><b>Write</b> into <code>Project.sqlite</code>: ${NL} object(s) changed (position/size = <code>frame</code>, label = <code>title</code>, color = <code>color</code>), as byte-exact text edits into a temp file. Everything else (audio, plugin states, action plists) is copied byte for byte.</li>')
 rep_line('${nAct?`<li><b>Write actions</b>', '')
 rep_line('${mxPushInfo()}', '')
 rep_line('<li><b>Validate:</b> SQLite integrity',
@@ -79,7 +78,7 @@ function skippedInfo(){
   const s = [], nAdd = E.added.filter(a=>!(E.edits[a.uid]&&E.edits[a.uid].deleted)).length;
   const nDel = Object.values(E.edits).filter(e=>e.deleted).length, nGid = Object.values(E.edits).filter(e=>e.gid!==undefined&&!e.deleted).length;
   const nAct = Object.keys(E.actions||{}).length, nDr = draftCount(), nMx = changes().filter(c=>c.mx).length;
-  if (nAdd) s.push(nAdd+" new widget(s)"); if (nDel) s.push(nDel+" deleted widget(s)"); if (nGid) s.push(nGid+" colour-group move(s)");
+  if (nAdd) s.push(nAdd+" new widget(s)"); if (nDel) s.push(nDel+" deleted widget(s)"); if (nGid) s.push(nGid+" color-group move(s)");
   if (nAct) s.push(nAct+" widget(s) with edited actions"); if (nDr) s.push(nDr+" action draft(s)"); if (nMx) s.push(nMx+" mixer change(s)");
   return s;
 }
@@ -125,7 +124,7 @@ skippedInfo = function(){
   const s = [], nNC = E.added.filter(a=>a.kind=="track" && !(E.edits[a.uid]&&E.edits[a.uid].deleted)).length;
   const nDC = Object.keys(E.edits).filter(u=>E.edits[u].deleted && BYUID[u] && BYUID[u].kind=="track").length;
   const nGid = Object.values(E.edits).filter(e=>e.gid!==undefined&&!e.deleted).length, nDr = draftCount(), nMx = changes().filter(c=>c.mx).length;
-  if (nNC) s.push(nNC+" new clip(s)"); if (nDC) s.push(nDC+" deleted clip(s)"); if (nGid) s.push(nGid+" colour-group move(s)");
+  if (nNC) s.push(nNC+" new clip(s)"); if (nDC) s.push(nDC+" deleted clip(s)"); if (nGid) s.push(nGid+" color-group move(s)");
   if (nDr) s.push(nDr+" action draft(s)"); if (nMx) s.push(nMx+" mixer change(s)");
   return s;
 };
@@ -137,8 +136,8 @@ openApply = function(){
   const now = new Date(), pad = n=>String(n).padStart(2,"0"), stamp = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
   const B = document.getElementById("mbox");
   B.innerHTML = `<h2>Push to project: ${FILE}</h2>
-    ${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply all drafts first</button></div>`:""}
-    <div class="hint"><b>Will be written:</b> ${NL} layout edit(s) (position, size, label, colour) · <b>${NA}</b> widget(s) with action changes (${nG} gesture(s)) · <b>${NN}</b> new widget(s) · <b>${ND}</b> deleted widget(s)${ND?` (also removes ${delActs} touch action(s) and ${delHw} hardware binding(s))`:""}. ${C.length} change(s) in this session in total.</div>
+    ${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply to draft</button></div>`:""}
+    <div class="hint"><b>Will be written:</b> ${NL} layout edit(s) (position, size, label, color) · <b>${NA}</b> widget(s) with action changes (${nG} gesture(s)) · <b>${NN}</b> new widget(s) · <b>${ND}</b> deleted widget(s)${ND?` (also removes ${delActs} touch action(s) and ${delHw} hardware binding(s))`:""}. ${C.length} change(s) in this session in total.</div>
     ${SK.length?`<div class="warn">⚠ <b>Not written</b> (they stay only in the editor and are lost on reload): ${SK.join(" · ")}.</div>`:""}
     <ol>
       <li><span class="ok">${TE.buildOk?"✓":"✗"}</span> <b>Build check:</b> the file says Loopy Pro build ${TE.build}; only build 725 is supported. (Checked again at Push.)</li>
@@ -268,11 +267,11 @@ duplicateSel = function(){
     const a = {uid:nid, page:it.page, isNew:true, from: it.isNew ? it.from : it.id, kind:it.kind, label:it.label, color:colorFor(it), frame:[nx,ny,w,h],
       options:it.options, titles:it.titles, count:it.count, index:it.index, style:it.style, value:it.value, on:false, toggle:it.toggle, feedback:it.feedback,
       group:it.group, content:"new, empty", filled:false, midiclip:it.midiclip, gestures:[], midi:[], flags:[],
-      notes:["New widget, duplicate of "+teObjName(it.isNew?it.from:it.id)+". Gets its real ID at Push."+(srcL.length?" Actions copied as a draft: apply it to push it.":"")]};
+      notes:["New widget, duplicate of "+teObjName(it.isNew?it.from:it.id)+". Gets its real ID at Push."+(srcL.length?" Actions copied as a draft.":"")]};
     E.added.push(a); ns.add(nid);
     if (srcL.length){ E.drafts = E.drafts||{}; E.drafts[nid] = srcL; nDraft++; }
   }); sel = ns; });
-  if (nDraft) toast("Duplicated "+ns.size+" widget(s)", "Actions were copied as a draft ("+nDraft+"). Apply the draft to include it in the push.");
+  if (nDraft) toast("Duplicated "+ns.size+" widget(s)", "Actions were copied as a draft ("+nDraft+"). Apply to draft puts them in Changes.");
 };
 
 /* Add widget: right-click on empty canvas in setup mode */
@@ -317,9 +316,9 @@ rep('  return s;\n}\nfunction copyActions(it, g){',
 # 219 object-less trigger rows stay out.
 # Spec, matching rules and refusals: 06_bulk\BULK.md
 # a) right-click menu of a widget / clip gets the entry (whole project, or the current multi-selection)
-rep('    if (draftCount()) addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts); }',
-    '    if (draftCount()) addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts);\n'
-    '    addItem("Find & replace...", ()=>frOpen(frMenuScope(it))); }')
+rep('    if (draftCount()) addItem(`Apply to draft (${draftCount()})`, applyAllDrafts); }',
+    '    if (draftCount()) addItem(`Apply to draft (${draftCount()})`, applyAllDrafts);\n'
+    '    addItem("Find & replace…", ()=>frOpen(frMenuScope(it))); }')
 # b) the dialog + matching + apply, and the three entry points
 rep('mxBind(); mxSyncTargets();\npageBar(); show(0);', r'''mxBind(); mxSyncTargets();
 pageBar(); show(0);
@@ -332,13 +331,16 @@ pageBar(); show(0);
    ":AUDIO". "Endpoint:", "Plugin:" and the four constant subjects are compared as whole strings.
    Not included by default: hardware bindings (tick "include hardware bindings", 06.4); everything outside
    Subject; object-less trigger rows; the global control profiles. */
-const FR_CONST = ["All Tracks", "Next Tapped", "Gesture Target", "Group Of Next Tapped Track"];
+const FR_CONST = ["All Tracks", "Next Tapped", "Gesture Target", "Group Of Next Tapped Track", "Track Left", "Track Right", "Track Above", "Track Below",
+  "Last Tapped", "Selected Track", "Next Empty Track", "Group Next Selected", "Group Last Selected", "Group Of Selected Track", "Group Of Last Tapped Track", "Previous Scene"];
+const FR_CONSTWORD = {"Track Left":"Clip left", "Track Right":"Clip right", "Track Above":"Clip above", "Track Below":"Clip below"};   // as on the action card
 let FR = null;
 function frTargets(){
   const out = [], seen = new Set();
   const add = (g, v, label)=>{ v = String(v==null?"":v); if (!v || seen.has(v)) return; seen.add(v); out.push({g:g, v:v, label:label}); };
-  FR_CONST.forEach(v=>add("Constants", v, v));
-  (RT.colors||[]).forEach(c=>add("Colours", "Group #"+c.id, "Color "+c.name));
+  FR_CONST.forEach(v=>add("Constants", v, FR_CONSTWORD[v] || teTargetWord(v)));
+  (RT.colors||[]).forEach(c=>add("Constants", TE_EMPTY_IN+"Group #"+c.id, "Next empty clip (Color "+c.name+")"));
+  (RT.colors||[]).forEach(c=>add("Colors", "Group #"+c.id, "Color "+c.name));
   (RT.clips||[]).forEach(c=>add("Clips", "#"+c.id, teObjName(c.id)));
   (RT.effects||[]).forEach(e=>add("Effects", "#"+e.id, e.owner+" -> "+e.name));
   (RT.buses||[]).forEach(b=>add("Buses", "#"+b.id, b.name));
@@ -404,7 +406,7 @@ function frApply(){
         const ns = frNewSubj(B.a[r.ai].subj, find, repl); if (ns!==null) B.a[r.ai].subj = ns; });
       E.drafts[uid] = L; }); });
   const nW = Object.keys(per).length;
-  toast("Replaced "+rows.length+" target(s) on "+nW+" widget(s)", "Saved as drafts. Apply them (Actions tab or \"Apply all drafts\"), then Push. One Ctrl+Z undoes it.");
+  toast("Replaced "+rows.length+" target(s) on "+nW+" widget(s)", "Saved as drafts. Apply them (Actions tab or \"Apply all drafts\"), then Push. Ctrl+Z = undo");
   closeModal();
 }
 function frOpen(uids){
@@ -458,7 +460,7 @@ renderMulti = function(P, items){
   _frRenderMulti(P, items);
   const row = document.createElement("div"); row.className = "acts"; row.style.margin = "4px 0 8px";
   const b = document.createElement("button"); b.className = "tb";
-  b.textContent = "Find & replace in these "+items.length+"...";
+  b.textContent = "Find & replace in these "+items.length+"…";
   b.title = "Find and replace on these widgets only (as drafts)";
   b.onclick = ()=>frOpen(items.map(i=>i.uid));
   row.appendChild(b);
@@ -586,22 +588,22 @@ rep('''      <div class="prow"><span>On</span><input type="checkbox" id="sfxon" 
       ${mxSwapNote(s.id)}''')
 rep('  on("#sfxun","onclick", ()=>mxUnshare(s.strip, s.where, s.id));',
     '''  on("#sfxswp","onchange", e=>{ const v = e.target.value; if (!v) return;
-    mxSet(s.id, {blobFrom:v}, ["Plugin swap staged on "+teObjName(s.id), "At Push this effect takes "+fxName(v)+"'s plugin state. Its ID stays, so actions keep working. [U: iPad test]"]);
+    mxSet(s.id, {blobFrom:v}, ["Plugin swap staged on "+teObjName(s.id), "When you save, this effect takes "+fxName(v)+"'s plugin state. Its ID stays, so actions keep working."]);
     renderPanel(); });
   on("#sfxun","onclick", ()=>mxUnshare(s.strip, s.where, s.id));''')
 rep('function bindSubPanel(P){', r'''function mxSwapOptions(id){ // one entry per plugin that already has an instance in this file
   const cur = (MO[id]||{}).comp, seen = {}, out = ['<option value="">— keep the current plugin —</option>'];
   Object.keys(MO).filter(i=>MO[i].t=="Effect" && !MO[i].noinfo && i!=id)
     .sort((a,b)=>String(MO[a].name||"").localeCompare(String(MO[b].name||""))).forEach(i=>{
-      const o = MO[i], key = o.comp||o.name; if (seen[key]) return; seen[key] = 1;
+      const o = MO[i], key = o.comp||o.name; if (seen[key] || (o.comp!==cur && teArchived("fx", o.comp))) return; seen[key] = 1;
       out.push('<option value="'+i+'">'+esc(o.name)+(o.builtin?" (built-in)":"")+(o.comp===cur?" (current)":"")+'</option>'); });
   return out.join("");
 }
 function mxSwapNote(id){
   const b = ((E.mx||{}).p||{})[id]||{}; if (!b.blobFrom) return "";
   const src = b.blobFrom, s = MO[src];
-  return '<div class="warn">⚠ Plugin swap staged: at Push, #'+id+' takes '+esc(s?fxName(src):"#"+src)+"'s plugin state"
-    +(s && s.comp===(MO[id]||{}).comp ? ' (the same plugin - no visible change)' : '')+'. The ID stays #'+id+', so every action and slot that points at it keeps working. [U: iPad test]</div>';
+  return '<div class="warn">⚠ Plugin swap staged: when you save, #'+id+' takes '+esc(s?fxName(src):"#"+src)+"'s plugin state"
+    +(s && s.comp===(MO[id]||{}).comp ? ' (the same plugin - no visible change)' : '')+'. The ID stays #'+id+', so every action and slot that points at it keeps working.</div>';
 }
 function bindSubPanel(P){''')
 
@@ -721,10 +723,9 @@ function rpDraw(){
             : m.k=="case" ? '<span style="color:#cc6">matches "'+esc(m.hit)+'" ignoring case</span>'
             : m.k=="prefix" ? '<span style="color:#cc6">matches "'+esc(m.hit)+'" (the suffix is a prefix of it)</span>'
             : '<span style="color:#f88">the replacement lists no such parameter</span>';
-          return '<div>:'+esc(s)+' × '+suf[s]+' — '+tag+(/^\d+$/.test(s) ? ' <span style="color:var(--dim)">(a number, not a name — likely a parameter index)</span>' : "")+'</div>'; }).join("")
+          return '<div>:'+esc(teParName(R.ids, s)||s)+' × '+suf[s]+' — '+tag+(/^\d+$/.test(s) ? ' <span style="color:var(--dim)">(a number, not a name — likely a parameter index)</span>' : "")+'</div>'; }).join("")
       + '</div>'
-      + '<div class="hint" style="font-size:11px">⚠ The editor reads at most the first 40 parameter names from a blob and some plugins store none, so "no such parameter" is a flag to check on the iPad, not a proof.'
-      + (miss.length ? ' <b>'+miss.length+' not found: '+miss.map(esc).join(", ")+'.</b>' : "") + '</div>';
+      + (miss.length ? '<div class="hint" style="font-size:11px"><b>'+miss.length+' not found: '+miss.map(esc).join(", ")+'.</b></div>' : "");
   } else h += '<div class="hint">No action uses a parameter suffix on these slots — nothing to flag.</div>';
   if (orphan) h += '<div class="warn">'+orphan+' of these slot(s) sit on no strip (orphans). They are swapped too.</div>';
   box.innerHTML = h;
@@ -745,8 +746,8 @@ function rpStage(){
   const src = rpSource(S), n = R.ids.length, ext = R.ids.filter(id=>rpState(MO[id])=="external");
   if (ext.length && !RP.drop) return;      // a slot with external state needs the explicit tick
   commit(()=>{ R.ids.forEach(id=>{ const o = {blobFrom:src}; if (rpState(MO[id])=="external") o.dropResource = true; mxPut(id, o); }); });
-  toast("Staged "+n+" plugin swap(s)", "At Push these "+n+" slot(s) take "+fxName(src)+"'s plugin state. Every ID stays, so all actions keep working."
-    + (ext.length ? " "+ext.length+" of them also lose their reference to their state file (the file stays in the .zip)." : "") + " One Ctrl+Z undoes it.");
+  toast("Staged "+n+" plugin swap(s)", "When you save, these "+n+" slot(s) take "+fxName(src)+"'s plugin state. Every ID stays, so all actions keep working."
+    + (ext.length ? " "+ext.length+" of them also lose their reference to their state file (the file stays in the .zip)." : "") + " Ctrl+Z = undo");
   closeModal();
   openApply();
 }
@@ -842,7 +843,7 @@ rep('''function frApply(){
         const ns = frNewSubj(B.a[r.ai].subj, find, repl); if (ns!==null) B.a[r.ai].subj = ns; });
       E.drafts[uid] = L; }); });
   const nW = Object.keys(per).length;
-  toast("Replaced "+rows.length+" target(s) on "+nW+" widget(s)", "Saved as drafts. Apply them (Actions tab or \\"Apply all drafts\\"), then Push. One Ctrl+Z undoes it.");
+  toast("Replaced "+rows.length+" target(s) on "+nW+" widget(s)", "Saved as drafts. Apply them (Actions tab or \\"Apply all drafts\\"), then Push. Ctrl+Z = undo");
   closeModal();
 }''',
     '''function frApply(){
@@ -860,7 +861,7 @@ rep('''function frApply(){
       E.drafts[uid] = L; });
     hEdits.forEach(e=>{ E.hwd[e.key] = e; }); });
   const nW = Object.keys(per).length, nH = hEdits.length;
-  toast("Replaced "+rows.length+" target(s)"+(nW?" on "+nW+" widget(s)":"")+(nH?" and "+nH+" hardware binding(s)":""), "Saved as drafts. Apply them (Actions tab or \\"Apply all drafts\\"), then Push. One Ctrl+Z undoes it.");
+  toast("Replaced "+rows.length+" target(s)"+(nW?" on "+nW+" widget(s)":"")+(nH?" and "+nH+" hardware binding(s)":""), "Saved as drafts. Apply them (Actions tab or \\"Apply all drafts\\"), then Push. Ctrl+Z = undo");
   closeModal();
 }''')
 # --- the hardware payload / list / revert + the read-only Hardware view
@@ -886,7 +887,7 @@ function hwName(subj){                // a Subject as plain words (widget/clip/e
   const one = tok=>{ tok = tok.trim(); if (!tok) return "";
     const m = tok.match(/^(#\d+)(:.*)?$/);
     if (m){ const id = m[1].slice(1), par = m[2]||"", o = MO[id];
-      if (o){ const nm = o.t=="Group" ? "colour \""+(o.name||"")+"\"" : o.t=="AudioBus" ? "bus \""+(o.title||o.name||"")+"\""
+      if (o){ const nm = o.t=="Group" ? "color \""+(o.name||"")+"\"" : o.t=="AudioBus" ? "bus \""+(o.title||o.name||"")+"\""
         : o.t=="Effect" ? "effect \""+(o.name||"")+"\"" : (TNAME[o.t]||o.t)+" \""+(o.name||o.title||"")+"\""; return nm+par; }
       const it = BYID[id];
       if (it){ const pg = (D.pages[it.page]||{}).name || ("page "+(it.page+1));
@@ -894,7 +895,7 @@ function hwName(subj){                // a Subject as plain words (widget/clip/e
                                  : (KINDNAME[it.kind]||it.kind)+" \""+(it.label||"")+"\" ("+pg+")")+par; }
       return "an object that is not in this project"+par; }
     const g = tok.match(/^Group #(\d+)(:.*)?$/);
-    if (g){ const o = MO[g[1]]; return (o&&o.name) ? "colour \""+o.name+"\""+(g[2]||"") : "a deleted colour"; }
+    if (g){ const o = MO[g[1]]; return (o&&o.name) ? "color \""+o.name+"\""+(g[2]||"") : "a deleted color"; }
     return tok; };
   return s.split(",").map(one).filter(Boolean).join(", ");
 }
@@ -919,8 +920,8 @@ function hwPayload(){                 // applied hardware edits: 06.4 subject pa
     if (e.new){ out.push({new:true, prof:e.prof, dev:e.dev, trig:e.trig, j:e.j||0, subj:e.subj, gest:e.gest, uid:e.uid}); continue; }
     if (e.del){ out.push({prof:e.prof, dev:e.dev, i:e.i, j:e.j, del:true}); continue; }
     if (e.gest){ out.push({prof:e.prof, dev:e.dev, i:e.i, j:e.j, subj:((b&&b.acts[e.j])||{}).subj, gest:e.gest}); continue; }
-    if (!b) continue; if (!e.par && String((b.acts[e.j]||{}).subj)===String(e.subj)) continue;
-    out.push(Object.assign({prof:e.prof, dev:e.dev, i:e.i, j:e.j, subj:e.subj}, e.par ? {par:e.par} : {})); }
+    if (!b) continue; if (e.par === undefined && String((b.acts[e.j]||{}).subj)===String(e.subj)) continue;
+    out.push(Object.assign({prof:e.prof, dev:e.dev, i:e.i, j:e.j, subj:e.subj}, e.par !== undefined ? {par:e.par} : {})); }
   return out;
 }
 function hwDraftName(k){ const e = (E.hw||{})[k] || (E.hwd||{})[k]; return e ? (e.device+" · "+(e.trig||"")+" · "+e.act) : k; }
@@ -937,7 +938,7 @@ function hwChanges(){                 // Changes tab: one line per hardware edit
       s:esc(hwName(e.subj))+" → "+esc(e.gest||"Press")}); continue; }
     if (!b) continue;
     if (e.del){ out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+esc(e.device)+" · "+esc(e.prof)+" · "+esc(hwCtlWords(e)),
-      s:"binding removed — "+esc(hwName(String(e.subj||"")))}); continue; }
+      s:"mapping removed — "+esc(hwName(String(e.subj||"")))}); continue; }
     const old = (b.acts[e.j]||{}).subj;
     if (e.gest){ if (String(old)!==String(e.subj||"")) out.push({uid:"__hw"+k, page:99, cls:"act", rev:"hw", t:"Hardware · "+esc(e.device)+" · "+esc(e.prof)+" · "+esc(hwCtlWords(e)),
       s:esc(String(e.gest))+" (was "+esc(old==null?"(none)":hwName(old))+")"}); continue; }
@@ -954,9 +955,9 @@ function hwRevert(uid){ const k = String(uid).slice(4); commit(()=>{ const e = (
 # --- the Push dialog: count hardware writes and warn about unapplied hardware drafts
 rep('  const MP = mixerPayload(), NM = MP&&MP.del ? Object.keys(MP.del).length : 0, NP = MP&&MP.p ? Object.keys(MP.p).length : 0, NX = MP&&MP.add ? Object.keys(MP.add).length : 0, NO = MP&&MP.order ? 1 : 0, N = NL+NA+NN+ND+NM+NX+NP+NO, C = changes(), nDr = draftCount();',
     '  const MP = mixerPayload(), NM = MP&&MP.del ? Object.keys(MP.del).length : 0, NP = MP&&MP.p ? Object.keys(MP.p).length : 0, NX = MP&&MP.add ? Object.keys(MP.add).length : 0, NO = MP&&MP.order ? 1 : 0, WHN = hwPayload().length, nHwD = hwDraftCount(), N = NL+NA+NN+ND+NM+NX+NP+NO+WHN, C = changes(), nDr = draftCount();')
-rep('${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply all drafts first</button></div>`:""}',
-    '${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply all drafts first</button></div>`:""}\n'
-    '    ${nHwD?`<div class="warn">✎ ${nHwD} hardware (APC / nano) binding draft(s) not applied — not pushed. <button class="tb tbs" id="mapall">Apply all drafts first</button></div>`:""}', count=2)
+rep('${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply to draft</button></div>`:""}',
+    '${nDr?`<div class="warn">✎ ${nDr} widget(s) still have an action <b>draft</b> that is not applied. Drafts are <b>not</b> pushed. <button class="tb tbs" id="mapall">Apply to draft</button></div>`:""}\n'
+    '    ${nHwD?`<div class="warn">✎ ${nHwD} hardware (APC / nano) binding draft(s) not applied — not pushed. <button class="tb tbs" id="mapall">Apply to draft</button></div>`:""}', count=2)
 rep('${NO?` · <b>strip order</b> rewritten`:""}. ${C.length} change(s) in this session in total.</div>',
     '${NO?` · <b>strip order</b> rewritten`:""}${WHN?` · <b>${WHN}</b> hardware binding(s)`:""}. ${C.length} change(s) in this session in total.</div>')
 rep(' and into the bindings file (touch / hardware actions). Everything else (audio) is copied byte for byte.</li>',
@@ -1020,11 +1021,14 @@ function teError(text){
 }
 document.getElementById("btnload").onclick = async ()=>{
   const B = document.getElementById("mbox");
-  B.innerHTML = `<h2>Load…</h2><div class="hint">A Windows file picker is opening. Choose a Loopy project (.lpproj).</div>`;
+  B.innerHTML = `<h2>Load…</h2><div class="hint">A Windows file picker is opening. Choose a Loopy project (.lpproj).</div>
+    <div class="row"><button class="tb" data-pickcancel>Cancel</button></div>`;
   document.getElementById("modal").style.display = "flex";
-  let r; try { r = await tePost("/api/load", {}); } catch(e){ teError("Editor server not reachable: "+e); return; }
+  const mine = B.querySelector && B.querySelector("[data-pickcancel]"), done = tePickWatch();
+  let r; try { r = await tePost("/api/load", {}); } catch(e){ done(); teError("Editor server not reachable: "+e); return; }
+  done();
   if (r.ok) location.reload();
-  else if (r.cancelled) closeModal();
+  else if (r.cancelled){ if (!mine || mine.isConnected !== false) closeModal(); }
   else teError(r.error||"Could not load the project.");
 };
 document.getElementById("btnsaveas").onclick = async ()=>{
@@ -1038,7 +1042,8 @@ document.getElementById("btnsaveas").onclick = async ()=>{
 };
 (function(){
   const s = document.getElementById("recent"); if (!s) return;
-  (TE.recent||[]).forEach(p=>{ const o=document.createElement("option"); o.value=p; o.textContent=p; s.appendChild(o); });
+  (TE.recent||[]).forEach(p=>{ const o=document.createElement("option"), a=String(p).split(/[\\/]/), n=a.pop(); o.value=p; o.title=p;
+    o.textContent = n + (a.length ? "  —  " + (a.length>2 ? "…\\" : "") + a.slice(-2).join("\\") : ""); s.appendChild(o); });
   s.onchange = async ()=>{
     if (!s.value) return;
     const chosen = s.value;
@@ -1062,13 +1067,12 @@ rep('let E = {edits:{}, added:[], next:1, actions:{}, drafts:{}, hw:{}, hwd:{}, 
 # b) palette strip (v06.5/v06.9 design): setup mode only, left of the canvas, not part of the canvas
 rep('</style>', r'''#pal{position:absolute;left:0;top:0;bottom:0;width:88px;display:none;flex-direction:column;gap:2px;padding:8px 6px;overflow-y:auto;overflow-x:hidden;border-right:1px solid #1a1a20;background:#0b0b10;z-index:5}
 body.setup #pal{display:flex}
-.palg{margin:8px 0 2px;color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.08em;text-align:center}
+.palg{margin:8px 0 2px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;text-align:center}
 .palg:first-child{margin-top:0}
 .palb{display:flex;flex-direction:column;align-items:center;gap:1px;background:#15151b;border:1px solid #2a2a33;border-radius:6px;color:#ccc;cursor:pointer;padding:2px 1px;line-height:1.1}
 .palb b{font-size:15px;font-weight:400;line-height:1}
-.palb span{font-size:8px;color:#9a9aa6;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.palb span{font-size:11px;color:#9a9aa6;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .palb:hover{border-color:#666;background:#1d1d26;color:#fff}
-.palhint{margin-top:10px;color:#6a6a75;font-size:9px;line-height:1.3;text-align:center}
 #pagebar button.teadd{font-size:15px;width:44px;height:44px;border-style:dashed;color:#9a9aa6}
 #pagebar button.teadd:hover{color:#fff;border-color:#777}
 </style>''')
@@ -1083,8 +1087,8 @@ rep('  if (mode!="setup" || e.target.closest(".w")) return;',
 # c) new colours must be visible to every existing mixer helper (mo / mxOrder / isNewMx / mxPut)
 rep('function mo(id){ const x = E.mx||{}; const b = MO[id] || (x.add&&x.add[id]); if (!b) return null; const p = x.p&&x.p[id]; return p ? Object.assign({}, b, p) : b; }',
     '''function mo(id){ const x = E.mx||{}; const b = MO[id] || (x.add&&x.add[id]); if (b){ const p = x.p&&x.p[id]; return p ? Object.assign({}, b, p) : b; }
-  const c = (E.newColours||[]).find(v=>v.uid==id); if (c) return {t:"Group", name:c.name, color:c.color, gain:1, balance:0, muted:false, solo:false,
-    pre:[], post:[], sends:[], tracks:[], volume:1, inputGain:1, settings:{}, outCfg:{}};
+  const c = (E.newColours||[]).find(v=>v.uid==id); if (c) return Object.assign({t:"Group", gain:1, balance:0, muted:false, solo:false,
+    pre:[], post:[], sends:[], tracks:[], volume:1, inputGain:1, settings:{}, outCfg:{}}, c);
   return null; }''')
 rep('const isNewMx = id => !!(E.mx && E.mx.add && E.mx.add[id]);',
     'const isNewMx = id => !!(E.mx && E.mx.add && E.mx.add[id]) || !!(E.newColours||[]).find(c=>c.uid==id);')
@@ -1100,9 +1104,9 @@ rep('function changes(){\n  const out = [];',
     '''function changes(){
   const out = [];
   (E.newPages||[]).forEach(pg=>out.push({uid:pg.uid, page:D.pages.findIndex(p=>p.uid===pg.uid), cls:"new",
-    t:"New page \\""+pg.name+"\\"", s:"written as a Scene + Project.scenes / currentScene refs at Push"}));
+    t:"New page \\""+pg.name+"\\"", s:"written when you save"}));
   (E.newColours||[]).forEach(c=>out.push({uid:c.uid, page:99, cls:"new",
-    t:"New colour \\""+c.name+"\\"", s:"written as a Group + Project.groups / mixerChannelsOrder refs at Push"}));''')
+    t:"New color \\""+c.name+"\\"", s:"written when you save"}));''')
 
 
 # e) buildPushPayload: emit create + refs (CREATE.md §3 row keys, byte-exact), plus the existing keys.
@@ -1129,7 +1133,7 @@ rep('''function buildPushPayload(){ // exactly what POST /api/push gets (plus lo
   // 1. new colours = Group rows (CREATE.md §3 Group keys)
   (E.newColours||[]).forEach(c=>create.push({type:"Group", uid:c.uid, json:{
     name:c.name, color:{_type:"Color",_value:rgba(c.color)},
-    speed:1, volume:1, rate:1, gain:1, inputGain:1, muted:false, solo:false, balance:0, mutedBySolo:false,
+    speed:1, volume:c.volume??1, rate:1, gain:c.gain??1, inputGain:1, muted:!!c.muted, solo:!!c.solo, balance:c.balance||0, mutedBySolo:false,
     tracks:{_type:"Set",_value:[]}, sends:[], preFaderEffects:[], postFaderEffects:[]}}));
   // 2. new pages = Scene rows (CREATE.md §3 Scene keys)
   (E.newPages||[]).forEach(pg=>create.push({type:"Scene", uid:pg.uid, json:{
@@ -1176,13 +1180,13 @@ rep('''skippedInfo = function(){
   const s = [], nNC = E.added.filter(a=>a.kind=="track" && !(E.edits[a.uid]&&E.edits[a.uid].deleted)).length;
   const nDC = Object.keys(E.edits).filter(u=>E.edits[u].deleted && BYUID[u] && BYUID[u].kind=="track").length;
   const nGid = Object.values(E.edits).filter(e=>e.gid!==undefined&&!e.deleted).length, nDr = draftCount(), nMx = mxUnwritten();
-  if (nNC) s.push(nNC+" new clip(s)"); if (nDC) s.push(nDC+" deleted clip(s)"); if (nGid) s.push(nGid+" colour-group move(s)");
+  if (nNC) s.push(nNC+" new clip(s)"); if (nDC) s.push(nDC+" deleted clip(s)"); if (nGid) s.push(nGid+" color-group move(s)");
   if (nDr) s.push(nDr+" action draft(s)"); if (nMx) s.push(nMx+" mixer change(s)");
   return s;
 };''', '''skippedInfo = function(){
   const s = [], nDC = Object.keys(E.edits).filter(u=>E.edits[u].deleted && BYUID[u] && BYUID[u].kind=="track").length;
   const nGid = Object.values(E.edits).filter(e=>e.gid!==undefined&&!e.deleted).length, nDr = draftCount(), nMx = mxUnwritten();
-  if (nDC) s.push(nDC+" deleted clip(s)"); if (nGid) s.push(nGid+" colour-group move(s)");
+  if (nDC) s.push(nDC+" deleted clip(s)"); if (nGid) s.push(nGid+" color-group move(s)");
   if (nDr) s.push(nDr+" action draft(s)"); if (nMx) s.push(nMx+" mixer change(s)");
   return s;
 };''')
@@ -1192,18 +1196,18 @@ rep('N = NL+NA+NN+ND+NM+NX+NP+NO+WHN, C = changes(), nDr = draftCount();',
     '+E.added.filter(a=>a.kind=="track"&&!(E.edits[a.uid]&&E.edits[a.uid].deleted)).length, '
     'N = NL+NA+NN+ND+NM+NX+NP+NO+WHN+NNEW, C = changes(), nDr = draftCount();')
 rep(':""}. ${C.length} change(s) in this session in total.</div>',
-    ':""}${NNEW?` · <b>${NNEW}</b> new object(s) (page / colour / clip)`:""}. ${C.length} change(s) in this session in total.</div>')
+    ':""}${NNEW?` · <b>${NNEW}</b> new object(s) (page / color / clip)`:""}. ${C.length} change(s) in this session in total.</div>')
 rep('<li><b>Write</b> into <code>Project.sqlite</code> (layout, new / deleted widgets, deleted mixer effects) and into the bindings file (touch actions)',
-    '<li><b>Write</b> into <code>Project.sqlite</code> (layout, new / deleted widgets, new page / colour / clip rows and their refs, deleted mixer effects) and into the bindings file (touch actions)')
+    '<li><b>Write</b> into <code>Project.sqlite</code> (layout, new / deleted widgets, new page / color / clip rows and their refs, deleted mixer effects) and into the bindings file (touch actions)')
 
 
 # g2) the other two mixer "new colour" entry points, and the mixer's add-clip entry
-rep('["-", ["● Colour", ()=>mxAddColour()], ["🚌 Bus", ()=>mxAddBus()]]));',
-    '["-", ["● New colour…", ()=>newColourUI({})], ["🚌 Bus", ()=>mxAddBus()]]));')
+rep('["-", ["● Color", ()=>mxAddColour()], ["🚌 Bus", ()=>mxAddBus()]]));',
+    '["-", ["＋ New color…", ()=>newColourUI({})], ["＋ New bus", ()=>mxAddBus()]]));')
 rep('P.querySelector("#pmxcol").onclick=()=>mxAddColour();',
     'P.querySelector("#pmxcol").onclick=()=>newColourUI({});')
-rep('["＋ Add a clip of this colour on "+D.pages[cur].name, ()=>mxAddClip(id)]',
-    '["＋ Add a clip of this colour on "+D.pages[cur].name, ()=>teAddClipOn(id,cur)]')
+rep('["＋ Add a clip of this color on "+D.pages[cur].name, ()=>mxAddClip(id)]',
+    '["＋ Add a clip of this color on "+D.pages[cur].name, ()=>teAddClipOn(id,cur)]')
 
 # h) the four create flows, ported from the approved 03_mockup/editor_v06_9.html (behaviour, not the file)
 NEW_OBJECTS_JS = r'''
@@ -1232,13 +1236,13 @@ function teAddPage(mode, srcIdx){
   });
   show(D.pages.length-1);
   const extra = mode=="blank" ? "Blank page" : PAGE_MODE_NAME[mode]+" — "+copyItems.length+" widget(s) copied";
-  toast("New page \""+D.pages[D.pages.length-1].name+"\"", extra+" · written as a Scene at Push");
+  toast("New page \""+D.pages[D.pages.length-1].name+"\"", extra+" · written when you save");
 }
 function tePageModeMenu(e){ mxMenu(e, "New page — how?", [
   ["Blank page", ()=>{ E.pageMode="blank"; teAddPage("blank"); }],
-  ["Copy this page ("+((D.pages[cur]&&D.pages[cur].items||[]).length)+" widget(s))", ()=>{ E.pageMode="copy"; teAddPage("copy"); }],
+  ["Duplicate this page", ()=>{ E.pageMode="copy"; teAddPage("copy"); }],
   ["Copy with clip content", ()=>{ E.pageMode="content"; teAddPage("content"); }],
-  "-", ["Audio content is not copied (needs Resources/ + Resources.plist)", null, "h"]
+  "-", ["Audio is not copied", null, "h"]
 ]); }
 function tePageMenu(i, e){
   const p = D.pages[i]; if (!p) return;
@@ -1266,7 +1270,7 @@ function teRenderPageBar(){
   add.title = "New page — click = "+PAGE_MODE_NAME[E.pageMode]+". Right-click = choose how.";
   add.onclick = ()=>teAddPage(E.pageMode); add.oncontextmenu = e=>{ e.preventDefault(); tePageModeMenu(e); }; pb.appendChild(add);
   const ca = document.createElement("button"); ca.id = "clipadd"; ca.className = "teadd"; ca.textContent = "◯＋";
-  ca.title = "New clip — click = current colour on this page, right-click = choose the colour.";
+  ca.title = "New clip — click = current color on this page, right-click = choose the color.";
   ca.onclick = ()=>teClipAdd(); ca.oncontextmenu = e=>{ e.preventDefault(); teClipMenu(e); }; pb.appendChild(ca);
   if (typeof clipAddUI=="function") clipAddUI();
 }
@@ -1275,31 +1279,30 @@ show = function(i){ teRenderPageBar(); _teShow0(i); };
 
 /* ---- New colour: name required, Loopy's most distinct hue, "＋ New colour" in the mixer palette ---- */
 function teNextColourName(){ const used = mxColours().map(c=>String(mo(c).name));
-  let k = mxColours().length+1; while (used.indexOf("Colour "+k)>=0) k++; return "Colour "+k; }
+  let k = mxColours().length+1; while (used.indexOf("Color "+k)>=0 || used.indexOf("Colour "+k)>=0) k++; return "Color "+k; }
 function newColourUI(opts){
   opts = opts || {};
   const sug = nextLoopyColour(), sys = teNextColourName();
   const NC = {color:sug, move:(opts.moveClips && opts.moveClips.length)?opts.moveClips:null, alsoClip:!!opts.alsoClip};
   const B = document.getElementById("mbox"); B.className = "box";
   const pal = paletteOrder().map(c=>{ const o=mo(c); return `<button class="psw" data-ncp="${esc(o.color)}" title="${esc(o.name)}"><i style="background:${o.color}"></i><span></span></button>`; }).join("");
-  B.innerHTML = `<h2>🎨 New colour</h2>
-    <div class="hint">A colour group is one mixer channel for its clips (fader, effects, sends). <b>Loopy names colour groups descriptively</b> — give this one a real name (e.g. “Keys Lead”, “Drums”, “Vox”).</div>
-    <div class="k">Name (required — the Group's <code>name</code>)</div>
+  B.innerHTML = `<h2>🎨 New color</h2>
+    <div class="hint">A color group is one mixer channel for its clips (fader, effects, sends). <b>Loopy names color groups descriptively</b> — give this one a real name (e.g. “Keys Lead”, “Drums”, “Vox”).</div>
+    <div class="k">Name (required)</div>
     <input type="text" id="ncname" value="" placeholder="e.g. Keys Lead, Drums, Vox…" style="width:100%">
-    <div id="ncwarn" class="frnarrow" style="display:none">⚠ A colour needs a name. It is written as the Group's <code>name</code>: the mixer strip label and the clip-colour label.</div>
-    <div class="k">Colour (suggested by Loopy's “most distinct hue” rule)</div>
+    <div id="ncwarn" class="frnarrow" style="display:none">⚠ A color needs a name.</div>
+    <div class="k">Color (suggested by Loopy's “most distinct hue” rule)</div>
     <div class="colrow"><input type="color" id="nccol" value="${sug}"><span class="hint" id="nchex">${sug} · Loopy's most distinct hue for this project</span></div>
     <div class="k">Or pick from the palette (sorted by hue like Loopy)</div>
     <div class="sw big" id="ncpal">${pal}<button class="psw add" id="ncnewhue" title="Loopy's most distinct hue for this project"><i style="background:${sug};border:0"></i><span>auto</span></button></div>
     <div class="k">Also…</div>
-    ${NC.move?`<label class="pitem" style="color:#ddd"><input type="checkbox" id="ncmove" checked> Put the ${NC.move.length} selected clip(s) into this new colour</label>`:""}
-    <label class="pitem" style="color:#ddd"><input type="checkbox" id="ncclip" ${NC.alsoClip?"checked":""}> ＋ Add a clip of this colour on ${esc(D.pages[cur].name)}</label>
-    <div class="hint" style="font-size:11px">At Push: one <b>Group</b> row → <code>Project.groups</code> + <code>mixerChannelsOrder</code> + <code>meta.sequence</code>. A clip is a <b>Track</b> + playback row; its audio is never created.</div>
-    <div class="row"><button class="tb" id="ncclose">Cancel</button><button class="tb primary" id="ncgo">Create colour</button></div>`;
+    ${NC.move?`<label class="pitem" style="color:#ddd"><input type="checkbox" id="ncmove" checked> Put the ${NC.move.length} selected clip(s) into this new color</label>`:""}
+    <label class="pitem" style="color:#ddd"><input type="checkbox" id="ncclip" ${NC.alsoClip?"checked":""}> ＋ Add a clip of this color on ${esc(D.pages[cur].name)}</label>
+    <div class="row"><button class="tb" id="ncclose">Cancel</button><button class="tb primary" id="ncgo">Create color</button></div>`;
   document.getElementById("modal").style.display = "flex";
   const nameI = document.getElementById("ncname"), colI = document.getElementById("nccol");
   const refresh = ()=>{ NC.color = colI.value;
-    document.getElementById("nchex").textContent = NC.color + (NC.color.toLowerCase()===sug.toLowerCase() ? " · Loopy's most distinct hue" : " · custom ⚠ (Loopy only offers its own palette; untested)"); };
+    document.getElementById("nchex").textContent = NC.color + (NC.color.toLowerCase()===sug.toLowerCase() ? " · Loopy's most distinct hue" : ""); };
   colI.oninput = refresh;
   B.querySelectorAll("[data-ncp]").forEach(b=>b.onclick=()=>{ colI.value=b.dataset.ncp; refresh(); });
   document.getElementById("ncnewhue").onclick = ()=>{ colI.value=sug; refresh(); };
@@ -1309,13 +1312,13 @@ function newColourUI(opts){
   document.getElementById("ncgo").onclick = ()=>{
     const nm = nameI.value.trim();
     if (!nm){ const w=document.getElementById("ncwarn"); w.style.display=""; w.scrollIntoView({block:"nearest"}); nameI.focus(); return; }
-    if (mxColours().some(c=>String(mo(c).name)===nm) && !confirm('A colour named "'+nm+'" already exists. Create another?')) return;
+    if (mxColours().some(c=>String(mo(c).name)===nm) && !confirm('A color named "'+nm+'" already exists. Create another?')) return;
     const uid = "col"+(++_teColN);
     commit(()=>E.newColours.push({uid:uid, name:nm, color:NC.color}));
     if (NC.move) commit(()=>NC.move.forEach(t=>setEdit(t.uid, {gid:uid, group:nm})));
     if (NC.alsoClip) teAddClipOn(uid, cur, true);
     closeModal(); if (opts.afterCreate) opts.afterCreate(uid);
-    toast("New colour "+nm, (NC.move?NC.move.length+" clip(s) moved into it. ":"")+(NC.alsoClip?"A clip was added on "+D.pages[cur].name+". ":"")+"Ctrl+Z = undo.");
+    toast("New color "+nm, (NC.move?NC.move.length+" clip(s) moved into it. ":"")+(NC.alsoClip?"A clip was added on "+D.pages[cur].name+". ":"")+"Ctrl+Z = undo.");
   };
   setTimeout(()=>nameI.focus(), 30);
 }
@@ -1328,30 +1331,29 @@ function teAddClipOn(gid, pi, quiet){
   const ex = tracksOfColour(gid)[0], [mx,my] = DIMS[pi]||[13,7], w = ex?ex.frame[2]:1, h = ex?ex.frame[3]:1;
   const near = itemsOf(pi).find(i=>i.kind=="track" && trackGid(i)==gid);
   const [nx,ny] = freeSpot(near?near.frame[0]:0, near?near.frame[1]:0, w, h, mx, my), nid = "new"+(E.next++);
-  commit(()=>E.added.push({uid:nid, page:pi, isNew:true, from:null, src:"new clip of colour "+g.name,
+  commit(()=>E.added.push({uid:nid, page:pi, isNew:true, from:null, src:"new clip of color "+g.name,
     kind:"track", label:g.name, group:g.name, gid:gid, color:g.color, frame:[nx,ny,w,h],
     content:"new, empty", filled:false, midiclip:false, loop:true, gestures:[], midi:[], flags:[],
     pageUid: tePageUid(pi) || undefined,
-    notes:["New clip (track) of colour "+g.name+", made in the editor. Gets its real ID at Push."]}));
-  if (!quiet) toast("Clip added on "+D.pages[pi].name, "Colour "+g.name+" · at x "+fmt(nx)+" y "+fmt(ny)+" · Ctrl+Z = undo");
+    notes:["New clip (track) of color "+g.name+", made in the editor. Gets its real ID at Push."]}));
+  if (!quiet) toast("Clip added on "+D.pages[pi].name, "Color "+g.name+" · at x "+fmt(nx)+" y "+fmt(ny)+" · Ctrl+Z = undo");
   return nid;
 }
 function clipAddUI(){ const b = document.getElementById("clipadd"); if (!b) return;
   const gid = E.clipColour && mo(E.clipColour) ? E.clipColour : defaultClipColour(), g = gid && mo(gid);
-  b.title = "New clip — click = a clip of "+(g?mxName(gid)+" (the current colour)":"the current colour")+". Right-click = choose the colour.";
+  b.title = "New clip — click = a clip of "+(g?mxName(gid)+" (the current color)":"the current color")+". Right-click = choose the color.";
   if (g){ b.style.borderColor = mo(gid).color; b.style.color = mo(gid).color; }
   else { b.style.borderColor = "#444"; b.style.color = "#aaa"; }
 }
 function teClipMenu(e){
   const curg = E.clipColour && mo(E.clipColour) ? E.clipColour : defaultClipColour();
-  const items = [["New clip — which colour? (on "+D.pages[cur].name+")", null, "h"]];
+  const items = [["New clip — which color? (on "+D.pages[cur].name+")", null, "h"]];
   paletteOrder().forEach(c=>items.push([(c==curg?"✓ ":"　 ")+mxName(c), ()=>{ E.clipColour=c; teAddClipOn(c,cur); }]));
-  items.push("-", ["＋ New colour and clip…", ()=>newColourUI({alsoClip:true, quiet:true, afterCreate:id=>{ E.clipColour=id; teAddClipOn(id,cur,true); }}),
-    "audio is not copied (needs Resources/ + Resources.plist)", "h"]);
+  items.push("-", ["＋ New color and clip…", ()=>newColourUI({alsoClip:true, quiet:true, afterCreate:id=>{ E.clipColour=id; teAddClipOn(id,cur,true); }})]);
   mxMenu(e, "New clip", items);
 }
 function teClipAdd(){ const gid = E.clipColour && mo(E.clipColour) ? E.clipColour : defaultClipColour();
-  if (!gid) return toast("No colour yet", "Create a colour first: Mixer → ＋ New colour… (or ＋ New colour and clip).");
+  if (!gid) return toast("No color yet", "Create a color first: Mixer → ＋ New color… (or ＋ New color and clip).");
   E.clipColour = gid; teAddClipOn(gid, cur); }
 
 /* ---- object palette (v06.5/v06.9 design, grounded in Loopy manual §10): clips + widgets ---- */
@@ -1399,15 +1401,15 @@ function teAddPaletteObject(spec, variant){
   const [nx,ny,cnx,cny,clim] = palSpot(s.w,s.h), nid = "new"+(E.next++);
   if (s.clip){
     const gid = (E.clipColour && mo(E.clipColour)) ? E.clipColour : defaultClipColour();
-    if (!gid) return toast("No colour yet", "Create a colour first: Mixer → ＋ New colour…");
+    if (!gid) return toast("No color yet", "Create a color first: Mixer → ＋ New color…");
     E.clipColour = gid; const g = mo(gid)||{}, kind = s.loop?"loop":"one-shot", aud = s.midi?"MIDI":"audio";
     commit(()=>{ E.added.push({uid:nid, page:cur, isNew:true, from:null, src:"new "+aud+" "+kind+" clip",
       kind:"track", label:g.name||"clip", group:g.name, gid:gid, color:g.color, frame:[nx,ny,s.w,s.h],
       content:aud+" "+kind+", empty", midiclip:!!s.midi, loop:!!s.loop, filled:false, gestures:[], midi:[], flags:[],
       pageUid: tePageUid(cur) || undefined,
-      notes:["New "+aud+" "+kind+" clip of colour "+(g.name||"?")+", made in the editor. Gets its real ID at Push."]});
+      notes:["New "+aud+" "+kind+" clip of color "+(g.name||"?")+", made in the editor. Gets its real ID at Push."]});
       E.palCursor = {page:cur, x:cnx, y:cny, limit:clim}; });
-    toast("New "+aud+" "+kind+" clip", "Colour "+(g.name||"?")+" · x "+fmt(nx)+" y "+fmt(ny)+" · empty (its audio is never created)"+(tePageUid(cur)?" · ⚠ new page: clip is written in this same Push":""));
+    toast("New "+aud+" "+kind+" clip", "Color "+(g.name||"?")+" · x "+fmt(nx)+" y "+fmt(ny)+" · empty (its audio is never created)"+(tePageUid(cur)?" · ⚠ new page: clip is written in this same Push":""));
     return;
   }
   commit(()=>{ E.added.push({uid:nid, page:cur, isNew:true, from:null, src:"new "+(s.n||s.t),
@@ -1423,8 +1425,7 @@ function renderPalette(){
   const p = document.getElementById("pal"); if (!p) return;
   let h = "";
   PAL_GROUPS.forEach(gr=>{ h += '<div class="palg">'+esc(gr.g)+'</div>';
-    gr.items.forEach(it=>{ h += '<button class="palb" data-pal="'+it.id+'" title="'+esc(it.n||it.t)+'"><b>'+esc(it.ic)+'</b><span>'+esc(it.t)+'</span></button>'; }); });
-  h += '<div class="palhint">Click = add to the current page.<br>Right-click = choose a variant.<br>Real IDs at Push.</div>';
+    gr.items.forEach(it=>{ h += '<button class="palb" data-pal="'+it.id+'" title="'+esc(it.n||it.t)+'&#10;Click = add to the current page.&#10;Right-click = choose a variant.&#10;Real IDs when you save."><b>'+esc(it.ic)+'</b><span>'+esc(it.t)+'</span></button>'; }); });
   p.innerHTML = h;
   p.onclick = ev=>{ const b=ev.target.closest("[data-pal]"); if (!b) return; const spec=PAL_ALL.find(x=>x.id===b.dataset.pal); if (spec) teAddPaletteObject(spec); };
   p.oncontextmenu = ev=>{ const b=ev.target.closest("[data-pal]"); if (!b) return; ev.preventDefault(); const spec=PAL_ALL.find(x=>x.id===b.dataset.pal); if (spec) palMenu(spec, ev); };
@@ -1434,10 +1435,10 @@ function renderPalette(){
 bindPalette = function(tracks){ const P = document.getElementById("pbody"); if (!P || !P.querySelector(".pal")) return;
   P.querySelectorAll("[data-pal]").forEach(b=>b.onclick=()=>{ const gid=b.dataset.pal; palActive=gid;
     const move=tracks.filter(t=>trackGid(t)!=gid); if (move.length) commit(()=>move.forEach(t=>setEdit(t.uid,{gid,group:mxName(gid)}))); else renderPanel();
-    if (move.length) toast(move.length+" clip(s) → colour \""+mxName(gid)+"\"", "Ctrl+Z = undo"); });
+    if (move.length) toast(move.length+" clip(s) → color \""+mxName(gid)+"\"", "Ctrl+Z = undo"); });
   P.querySelector("#paladd").onclick = ()=>newColourUI({moveClips:tracks, afterCreate:id=>{ palActive=id; renderPanel(); }});
   P.querySelector("#palname").onchange = e=>{ const v=e.target.value.trim(); if (v) mxSet(palActive,{name:v}); };
-  P.querySelector("#palcol").onchange = e=>mxSet(palActive,{color:e.target.value}, ["Custom colour set", "⚠ Not from Loopy's palette — untested on the iPad."]);
+  P.querySelector("#palcol").onchange = e=>mxSet(palActive,{color:e.target.value});
   P.querySelector("#fgrpmx").onclick = e=>{ e.preventDefault(); mxSelect(palActive); };
 };
 teRenderPageBar();
@@ -1545,16 +1546,14 @@ rep('builtin:f.builtin, on:f.on, params:Object.assign({}, f.params), copyOf:p.id
     'builtin:f.builtin, hidden:true, on:f.on, params:Object.assign({}, f.params), copyOf:p.id}')
 
 # 4) delete an empty colour / toggle visibility - mixer right-click entries
-rep('  if (o.t=="Group") items.push(["＋ Add a clip of this colour on "+D.pages[cur].name, ()=>teAddClipOn(id,cur)]);', r'''  if (o.t=="Group") items.push(["＋ Add a clip of this colour on "+D.pages[cur].name, ()=>teAddClipOn(id,cur)]);
-  if (o.t=="Group" && !isNewMx(id)) items.push(["🗑 Delete colour…", ()=>teDeleteColour(id)]);
+rep('  if (o.t=="Group") items.push(["＋ Add a clip of this color on "+D.pages[cur].name, ()=>teAddClipOn(id,cur)]);', r'''  if (o.t=="Group") items.push(["＋ Add a clip of this color on "+D.pages[cur].name, ()=>teAddClipOn(id,cur)]);
+  if (o.t=="Group" && !isNewMx(id)) items.push(["🗑 Delete color…", ()=>teDeleteColour(id)]);
   if (["PluginAudioSource","HardwareAudioSource","KeyboardMIDISource","CoreMIDISource","PluginMIDISource","GroupMIDISource"].includes(o.t))
-    items.push(["Show / Hide button in layout"+(o.hidden?"  (currently hidden)":"  (currently shown)"),
-      ()=>mxSet(id,{hidden:!o.hidden},[(o.hidden?"Show":"Hide")+" button for "+mxName(id),
-        "Writes the real hidden key at Push; confirm on the iPad which row shows the button."])]);''')
-rep('mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off (disable)":"Turn on", ()=>mxSet(fid,{on:!f.on})],', r'''mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off (disable)":"Turn on", ()=>mxSet(fid,{on:!f.on})],
-    [(f.hidden?"Show":"Hide")+" button in layout"+(f.hidden?"  (currently hidden)":"  (currently shown)"),
-      ()=>mxSet(fid,{hidden:!f.hidden},[(f.hidden?"Show":"Hide")+" button for "+fxName(fid),
-        "Writes the real hidden key at Push; confirm on the iPad which row shows the button."])],''')
+    items.push([(o.hidden?"Show":"Hide")+" button in layout",
+      ()=>mxSet(id,{hidden:!o.hidden},[(o.hidden?"Show":"Hide")+" button for "+mxName(id)])]);''')
+rep('mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off":"Turn on", ()=>mxSet(fid,{on:!f.on})],', r'''mxMenu(e, fxName(fid)+fxLetter(fid)+" on "+mxName(strip), [[f.on?"Turn off":"Turn on", ()=>mxSet(fid,{on:!f.on})],
+    [(f.hidden?"Show":"Hide")+" button in layout",
+      ()=>mxSet(fid,{hidden:!f.hidden},[(f.hidden?"Show":"Hide")+" button for "+fxName(fid)])],''')
 
 # state, Changes list, revert, payload and Apply/Push counters for deleted colours
 rep('palCursor:null};', 'palCursor:null, deletedGroups:[]};')
@@ -1564,8 +1563,8 @@ rep('function changes(){\n  const out = [];\n  (E.newPages||[])', r'''function c
   const out = [];
   (E.deletedGroups||[]).forEach(g=>{ const spec = (g && typeof g=="object") ? g : {mode:"empty"}, gid = spec.id;
     const nm = MO[gid] ? mxName(gid) : "?";
-    const how = spec.mode=="delete" ? "delete all its clips too" : spec.mode=="move" ? "move its clips to "+(MO[spec.to] ? mxName(spec.to) : "another colour") : "empty colour";
-    out.push({uid:"__dg"+gid, page:99, cls:"del", t:"Delete colour \""+nm+"\"",
+    const how = spec.mode=="delete" ? "delete all its clips too" : spec.mode=="move" ? "move its clips to "+(MO[spec.to] ? mxName(spec.to) : "another color") : "empty color";
+    out.push({uid:"__dg"+gid, page:99, cls:"del", t:"Delete color \""+nm+"\"",
       s:how}); });
   (E.newPages||[])''')
 rep('return c.rev=="hw" ? hwRevert(c.uid) : c.rev=="mx" ? mxRevert(c.uid) : c.rev=="act" ? commit(()=>{ delete E.actions[c.uid]; }) : revertUid(c.uid);',
@@ -1587,8 +1586,8 @@ rep('  return {edits, actions, added, deleted, create, refs, mixer: mixerPayload
           mixer: Object.keys(MP0).length ? MP0 : null, hw: hwPayload()};''')
 rep('N = NL+NA+NN+ND+NM+NX+NP+NO+WHN+NNEW, C = changes(), nDr = draftCount();',
     'NDG = (E.deletedGroups||[]).length, N = NL+NA+NN+ND+NM+NX+NP+NO+WHN+NNEW+NDG, C = changes(), nDr = draftCount();')
-rep('${NNEW?` · <b>${NNEW}</b> new object(s) (page / colour / clip)`:""}. ${C.length} change(s) in this session in total.</div>',
-    '${NNEW?` · <b>${NNEW}</b> new object(s) (page / colour / clip)`:""}${NDG?` · <b>${NDG}</b> colour(s) deleted`:""}. ${C.length} change(s) in this session in total.</div>')
+rep('${NNEW?` · <b>${NNEW}</b> new object(s) (page / color / clip)`:""}. ${C.length} change(s) in this session in total.</div>',
+    '${NNEW?` · <b>${NNEW}</b> new object(s) (page / color / clip)`:""}${NDG?` · <b>${NDG}</b> color(s) deleted`:""}. ${C.length} change(s) in this session in total.</div>')
 
 DELETE_JS = r'''
 /* ---- 2026-11-22: colour delete with confirmation from the mixer right-click ---- */
@@ -1597,15 +1596,15 @@ function teDeleteColour(id){
   const clips = mxRefs(id).clips||0;
   const others = mxColours().filter(c=>String(c)!==String(id) && !isNewMx(c));
   const B = document.getElementById("mbox"); B.className = "box";
-  B.innerHTML = `<h2>🗑 Delete colour ${esc(mxName(id))}</h2>
-    <div class="hint">This colour holds <b>${clips}</b> clip(s). Choose what happens to them.</div>
+  B.innerHTML = `<h2>🗑 Delete color ${esc(mxName(id))}</h2>
+    <div class="hint">This color holds <b>${clips}</b> clip(s). Choose what happens to them.</div>
     <label class="pitem" style="color:#ddd"><input type="radio" name="dcmode" value="delete" checked> Delete all its clips too
 </label>
-    <label class="pitem" style="color:#ddd"><input type="radio" name="dcmode" value="move" ${others.length?"":"disabled"}> Move its clips to another colour</label>
-    <div class="k">Destination colour</div>
-    <select id="dcto" style="width:100%">${others.map(c=>`<option value="${c}">${esc(mxName(c))}</option>`).join("") || '<option value="">(no other colour)</option>'}</select>
+    <label class="pitem" style="color:#ddd"><input type="radio" name="dcmode" value="move" ${others.length?"":"disabled"}> Move its clips to another color</label>
+    <div class="k">Destination color</div>
+    <select id="dcto" style="width:100%">${others.map(c=>`<option value="${c}">${esc(mxName(c))}</option>`).join("") || '<option value="">(no other color)</option>'}</select>
     <div id="iubox"></div>
-    <div class="row"><button class="tb" id="dccancel">Cancel</button><button class="tb primary" id="dcgo">Delete colour</button></div>`;
+    <div class="row"><button class="tb" id="dccancel">Cancel</button><button class="tb primary" id="dcgo">Delete color</button></div>`;
   document.getElementById("modal").style.display = "flex";
   document.getElementById("dccancel").onclick = closeModal;
   document.getElementById("dcgo").onclick = ()=>{
@@ -1615,7 +1614,7 @@ function teDeleteColour(id){
     if (mode=="move"){ spec.to = String(document.getElementById("dcto").value); if (!spec.to) return; }
     commit(()=>{ E.deletedGroups = (E.deletedGroups||[]).filter(x=>String((x&&x.id)||x)!==String(id)); E.deletedGroups.push(spec); });
     closeModal();
-    toast("Colour deleted: "+mxName(id), (mode=="move" ? "Its clips move" : clips+" clip(s) deleted")+" · Ctrl+Z = undo");
+    toast("Color deleted: "+mxName(id), (mode=="move" ? "Its clips move" : clips+" clip(s) deleted")+" · Ctrl+Z = undo");
   };
   iuEmbed(document.getElementById("dcgo"), ()=>{   // TE-123: who still uses the colour (and, with "Delete", its clips)
     const mode = (document.querySelector('input[name="dcmode"]:checked')||{}).value || "delete", spec = {id:String(id), mode};
@@ -1677,13 +1676,13 @@ function mxLibKey(comp){ // the plugin library's entry of this effect (a row Loo
   const e = ((window.LP_PLUGINS||{}).entries||[]).find(e=>e.type=="fx" && e.stateOk && String(e.identifier||"").replace(/^built-in /,"")===comp); return e ? e.key : null;
 }
 // the built-in effects that can be written: the project has one, or the plugin library does
-const mxBuiltins = ()=>MX.builtinEffects.filter(b=>mxBlobFrom(b.name)!==null || mxLibKey(b.name));
+const mxBuiltins = ()=>MX.builtinEffects.filter(b=>!teArchived("fx", b.name) && (mxBlobFrom(b.name)!==null || mxLibKey(b.name)));
 function mxAddPayload(){ // 15_plugin_browser: {add} = new effects that sit in a strip list + new instrument / MIDI plugin strips
   const x = E.mx||{}, add = {}, live = new Set(allFx());
   for (const id in (x.add||{})){ const o = x.add[id]; if (!o) continue;
     if (o.t=="Effect"){ if (!live.has(id)) continue; const s = mxSrcOf(id); if (!s) continue;
       add[id] = Object.assign({t:"Effect", on:o.on!==false}, o.hidden===false ? {hidden:false} : {}, s); }
-    else if (o.t=="PluginAudioSource" && (o.lib || o.copyOf) && !isDelMx(id))
+    else if (o.t=="PluginAudioSource" && teInstSrc(o) && !isDelMx(id))
       add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, targets:(o.targets||[]).filter(g=>MO[g])};
     else if (o.t=="PluginMIDISource" && (o.lib || o.copyOf) && !isDelMx(id)){
       const d = (o.dest||[]).map(k=>x.add[k]).find(Boolean); if (!d) continue;
@@ -1709,10 +1708,10 @@ rep('''  if (c.uid=="__order") return !!MP.order;''',
   if (String(c.uid).indexOf("__b")===0) return (c.inner||[]).every(r=>mxWritten(r, MP, A));   // a grouped batch row
   if (c.cls=="new" && MP.add){ const o = ((E.mx||{}).add||{})[c.uid];   // a new MIDI plugin's destination is written with its strip
     if (o && String(o.t).endsWith("MIDIDestination")) return Object.keys(MP.add).some(k=>(((E.mx.add[k]||{}).dest)||[]).includes(c.uid)); }''')
-rep('''    if (moved.length) out.push({uid:"__order", page:99, cls:"edit", rev:"mx", mx:true, t:"Strip order", s:"changed in "+[...new Set(moved.map(secOf))].map(k=>MXSEC[k]).join(", ")+" ("+moved.length+" strip(s) at a new place) → Project.mixerChannelsOrder"}); }
+rep('''    if (moved.length) out.push({uid:"__order", page:99, cls:"edit", rev:"mx", mx:true, t:"Strip order", s:"changed in "+[...new Set(moved.map(secOf))].map(k=>MXSEC[k]).join(", ")+" ("+moved.length+" strip(s) at a new place)"}); }
   return out;
 }''',
-    '''    if (moved.length) out.push({uid:"__order", page:99, cls:"edit", rev:"mx", mx:true, t:"Strip order", s:"changed in "+[...new Set(moved.map(secOf))].map(k=>MXSEC[k]).join(", ")+" ("+moved.length+" strip(s) at a new place) → Project.mixerChannelsOrder"}); }
+    '''    if (moved.length) out.push({uid:"__order", page:99, cls:"edit", rev:"mx", mx:true, t:"Strip order", s:"changed in "+[...new Set(moved.map(secOf))].map(k=>MXSEC[k]).join(", ")+" ("+moved.length+" strip(s) at a new place)"}); }
   // 15_plugin_browser: the rows a Plugins-tab batch touched are shown as ONE grouped row (latest batch wins)
   const B = x.batches||[], taken = {}; B.forEach((b,bi)=>{ if (b) b.uids.forEach(u=>{ taken[u] = bi; }); });
   if (!Object.keys(taken).length) return out;
@@ -1736,6 +1735,10 @@ rep('''    delete x.p[uid]; });
   toast("Mixer change reverted", "Ctrl+Z = undo");
 }''', '''    delete x.p[uid]; }
 }''')
+# TE-148: the Add menus offer no plugin that is in the Archive (teArchived, lib/plugins_tab.js)
+rep('MX.auv3Effects.forEach(a=>items.push(["   "+a.name, ()=>go({', 'MX.auv3Effects.filter(a=>!teArchived("fx", a.comp)).forEach(a=>items.push(["   "+a.name, ()=>go({')
+rep('MX.auv3Effects.forEach(a=>items.push(["   "+a.name, ()=>mxAddEffect(', 'MX.auv3Effects.filter(a=>!teArchived("fx", a.comp)).forEach(a=>items.push(["   "+a.name, ()=>mxAddEffect(')
+rep('MX.auv3Instruments.map(([comp,name])', 'MX.auv3Instruments.filter(([comp])=>!teArchived("inst", comp)).map(([comp,name])')
 rep('</style>', (_lib / 'plugins_tab.css').read_text(encoding='utf-8') + '</style>')
 rep('\n</script>\n</body', '\n' + (_lib / 'plugins_tab.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
@@ -1751,15 +1754,15 @@ rep('\n</script>\n</body', '\n' + (_lib / 'save_points_ui.js').read_text(encodin
 # ---- 24_ui_fixes: top bar wraps (every control reachable at 1366-1920 px) ----
 rep('</style>', (_lib / 'topbar.css').read_text(encoding='utf-8-sig') +
     # TE-122: with Find & replace in the bar it still has to fit a 1366 px window: tighter spacing below 1500 px
-    '@media (max-width:1500px){ #tbr2 .tbg{gap:6px} #tbr2 #tbr{column-gap:12px} #tbr2 .tb{padding-left:8px;padding-right:8px} }\n' + '</style>')
+    '@media (max-width:1680px){ #tbr2 .tbg{gap:6px} #tbr2 #tbr{column-gap:12px} #tbr2 .tb{padding-left:8px;padding-right:8px} }\n' + '</style>')
 
 # ---- 24_ui_fixes: Delete page (page right-click → confirmation → Changes → one Push with deletedScenes / withClips) ----
 rep('return String(c.uid).indexOf("__dg")===0 ? commit(',
     'return String(c.uid).indexOf("__ds")===0 ? teKeepPage(c.uid) : String(c.uid).indexOf("__dg")===0 ? commit(')
 rep('NDG = (E.deletedGroups||[]).length, N = NL+NA+NN+ND+NM+NX+NP+NO+WHN+NNEW+NDG,',
     'NDG = (E.deletedGroups||[]).length, NDS = (E.deletedScenes||[]).length, N = NL+NA+NN+ND+NM+NX+NP+NO+WHN+NNEW+NDG+NDS,')
-rep('${NDG?` · <b>${NDG}</b> colour(s) deleted`:""}. ${C.length} change(s)',
-    '${NDG?` · <b>${NDG}</b> colour(s) deleted`:""}${NDS?` · <b>${NDS}</b> page(s) deleted`:""}. ${C.length} change(s)')
+rep('${NDG?` · <b>${NDG}</b> color(s) deleted`:""}. ${C.length} change(s)',
+    '${NDG?` · <b>${NDG}</b> color(s) deleted`:""}${NDS?` · <b>${NDS}</b> page(s) deleted`:""}. ${C.length} change(s)')
 rep('</style>', '#pagebar button.pgdel{opacity:.45;outline:2px dashed #ff4a5a;outline-offset:-2px}\n'
     '#pagebar button.pgdel::after{content:"✕";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#ff4a5a;font-size:30px;font-weight:700}\n'
     '#pgdelbanner{position:absolute;left:50%;top:6px;transform:translateX(-50%);z-index:20;background:#3a0d12;border:1px solid #ff4a5a;'
@@ -1801,9 +1804,6 @@ rep('toast("Draft saved","In this browser only (mockup). The real editor saves a
 rep('Push to project… writes it to the file.', 'Save to project file… writes it to the file.')
 rep('Push to project… writes them to the file.', 'Save to project file… writes them to the file.')
 rep('it reaches the file only with <i>Push to project…</i>', 'it reaches the file only with <i>Save to project file…</i>')
-# (5) mixer hint: double-click does three different things (the controls' own tooltips were right)
-rep('• Fader / balance / send dial: drag (Shift = fine), double-click = reset.',
-    '• Fader / balance / send dial: drag (Shift = fine). Double-click: fader = 0 dB, balance = centre, send dial = switch 0 % / 100 %.')
 
 # ---- 25_fixes (6): 06.7 Find & replace usability, REBUILT. The 06.7 page patches (BULK.md -> 06.7) were lost
 # before the 2026-11-29 archive (no surviving copy); rebuilt from that spec and 06_bulk\headless_06.js, which
@@ -1826,7 +1826,7 @@ function frShown(){                   // [{r, i}] of the rows the filters let th
     return true; });
 }
 const FR_KINDS = [["all","all targets"],["effect","only effects"],["widget","only widgets"],["clip","only clips"],["bus","only buses"],
-  ["source","only audio inputs / sources"],["midisrc","only MIDI sources"],["colour","only colours"],["other","other targets"]];
+  ["source","only audio inputs / sources"],["midisrc","only MIDI sources"],["colour","only colors"],["other","other targets"]];
 function frNewSubj(subj, find, repl){""")
 rep('  if (FR.hw) hwScanRows().forEach(r=>{ if (frMatch(r.old, FR.find)) FR.rows.push(r); });\n}',
     '  if (FR.hw) hwScanRows().forEach(r=>{ if (frMatch(r.old, FR.find)) FR.rows.push(r); });\n'
@@ -1878,7 +1878,7 @@ rep('function hwTrig(t){                   // raw MIDI trigger -> readable',
     r"""function hwTrig(t){                   // 25_fixes: prefix h:/d:/r: and suffix #0001 (Shift) / #0002..8 (encoder bank) in words
   const s = String(t==null?"":t), m = s.match(/^(?:([a-z]):)?([0-9a-f]+)(?:#([0-9a-f]{4}))?$/i);
   if (!m || (!m[1] && !m[3])) return hwTrigBase(s);
-  const tags = [], pre = {h:"hold", d:"double-tap", r:"turn"}[m[1]], q = m[3];
+  const tags = [], pre = {h:"Long Press", d:"Double Tap", r:"turn"}[m[1]], q = m[3];
   if (pre) tags.push(pre);
   if (q === "0001") tags.push("Shift");
   else if (/^000[2468]$/.test(q||"")) tags.push(["VOLUME","SEND","PAN","DEVICE"][parseInt(q,16)/2-1]+" bank");
@@ -1902,7 +1902,7 @@ rep('if (e.deleted && b && b.kind=="track" && b.id!==undefined) deletedClips.pus
     '  for (const uid in E.edits){ const e = E.edits[uid], b = BYUID[uid]; if (!b || b.kind!="track" || b.id===undefined || e.deleted || e.gid===undefined) continue;\n'
     '    const from = Number(BASE_GID[b.group]), to = colourId(e.gid); if (!from || to===from) continue;\n'
     '    refs.push({id:from, key:"tracks", op:"remove", ref:["Track", Number(b.id)]}); refs.push({id:to, key:"tracks", op:"append", ref:["Track", Number(b.id)]}); }')
-rep('if (nGid) s.push(nGid+" colour-group move(s)");', '', count=2)
+rep('if (nGid) s.push(nGid+" color-group move(s)");', '', count=2)
 rep('NDS+(P.deletedClips||[]).length', 'NDS+(P.deletedClips||[]).length+Object.values(E.edits).filter(e=>e.gid!==undefined&&!e.deleted).length')
 
 # ---- Controllers numbers (Samuel 2026-12-14): MIDI number edits from the Controllers view are pending changes (E.ctrlNums),
@@ -1928,14 +1928,14 @@ rep('\n</script>\n</body', '\n' + (_lib / 'save_overhaul_page.js').read_text(enc
 # View state only (TE_COL): never a draft change, never in Changes / undo.
 rep('<div class="ah"><b>${i+1}</b><select data-f="act">${actOptions(it,B.g,a)}</select>',
     '<div class="ah"><button class="tb tbs acol" data-ac title="Collapse this action">▾</button><b>${i+1}</b>${teTimSym(a)}${teAsumHtml(a)}<select data-f="act">${actOptions(it,B.g,a)}</select>')
-rep('return `<div class="acard ${isGhost(a.subj)?"ghost":(unseen||!tested)?"untested":""}" data-i="${i}">',
-    'return `<div class="acard ${isGhost(a.subj)?"ghost":(unseen||!tested)?"untested":""}${teIsCol(it.uid,B.g,i)?" collapsed":""}" data-i="${i}">')
+rep('return `<div class="acard ${isGhost(a.subj)?"ghost":""}" data-i="${i}">',
+    'return `<div class="acard ${isGhost(a.subj)?"ghost":""}${teIsCol(it.uid,B.g,i)?" collapsed":""}" data-i="${i}">')
 rep('h += `<div class="k">${esc(gLabel(it,B.g))} → runs these actions</div>` + B.a.map(',
     'h += `<div class="k">${esc(gLabel(it,B.g))} → runs these actions</div>` + teColBar(it.uid,B.g,B.a.length) + B.a.map(')
 rep('  if (!B) return;\n  P.querySelector("#adda")', '  if (!B) return;\n  teColWire(P, uid, B);\n  P.querySelector("#adda")')
 rep('if (op=="del") a.splice(i,1); openPick=null; }));', 'if (op=="del") a.splice(i,1); teColOp(uid,B.g,op,i); openPick=null; }));')
 # 2026-12-14 (group buttons): "Delete all actions" below the group is gone; Remove all in the group bar (action_collapse_page.js) replaces it.
-rep('<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button><button class="tb" id="delall">Delete all actions</button></div>`;',
+rep('<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button><button class="tb" id="delall">Remove all actions</button></div>`;',
     '<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button></div>`;')
 rep('  P.querySelector("#delall").onclick = ()=>clearActions([uid]);\n', '')
 rep('</style>', (_lib / 'action_collapse.css').read_text(encoding='utf-8') + '</style>')
@@ -1951,7 +1951,7 @@ rep('\n</script>\n</body', '\n' + (_lib / 'action_collapse_page.js').read_text(e
 # Top row: one central "Apply to draft (N)" button on every view; the three save buttons; no Save session / Load session; no "Apply all drafts" button.
 rep('<button class="tb" id="applyall" style="display:none;border-color:var(--act);color:var(--act)" title="Make every action draft active in the editor">Apply all drafts</button>',
     '<button class="tb" id="teapply" disabled title="Move the edits you made since the last apply into the Changes list">Apply to draft (0)</button>'
-    '<button class="tb" id="tecancel" disabled title="Nothing to cancel">Cancel draft</button>')
+    '<button class="tb" id="tecancel" disabled title="Nothing to discard">Discard not applied</button>')
 rep('<button class="tb primary" id="apply" title="Save the applied changes into this project file (templates in RELEASE are archived first; other files get no copy)">Save to project file…</button>',
     '<button class="tb primary" id="apply" title="Overwrite this project file. An archive copy of the current file is made first.">Save project</button>'
     '<button class="tb" id="tesavever" title="Save as the next version: the new file opens, the current file moves to the archive folder">Save new version</button>')
@@ -1961,7 +1961,7 @@ rep('const AA=document.getElementById("applyall"); AA.style.display = draftCount
 rep('N.textContent = n + (draftCount()?" · "+draftCount()+" draft":"");', 'N.textContent = n;')
 rep('document.getElementById("applyall").onclick = applyAllDrafts;\n', '')
 rep('function teDeleteColour(id){\n  const o = mo(id); if (!o || o.t!="Group" || isNewMx(id)) return;',
-    'function teDeleteColour(id){\n  const o = mo(id); if (!o || o.t!="Group") return;\n  if (isNewMx(id)){ toast("New colour", "It is not in the file yet, so it needs no delete: remove it with ✕ in the Changes list (or Ctrl+Z). Deleting a colour works after the file was saved."); return; }')
+    'function teDeleteColour(id){\n  const o = mo(id); if (!o || o.t!="Group") return;\n  if (isNewMx(id)){ toast("New color", "It is not in the file yet, so it needs no delete: remove it with ✕ in the Changes list (or Ctrl+Z). Deleting a color works after the file was saved."); return; }')
 def cut_between(start, end, repl):
     """Replace the text from `start` up to (not including) `end`; both must exist exactly once, in that order."""
     global out
@@ -1993,10 +1993,10 @@ for _a, _b in [("at the next Push", "at the next save"), ("at Push", "when you s
 out = _re.sub(r"(?<![A-Za-z_])Push(?![A-Za-z_(])", "Save", out)
 for _a, _b in [("edits are instant · Ctrl+Z", "edits show at once · Apply to draft (top row) puts them in Changes · Ctrl+Z"),
                ('"At Apply this also removes "', '"When you save this also removes "'),
-               ("Apply to make it active (Changes tab → Apply all drafts), or Discard / Ctrl+Z to undo.", "Apply to draft (top row) puts it in the Changes list; Discard or Ctrl+Z undoes it."),
+               ("Apply to make it active (Changes tab → Apply all drafts), or Discard / Ctrl+Z to undo.", "Apply to draft (top row) puts it in the Changes list; Discard not applied or Ctrl+Z undoes it."),
                ("Apply the drafts to make them active (Changes tab → Apply all drafts).", "Apply to draft (top row) puts them in the Changes list."),
                ('Apply them (Actions tab or \\"Apply all drafts\\"), then save.', 'Use Apply to draft (top row), then save.'),
-               ("addItem(`Apply all drafts (${draftCount()})`, applyAllDrafts);", "addItem(`Apply to draft (${teNotAppliedN()})`, ()=>teApplyAll());")]:
+               ("addItem(`Apply to draft (${draftCount()})`, applyAllDrafts);", "addItem(`Apply to draft${dsel.length ? \": all\" : \"\"} (${teNotAppliedN()})`, ()=>teApplyAll());")]:
     assert out.count(_a) >= 1, _a[:50]
     out = out.replace(_a, _b)
 out = out.replace("Apply makes it active in the editor; it reaches the file only with <i>Save project</i>", "Apply puts it in the Changes list; it reaches the file when you save")
@@ -2017,11 +2017,11 @@ rep('Group:["gain","balance","muted","solo","name","pre","post"],', 'Group:["gai
 # a colour made with the palette's + button or the mixer is a NEW COLOUR like the one from "New colour...": a Group row the save writes
 cut_between('function mxAddColour(name, color, quiet){', 'function mxAddBus(name, quiet){', """function mxAddColour(name, color, quiet){   // 2026-12-15: the same thing as "New colour...": E.newColours (written as a Group row), not a mixer object the writer cannot create
   const used = mxColours().map(c=>mo(c).name), n = mxColours().length+1;
-  name = name || (()=>{ let k=n; while (used.includes("Colour "+k)) k++; return "Colour "+k; })();
+  name = name || (()=>{ let k=n; while (used.includes("Color "+k) || used.includes("Colour "+k)) k++; return "Color "+k; })();
   color = color || nextLoopyColour();
   const id = "col"+(++_teColN);
   commit(()=>{ E.newColours.push({uid:id, name:name, color:color}); });
-  if (!quiet){ mxSelect(id); toast("New colour "+name, "Edit its name and colour in the panel (Mixer tab). Ctrl+Z = undo."); }
+  if (!quiet){ mxSelect(id); toast("New color "+name, "Edit its name and color in the panel (Mixer tab). Ctrl+Z = undo."); }
   return id;
 }
 """)
@@ -2029,6 +2029,8 @@ cut_between('function mxAddColour(name, color, quiet){', 'function mxAddBus(name
 # ---- round 1, item 2: the mixer's "Hardware input" entry makes a PLACEHOLDER input (written; on the iPad: tap it, choose Replace)
 # (the menu entry keeps its plain name "🎤 Hardware input")
 rep('Object.assign(base, {t, name:"Input "+(mxStrips(t).length+1), inputGain:1,', 'Object.assign(base, {t, name:"Input "+(mxStrips(t).length+1), placeholder:true, inputGain:1,')
+# an instrument from "Add to the mixer" shows the values of the instance it is copied from
+rep('commit(()=>{ id = mxNew(obj); const L = mxOrderEdit(), sec = MX.secOf[t]', 'if (t=="PluginAudioSource") teInstFrom(obj);\n  commit(()=>{ id = mxNew(obj); const L = mxOrderEdit(), sec = MX.secOf[t]')
 # (the "Added ..." toast stays as it was before)
 rep('    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div>',
     '    if (o.placeholder) h += `<div class="hint">New input. If it is silent, replace it on the iPad: everything that targets it stays connected.</div>`;\n    if (o.t=="PluginAudioSource") h += `<div class="k">AUv3</div>')
@@ -2083,7 +2085,7 @@ rep('const fxName = fid => { const f=mo(fid); return f ? f.name : "(deleted effe
     'const fxName = fid => { const f=mo(fid); return f ? ((typeof plFriendly=="function" && plFriendly(fid)) || f.name) : "(deleted effect)"; };')
 rep('const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==f.name)', 'const peers = f.t=="Effect" ? allFx().filter(x=>fxName(x)==fxName(fid))')
 rep('<select data-newfx>${[...new Set(allFx().map(fxName))].sort().map(n=>`<option ${n==nm?"selected":""}>${esc(n)}</option>`).join("")}</select>',
-    '<select data-newfx>${[...new Map(allFx().map(id=>[mo(id).name, fxName(id)])).entries()].sort((a,b)=>a[1]<b[1]?-1:a[1]>b[1]?1:0).map(([raw,fr])=>`<option value="${esc(raw)}"${fr==nm?" selected":""}>${esc(fr)}</option>`).join("")}</select>')
+    '<select data-newfx>${[...new Map(allFx().filter(id=>!teArchivedId(id)).map(id=>[mo(id).name, fxName(id)])).entries()].sort((a,b)=>a[1]<b[1]?-1:a[1]>b[1]?1:0).map(([raw,fr])=>`<option value="${esc(raw)}"${fr==nm?" selected":""}>${esc(fr)}</option>`).join("")}</select>')
 
 # ---- build 5 (11): stepped dial settings (Perform actions on change / Apply on release / Title size), written through edit["flags"]
 rep('if ("feedback" in e && b.kind!="track") o.feedback = !!e.feedback;', 'if ("feedback" in e && b.kind!="track") o.feedback = !!e.feedback; if (e.dial && b.kind=="steppeddial") o.flags = e.dial;')
@@ -2137,15 +2139,15 @@ rep('\n</script>\n</body', '\n' + (_lib / 'mixer_new_page.js').read_text(encodin
 # ---- build 5 (Part D): show / hide icons. The eye state, Hide all and "every new item starts hidden" live in lib/visibility_page.js
 rep('function mxNew(obj){ const x = mxE();', 'function mxNew(obj){ if (["HardwareAudioSource","PluginAudioSource","Effect","PluginMIDISource"].includes(obj.t)) obj = Object.assign({}, obj, {hidden:true}); const x = mxE();')
 rep('title="Solo">S</button></div>`;', 'title="Solo">S</button>${mxEyeHTML(id)}</div>`;')
-rep('${tip}">${esc(fx.name)}${fxLetter(f)}${ow>1?', '${tip}">${mxEyeHTML(f)}${esc(fx.name)}${fxLetter(f)}${ow>1?')
+rep('${tip}"><span class="mid">', '${tip}">${mxEyeHTML(f)}<span class="mid">')
 rep('    const m = t.closest("[data-mute]"); if (m){', '    const ey = t.closest("[data-eye]"); if (ey){ e.stopPropagation(); return mxEyeToggle(ey.dataset.eye); }\n    const m = t.closest("[data-mute]"); if (m){')
 rep('    const fx = e.target.closest("[data-fx]"); if (fx){ const f=fx.dataset.fx; return mxSet(f, {on:!mo(f).on}', '    if (e.target.closest("[data-eye]")) return;\n    const fx = e.target.closest("[data-fx]"); if (fx){ const f=fx.dataset.fx; return mxSet(f, {on:!mo(f).on}')
 rep('<button class="tb tbs" id="mxadd">＋ Add ▾</button>', '<button class="tb tbs" id="mxadd">＋ Add ▾</button><button class="tb tbs" id="mxhideall">Hide all</button>')
 # the right-click entries show (and toggle) the same state as the eye
-rep('"Show / Hide button in layout"+(o.hidden?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(id,{hidden:!o.hidden},[(o.hidden?"Show":"Hide")+',
-    '"Show / Hide button in layout"+(mxHiddenOf(id)?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(id,{hidden:!mxHiddenOf(id)},[(mxHiddenOf(id)?"Show":"Hide")+')
-rep('[(f.hidden?"Show":"Hide")+" button in layout"+(f.hidden?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(fid,{hidden:!f.hidden},[(f.hidden?"Show":"Hide")+',
-    '[(mxHiddenOf(fid)?"Show":"Hide")+" button in layout"+(mxHiddenOf(fid)?"  (currently hidden)":"  (currently shown)"),\n      ()=>mxSet(fid,{hidden:!mxHiddenOf(fid)},[(mxHiddenOf(fid)?"Show":"Hide")+')
+rep('(o.hidden?"Show":"Hide")+" button in layout",\n      ()=>mxSet(id,{hidden:!o.hidden},[(o.hidden?"Show":"Hide")+',
+    '(mxHiddenOf(id)?"Show":"Hide")+" button in layout",\n      ()=>mxSet(id,{hidden:!mxHiddenOf(id)},[(mxHiddenOf(id)?"Show":"Hide")+')
+rep('[(f.hidden?"Show":"Hide")+" button in layout",\n      ()=>mxSet(fid,{hidden:!f.hidden},[(f.hidden?"Show":"Hide")+',
+    '[(mxHiddenOf(fid)?"Show":"Hide")+" button in layout",\n      ()=>mxSet(fid,{hidden:!mxHiddenOf(fid)},[(mxHiddenOf(fid)?"Show":"Hide")+')
 # the payload carries the state of every new item of the four kinds
 rep('add[id] = Object.assign({t:"Effect", on:o.on!==false}, o.hidden===false ? {hidden:false} : {}, s); }', 'add[id] = Object.assign({t:"Effect", on:o.on!==false, hidden:o.hidden!==false}, s); }')
 rep('add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, targets:(o.targets||[]).filter(g=>MO[g])};', 'add[id] = {t:o.t, lib:o.lib, copyOf:o.copyOf, hidden:o.hidden!==false, targets:(o.targets||[]).filter(g=>MO[g])};')
@@ -2162,7 +2164,6 @@ rep('\n</script>\n</body', '\n' + (_lib / 'visibility_page.js').read_text(encodi
 rep('\n</script>\n</body', '\n' + (_lib / 'page_nav.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 # ---- v0.17 (TE-80): Widgets and the top-bar Mixer buttons (lib/topbar_pages.js), after page_nav.js
 rep('\n</script>\n</body', '\n' + (_lib / 'topbar_pages.js').read_text(encoding='utf-8') + '\n</script>\n</body')
-rep('Reads a real Loopy Pro export (build 725) and adds', 'Reads a real Loopy Pro export and adds')   # v0.20.007 (TE-143)
 
 # ---- build 5 (Part C, PL-18): the top bar is two rows. The groups are built here, from the finished bar, so every id and handler stays.
 import re as _re
@@ -2189,7 +2190,7 @@ _new = ('\n    <div id="tbr1">' + _p["brand"] + _p["mode"] + _p["btnload"] + _p[
     '<button class="tb" id="seltype"><span class="sti on" data-st="select" title="Select"><svg viewBox="0 0 16 16"><path d="M4 1.5v11l2.8-2.6 1.7 4 2-.9-1.7-3.9h3.8z" fill="currentColor"/></svg></span>'
     '<span class="sti" data-st="marquee" title="Marquee select"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2"/></svg></span> Selection type</button>'
     '<button class="tb" id="tewidgets" title="Widget page">Widgets</button><button class="tb" id="temixtop" title="Mixer">\U0001F39A Mixer</button>' +
-        '<button class="tb" id="frtop" title="Find and replace targets, plugins, names, MIDI and controller bindings (Ctrl+H)">Find &amp; replace</button>' +
+        '<button class="tb" id="frtop" title="Find and replace targets, plugins, names, MIDI and controller mappings (Ctrl+H)">Find &amp; replace</button>' +
         '<div id="tools"><button class="tb" id="toolsbtn">Tools \u25be</button><div id="toolsmenu">' + _p["board"].replace('id="board"', 'id="board" data-rank="30"') + _p["csvact"].replace('id="csvact"', 'id="csvact" data-rank="40"') + '</div></div></div>'
         '<div class="tbg" id="tbr"><div class="tbg">' + _p["chgbtn"] + _p["teapply"] + _p["tecancel"] + '</div><div class="tbg" id="tbsave">' + _p["apply"] + _p["tesavever"] + _p["btnsaveas"] + '</div></div></div>\n  ')
 out = out[:_a + len('<div id="top">')] + _new + out[_b:]
@@ -2209,7 +2210,7 @@ rep('    if (e.label!==undefined) parts.push(`renamed "${b.label||""}" → "${e.
 rep('return {edits, actions, added, deleted, deletedClips, create, refs, deletedGroups: DG,', 'return {edits, actions, added, deleted, deletedClips, create, refs, deletedGroups: DG, retype: frRetypePayload(),')
 # v0.20.008: every widget / clip kind can become every other one. What follows the kind of an object follows the kind it has NOW.
 rep('    if (e.dial){ if (b.kind!="steppeddial") delete e.dial;', '    if (e.dial){ if ((e.kind||b.kind)!="steppeddial") delete e.dial;')
-rep('if (e.gid!==undefined) parts.push(`moved to colour', 'if (e.gid!==undefined && b.kind=="track") parts.push(`moved to colour')
+rep('if (e.gid!==undefined) parts.push(`moved to color', 'if (e.gid!==undefined && b.kind=="track") parts.push(`moved to color')
 rep('function build(el, it, key, pw, ph){\n  const k = it.kind;',
     'const stateKind = {};\nfunction build(el, it, key, pw, ph){\n  const k = it.kind;\n  if (stateKind[key] && stateKind[key]!==k) delete state[key];   // the play state of the old kind means nothing to the new one\n  stateKind[key] = k;')
 # a copy of a widget / clip that changed its kind is made new: the file's row it came from is of the old kind
@@ -2305,7 +2306,7 @@ rep("const FR_FAMILY = ", "const TE_WRITER_NEW_FX = %s;\nconst FR_FAMILY = " % (
 
 # TE-151: a MIDI destination that stores no color is "MIDI color", not a deleted object
 rep('label:(dd.t=="GroupMIDIDestination" ? mxName(dd.group) : ', 'label:(dd.t=="GroupMIDIDestination" ? (dd.group ? mxName(dd.group) : teDestName(dd)) : ')
-rep('o.t=="GroupMIDIDestination"?"colour "+mxName(o.group):', 'o.t=="GroupMIDIDestination"?(o.group ? "colour "+mxName(o.group) : teDestName(o)):')
+rep('o.t=="GroupMIDIDestination"?"color "+mxName(o.group):', 'o.t=="GroupMIDIDestination"?(o.group ? "color "+mxName(o.group) : teDestName(o)):')
 # TE-110: the kind of one clip is said by teKindName ("Audio loop" ...) wherever one widget's / clip's kind is printed
 out, n_kind = _re.subn(r"""KINDNAME\[(itemByUid\(u\)|items\[0\]|[A-Za-z_.]+)\.kind\](?:\s*\|\|\s*(?:\1\.kind\b|"widget"|'widget'))*""", r"teKindName(\1)", out)
 assert n_kind >= 15, n_kind
@@ -2339,9 +2340,10 @@ def write_page(path, text):
 
 # ---- TE-157: where the page showed a kind's internal id, the Info widget shows its name
 rep('track:"Track / clip"};', 'track:"Track / clip"};\nconst teRawKind = k=>k=="tutorial" ? KINDNAME.tutorial : k;')
+rep('track:"Track / clip"};', 'track:"Clip"};')   # SW-28: the kind of several clips is shown as "Clip"
 rep(':esc(it.kind)}</div>`;', ':esc(teRawKind(it.kind))}</div>`;')
 rep('${esc(it.kind)}</span>', '${esc(teRawKind(it.kind))}</span>')
-rep('it.label||it.kind}: ${b.g}', 'it.label||teRawKind(it.kind)}: ${gWord(b.g)}', 4)
+rep('it.label||it.kind}: ${b.g}', 'it.label||teRawKind(it.kind)}: ${gWord(b.g)}', 2)
 rep('(it.label||it.kind) : u;', '(it.label||teRawKind(it.kind)) : u;')
 rep("'new ' + a.kind + ' \"'", "'new ' + teRawKind(a.kind) + ' \"'", 3)
 
@@ -2368,7 +2370,7 @@ rep('if (isGhost(s)) h += `<div class="ghostl">', 'if (acts.some(x=>isGhost(x.su
 between('  let midi = "";\n  if (a.act=="Send MIDI")', '  const rawKeys = teRawKeys(a, r, B.g)', '  const midi = teMidiHtml(a);\n')
 between('    <label>Timing</label><select data-f="t">', '  </div>`;\n}\nfunction makeActionR', '    ${teTimingHtml(a)}\n')
 rep('<button data-op="dup" title="Duplicate this action">⧉</button>', '<button data-op="dup" title="Duplicate this action">⧉</button><button data-acopy="${i}" title="Copy this action">Copy</button>${teActPasteBtn(B.g, i)}')
-between('    on("[data-f]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.f;', '  });\n}\n\nnameOf = nameOfV3;', """    teCardWire(card, {multi:false, acts:[A()], pickKey, page:it.page, edit: fn=>upd(b=>fn(b.a[i])), target: v=>upd(b=>{ b.a[i].subj = v; }),
+between('    on("[data-f]","onchange", f=>upd(b=>{ const a=b.a[i], k=f.dataset.f;', '  });\n}\n\nnameOf = nameOfV3;', """    teCardWire(card, {multi:false, acts:[A()], pickKey, page:it.page, edit: fn=>upd(b=>fn(b.a[i])), target: v=>upd(b=>{ teSetSubj(b.a[i], v); }),
       act: name=>upd(b=>{ const r=RA.find(x=>x.name==name); if(!r) return; const na=makeActionR(r); na.t=b.a[i].t; b.a[i]=na; openPick=null; })});
 """)
 # the several-widgets card
@@ -2376,11 +2378,22 @@ between('  groups.forEach((grp, gi)=>{\n    const k = grp.hits.length', '  h += 
 between('    const t = card.querySelector("[data-mt]")', '    const rm = card.querySelector("[data-mrm]")', '    teMultiWire(card, grp);\n')
 # paste below one action: the same paste (and its color / bus question), put at a position
 rep('  commit(()=>{ E.drafts = E.drafts||{};\n    if (opt.work)', '  if (clip.at !== undefined) mode = "add";\n  commit(()=>{ E.drafts = E.drafts||{};\n    if (opt.work)')
-rep('if (ex && mode=="add") ex.a.push(...clone(b.a)); else if (ex)', 'if (ex && clip.at !== undefined){ ex.a.splice(clip.at, 0, ...clone(b.a)); teColOp(uid, b.g, "ins", clip.at, b.a.length); } else if (ex && mode=="add") ex.a.push(...clone(b.a)); else if (ex)')
+rep('if (ex && mode=="add") ex.a.push(...clone(b.a)); else if (ex)', 'if (ex && clip.at !== undefined){ teColOp(uid, b.g, "ins", clip.at, b.a.length, ex.a); ex.a.splice(clip.at, 0, ...clone(b.a)); } else if (ex && mode=="add") ex.a.push(...clone(b.a)); else if (teColOp(uid, b.g, "reset"), ex)')
 rep('<div class="sprow">Mode: ', '<div class="sprow"${SP.clip.at!==undefined?\' style="display:none"\':""}>Mode: ')
 # Copy color / Paste color in the right-click menu (lib/copy_widgets.js)
 rep('d.onclick=()=>{hideMenu();f();};M.appendChild(d);});\n  } else {', 'd.onclick=()=>{hideMenu();f();};M.appendChild(d);});\n    teColorMenu(it, M);\n  } else {')
 rep('\n</script>\n</body', '\n' + (_lib / 'card_shared_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+# Copy / replace / delete actions in the Actions tab and the gesture right-click menus (lib/action_menu_page.js)
+rep('(add)</button>`:""}</div>`;\n  const addg', '(add)</button>${teReplaceBtns()}`:""}</div>`;\n  const addg')
+rep('const mp = P.querySelector("#mpaste"); if (mp) mp.onclick = ()=>pasteActions(items.map(i=>i.uid),"add");\n',
+    'const mp = P.querySelector("#mpaste"); if (mp) mp.onclick = ()=>pasteActions(items.map(i=>i.uid),"add");\n  teReplaceWire(P, items);\n')
+rep('const mg = P.querySelector("#mgest"); if (mg) mg.onchange = ()=>{ mSelG = mg.value; renderPanel(); };',
+    'const mg = P.querySelector("#mgest"); if (mg){ mg.onchange = ()=>{ mSelG = mg.value; renderPanel(); }; mg.oncontextmenu = e=>teMultiGestureMenu(e, items, mg.value); }')
+rep('<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button></div>`;', '<button class="tb" id="delg">Remove gesture "${esc(gLabel(it,B.g))}"</button></div>` + teOneRow(L.length);')
+rep('  teColWire(P, uid, B);\n', '  teColWire(P, uid, B);\n  teOneWire(P, it, L);\n')
+rep('P.querySelector("#delg").onclick = ()=>{ setDraft(uid, L2=>{ const i=L2.findIndex(x=>x.g===selG); if(i>=0) L2.splice(i,1); }); toast("Gesture removed","Ctrl+Z = undo"); };',
+    'P.querySelector("#delg").onclick = ()=>teGestureRemove(uid, selG);')
+rep('\n</script>\n</body', '\n' + (_lib / 'action_menu_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
 
 # ---- TE-176: an AUv3 instrument / MIDI plugin strip that was renamed is written (lp_push05.MX_PATCH_TYPES)
 rep('  PluginAudioSource:["gain",', '  PluginAudioSource:["name","gain",')
@@ -2388,6 +2401,32 @@ rep('  PluginMIDISource:["gain",', '  PluginMIDISource:["name","gain",')
 
 # ---- TE-163: duplicate / copy / paste whole mixer strips (lib/strip_copy_page.js; last: it wraps the finished menus)
 rep('\n</script>\n</body', '\n' + (_lib / 'strip_copy_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+rep('\n</script>\n</body', '\n' + (_lib / 'replace_fx_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')   # SW-06: after strip_copy_page (uses teWithMenu)
+
+# ---- SW-10 / SW-11: the filterable action type list; "+ Add action" asks for the kind first (lib/type_list_page.js; last: it wraps renderActions)
+rep('\n</script>\n</body', '\n' + (_lib / 'type_list_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- TE-186: one marquee for every view (lib/marquee_page.js) + the Mixer's use of it
+rep('\n</script>\n</body', '\n' + (_lib / 'marquee_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+rep('\n</script>\n</body', '\n' + (_lib / 'mixer_marquee_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- v0.22.002 top row (lib/toprow_page.js): tooltip delay, Zoom, cancel for a Windows file window
+rep('\n</script>\n</body', '\n' + (_lib / 'toprow_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- TE-195: target and parameter fields with their own entries in the searchable list (lib/target_lists_page.js)
+rep('\n</script>\n</body', '\n' + (_lib / 'target_lists_page.js').read_text(encoding='utf-8') + '\n</script>\n</body')
+
+# ---- TE-205: no change row for something that is gone (lib/mixer_new_page.js teMxGone)
+rep('for (const id in x.p){ if (isDelMx(id) || !MO[id]) continue;', 'for (const id in x.p){ if (isDelMx(id) || !MO[id] || teMxGone(id)) continue;')
+
+# ---- TE-189: Problems entries for parameters a plugin does not have (lib/replace_fx_page.js)
+rep('const probTotal = ()=>probCounts().ghost;', 'const probTotal = ()=>probCounts().ghost + (probCounts().gonepar || 0) + teGoneOther().length;')
+rep('h += sec("ghost") + `<div class="k">Worth a look</div>`', 'h += sec("ghost") + sec("gonepar") + `<div class="k">Worth a look</div>`')
+rep('${k=="onoff" ? "" : `<button class="tb tbs" data-fxall=', '${k=="onoff" || k=="gonepar" ? "" : `<button class="tb tbs" data-fxall=')
+rep('· ${L.length} widget(s)${extra}</div>', '· ${L.length} widget(s)${k=="gonepar" ? teGoneCount() : extra}</div>')
+rep('} else if (op) body = L.map(([u,f])=>row(u, esc(k=="nostate"', '} else if (k=="gonepar"){ if (op) body = L.map(([u,f])=>row(u, teGoneText(itemByUid(u), f))).join("") + teGoneRows(); }\n    else if (op) body = L.map(([u,f])=>row(u, esc(k=="nostate"')
+rep('  if (k=="noaction"){ d = "Touching it', '  if (k=="gonepar"){ d = teGoneText(it, f); b = `<button class="tb tbs" data-fx="ghostpick" data-g="${esc(f.list[0].g)}">Pick a new target →</button>`; }\n  if (k=="noaction"){ d = "Touching it')
+rep('// binding\n  const only = P.querySelector("#ponly");', '// binding\n  teGoneBind(P);\n  const only = P.querySelector("#ponly");')
 
 write_page(here / "editor_core.template.html", out)
 print("ok", len(out))

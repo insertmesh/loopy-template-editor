@@ -135,14 +135,65 @@ sys.stdout.write(chosen or "")
 '''
 
 
+_PICK = {"lock": threading.Lock(), "gen": 0, "procs": set()}   # open Windows file windows, so the page's Cancel can close them
+_PICK_REQ = threading.local()                                    # gen = _PICK["gen"] when this request arrived
+
+
+def cancel_picks():
+    """Close every open Windows file window; a request that has not opened its window yet does not open one."""
+    with _PICK["lock"]:
+        _PICK["gen"] += 1
+        for p in _PICK["procs"]:
+            p.kill()
+
+
 def native_pick(kind, initialdir=None, defaultname=""):
     """Return the path chosen in a native Windows dialog, or '' when cancelled."""
     cmd = [sys.executable, "-c", _DIALOG_CODE, kind, str(initialdir or ""), str(defaultname or "")]
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    with _PICK["lock"]:
+        gen = getattr(_PICK_REQ, "gen", _PICK["gen"])
+        if gen != _PICK["gen"]:
+            return ""
+        r = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _PICK["procs"].add(r)
+    try:
+        out, err = r.communicate(timeout=300)
+    except subprocess.TimeoutExpired:
+        r.kill()
+        r.communicate()
+        raise
+    finally:
+        with _PICK["lock"]:
+            _PICK["procs"].discard(r)
+    if gen != _PICK["gen"]:
+        return ""
     if r.returncode != 0:
-        raise RuntimeError("Windows file dialog failed: " + (r.stderr or "").strip()[-400:])
-    return r.stdout.strip()
+        raise RuntimeError("Windows file dialog failed: " + (err or "").strip()[-400:])
+    return out.strip()
+
+
+# ------------------------------------------------------------------ Zoom: the outer page the browser opens
+# The browser's top-level request gets this frame; the frame asks for the same address and gets the page itself.
+# Scaling the frame zooms everything like the browser's zoom: inside it, pointer positions and sizes need no conversion.
+ZOOM_HTML = r'''<!doctype html>
+<html><head><meta charset="utf-8"><title>Template Editor</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}
+iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;display:block;transform-origin:0 0}</style></head>
+<body><iframe id="te"></iframe>
+<script>
+const TE_ZOOMS=[50,67,75,80,90,100,110,125,150], F=document.getElementById("te");
+function teZoomGet(){ try{ const v=+localStorage.getItem("te_zoom"); return TE_ZOOMS.includes(v)?v:100; }catch(e){ return 100; } }
+function teZoomShow(v){ const z=v/100; F.style.width=(100/z)+"%"; F.style.height=(100/z)+"%"; F.style.transform=z===1?"":"scale("+z+")"; }
+function teZoomSet(v){ try{ localStorage.setItem("te_zoom",v); }catch(e){} teZoomShow(v); }
+window.TE_ZOOMS=TE_ZOOMS;
+F.onload=()=>{ const d=F.contentDocument; document.title=d.title; F.contentWindow.focus();
+  const t=d.querySelector("title"); if(t) new MutationObserver(()=>{ document.title=d.title; }).observe(t,{childList:true}); };
+teZoomShow(teZoomGet());
+F.src="/"+location.search+location.hash;
+</script>
+</body></html>
+'''
 
 
 # ------------------------------------------------------------------ the start page (no project open)
@@ -188,12 +239,18 @@ code{font-family:Consolas,monospace;color:#9cf}
 </div>
 <script>
 function show(t){ const m=document.getElementById("msg"); m.textContent=t; m.style.display=t?"block":"none"; }
+function showPicking(){
+  show("Opening the Windows file picker…");
+  const b=document.createElement("button"); b.className="tb"; b.textContent="Cancel"; b.style.marginLeft="12px";
+  b.onclick=()=>{ b.disabled=true; post("/api/pick_cancel"); };
+  document.getElementById("msg").appendChild(b);
+}
 async function post(url, body){
   const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-TE":"1"},body:JSON.stringify(body||{})});
   return res.json();
 }
 document.getElementById("load").onclick=async()=>{
-  show("Opening the Windows file picker…");
+  showPicking();
   try{
     const r=await post("/api/load",{});
     if(r.ok) location.reload();
@@ -329,37 +386,65 @@ def plugins_tag(path):
 
 
 def plugins_api(what, req):
-    """15_plugin_browser: refresh the library from a real export (the open file or a picked one), or set a
-    maker / display name. Only library files in app\\plugins are written; never a .lpproj."""
+    """15_plugin_browser: capture plugins from a real export (the open file or a picked one), or save a plugin's
+    names and parameters. Only library files in app\\plugins are written; never a .lpproj."""
     with LOCK:
         cur = STATE["path"]
-    if what == "capture":
+    if what == "capture":   # source "open" / "pick" (file picker) / "picked" (the last picked one again)
         if req.get("source") == "open":
             if cur is None:
                 raise lp_core.PushError("No project is open.")
             src = cur
+        elif req.get("source") == "picked":
+            src = STATE.get("plugin_src")
+            if src is None:
+                raise lp_core.PushError("No exported project was opened.")
         else:
             chosen = native_pick("open", str(cur.parent) if cur else None)
             if not chosen:
                 return {"ok": False, "cancelled": True}
-            src = Path(chosen).resolve()
-        r = plugin_lib.capture(src, req.get("label"))
+            src = STATE["plugin_src"] = Path(chosen).resolve()
+        if req.get("list"):   # "New Plugin": what the library does not know; nothing is written
+            return {"ok": True, "source": src.name, "unknown": plugin_lib.unknown(src)}
+        r = plugin_lib.capture(src, req.get("label"), only=req.get("take"))
         return {"ok": True, "source": src.name, **r, "plugins": plugin_lib.page_data(cur) if cur else None}
+    if what == "save":
+        try:
+            plugin_lib.save_entry(req.get("key"), req.get("name"), req.get("maker"), req.get("start"), req.get("params"))
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, "plugins": plugin_lib.page_data(cur) if cur else None}
     if what == "meta":
         try:
             plugin_lib.set_meta(req.get("kind"), req.get("key"), req.get("value"))
         except ValueError as ex:
             return {"ok": False, "error": str(ex)}
         return {"ok": True, "plugins": plugin_lib.page_data(cur) if cur else None}
+    if what == "archive":    # into the Archive (on) or back into the library
+        try:
+            r = plugin_lib.set_archived(req.get("keys"), bool(req.get("on")))
+        except ValueError as ex:
+            return {"ok": False, "error": str(ex)}
+        return {"ok": True, **r, "plugins": plugin_lib.page_data(cur) if cur else None}
     if what == "remove":     # the library belongs to the editor, not to the project: this is immediate, undoable with "restore", changes no .lpproj
         try:
-            r = plugin_lib.remove_entry(req.get("key"))
+            if req.get("discard"):
+                plugin_lib.discard_entry(req.get("key"))
+                r = {}
+            elif req.get("keys"):
+                L = plugin_lib.remove_entries(req.get("keys"))
+                r = {"tokens": [x["token"] for x in L], "name": ", ".join(x["name"] for x in L)}
+            else:
+                r = plugin_lib.remove_entry(req.get("key"))
         except ValueError as ex:
             return {"ok": False, "error": str(ex)}
         return {"ok": True, **r, "plugins": plugin_lib.page_data(cur) if cur else None}
     if what == "restore":
         try:
-            r = plugin_lib.restore_entry(req.get("token"))
+            if req.get("tokens"):   # last removed first: every entry lands where it was
+                r = {"name": ", ".join([plugin_lib.restore_entry(t)["name"] for t in reversed(req["tokens"])][::-1])}
+            else:
+                r = plugin_lib.restore_entry(req.get("token"))
         except ValueError as ex:
             return {"ok": False, "error": str(ex)}
         return {"ok": True, **r, "plugins": plugin_lib.page_data(cur) if cur else None}
@@ -864,6 +949,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(403, b"forbidden", "text/plain")
         if self.path.split("?")[0] in ("/", "/index.html"):
+            if self.headers.get("Sec-Fetch-Dest") == "document":      # the browser's own request: the zoom frame
+                return self._send(200, ZOOM_HTML.encode("utf-8"), "text/html; charset=utf-8")
             try:
                 if STATE["path"] is None:
                     return self._send(200, render_start_page(), "text/html; charset=utf-8")
@@ -924,11 +1011,16 @@ class Handler(BaseHTTPRequestHandler):
         body_in = self.rfile.read(max(0, int(self.headers.get("Content-Length") or 0)))
         if not self._host_ok() or self.headers.get("X-TE") != "1":
             return self._send(403, b"forbidden", "text/plain")
+        _PICK_REQ.gen = _PICK["gen"]
+        if self.path == "/api/pick_cancel":
+            cancel_picks()
+            return self._json({"ok": True})
         if self.path not in ("/api/push", "/api/preview", "/api/save_mockup", "/api/save_version",
                              "/api/load", "/api/load_path", "/api/backup", "/api/save_as", "/api/ctrl_shapes",
                              "/api/globals/list", "/api/globals/read", "/api/globals/all", "/api/globals/pick", "/api/globals/pickdir", "/api/ctrl_csv", "/api/actions_csv",
                              "/api/controllers/menu", "/api/controllers/remove", "/api/controllers/pick", "/api/controllers/add",
-                             "/api/plugins/capture", "/api/plugins/meta", "/api/plugins/remove", "/api/plugins/restore"):
+                             "/api/plugins/capture", "/api/plugins/meta", "/api/plugins/remove", "/api/plugins/restore",
+                             "/api/plugins/archive", "/api/plugins/save"):
             return self._send(404, b"not found", "text/plain")
         try:
             if self.path in ("/api/push", "/api/save_version", "/api/save_as", "/api/save_mockup", "/api/ctrl_shapes"):

@@ -103,7 +103,7 @@ try {
   ck("2.4 where the target gesture already had actions, the moved ones come after them", post.every((p, i) => JSON.stringify(p.lp) === JSON.stringify(pre[i].lp.concat(pre[i].press))) && pre.some(p => p.lp.length && p.press.length));
   ck("2.5 it is a draft; the Press gesture is gone from the widget", mv.every(u => R(`!!E.drafts[${q(u)}] && !draftOf(${q(u)}).some(b=>b.g=='Press')`)));
   ck("2.6 the panel now shows the target gesture", R("mSelG") === TG);
-  ck("2.7 toast names gestures and counts, no numbers", pg.toast().includes("Press → " + TG) && !NUM.test(pg.toast()), pg.toast());
+  ck("2.7 toast names gestures and counts, no numbers", pg.toast().includes("Press → " + R(`gWord(${q(TG)})`)) && !NUM.test(pg.toast()), pg.toast());
   R("undo()");
   ck("2.8 one Ctrl+Z restores everything", state() === sb);
   /* a widget kind that can't have the gesture is left alone and counted (slider has no Long Press) */
@@ -130,7 +130,7 @@ try {
   ck("3.1 Widget tab: head says N widgets on M pages", /widgets on \d+ pages/.test(h));
   ck("3.2 Label shows mixed (N) when the labels differ", labels > 1 ? new RegExp("Label[\\s\\S]{0,80}mixed \\(" + labels + "\\)").test(h) : true, h.slice(h.indexOf("Label") - 20, h.indexOf("Label") + 200));
   ck("3.3 X, Y, W, H are there with mixed (N) where they differ", /data-wf="x"/.test(h) && /data-wf="y"/.test(h) && /data-wf="w"/.test(h) && /data-wf="h"/.test(h) && /mixed \(\d+\)/.test((h.match(/<div class="xywh">[\s\S]*?<\/div><\/div>\s*<div class="k">/) || [h.slice(h.indexOf("xywh"), h.indexOf("xywh") + 900)])[0]));
-  ck("3.4 the colour line shows mixed (N) when colours differ", J(`new Set(${q(three)}.map(u=>colorFor(itemByUid(u)).toLowerCase())).size`) > 1 ? /Widget colour[\s\S]{0,200}mixed \(\d+\)/.test(h) : true);
+  ck("3.4 the colour line shows mixed (N) when colours differ", J(`new Set(${q(three)}.map(u=>colorFor(itemByUid(u)).toLowerCase())).size`) > 1 ? /Widget color[\s\S]{0,200}mixed \(\d+\)/.test(h) : true);
   ck("3.5 no object numbers anywhere in the Widget panel", !NUM.test(visible(h)), visible(h).match(/.{0,30}#\d{3,}.{0,20}/));
   let sb3 = state(), su3 = R("undoS.length");
   R(`wSetField([...sel].map(itemByUid), 'label', 'Same name')`);
@@ -151,9 +151,9 @@ try {
   R(`wSetField([...sel].map(itemByUid), 'label', 'Zed')`);
   ck("3.13 it is applied to those and not to the rotary encoder", three.slice(1).every(u => R(`itemByUid(${q(u)}).label`) === "Zed") && R(`itemByUid(${q(three[0])}).label`) === "");
   R("undo()"); R(`delete E.edits[${q(three[0])}]`);
-  /* clips (kind track): Label = Track name, colour is a colour group */
+  /* clips (kind track): Label = Clip name, colour is a colour group */
   const trk = J(`(()=>{ const o=[]; D.pages.forEach((p,i)=>itemsOf(i).forEach(it=>{ if (it.kind=='track') o.push(it.uid); })); return o.slice(0,3); })()`);
-  if (trk.length >= 2) { h = pick("w", trk); ck("3.14 clips: the field is 'Track name' and the colour group is offered as before", /Track name/.test(h) && /Colour group/.test(h)); }
+  if (trk.length >= 2) { h = pick("w", trk); ck("3.14 clips: the field is 'Clip name' and the colour group is offered as before", /Clip name/.test(h) && /Color group/.test(h)); }
 
   /* ===== 4. the whole thing through the draft flow ===== */
   pick("a", cm); R(`spChangeKind(${group("Toggle", "Color Mute")}, "Color Solo")`);
@@ -163,7 +163,7 @@ try {
   ck("4.1 kind change + gesture move are drafts for their widgets, the label is an edit", nD >= cm.length, nD);
   R("teApplyAll({quiet:true})");
   const C = J("changes().map(c=>c.t+' :: '+c.s)");
-  ck("4.2 the Changes list has the kind change, the gesture move and the new names, by name", C.some(c => /Color Solo/.test(c)) && C.some(c => c.includes(TG)) && C.some(c => /Same name/.test(c)) && !C.some(c => NUM.test(c)), C.slice(0, 4));
+  ck("4.2 the Changes list has the kind change, the gesture move and the new names, by name", C.some(c => /Color Solo/.test(c)) && C.some(c => c.includes(R(`gWord(${q(TG)})`))) && C.some(c => /Same name/.test(c)) && !C.some(c => NUM.test(c)), C.slice(0, 4));
   ck("4.3 the notes survive Apply (Changes list shows them)", C.some(c => /Color Mute.*Color Solo/.test(c)), C.slice(0, 3));
   const payload = J("teBuildPayload()");
   if (outDir) fs.writeFileSync(path.join(outDir, "payload_c.json"), JSON.stringify(payload));

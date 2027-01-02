@@ -1,0 +1,40 @@
+"use strict";
+/* Page side of test_v022_2_g10_widget_colors.py.   usage: node v022_2_g10_harness.js <rendered page.html> <tests dir> */
+const path = require("path");
+const [pageFile, testsDir] = process.argv.slice(2);
+const {makeLoader} = require(path.join(testsDir, "page_stub.js"));
+const g = makeLoader(pageFile)({dom: true, fetch: async () => ({json: async () => ({ok: true})})});
+const R = g.R, J = g.J, q = JSON.stringify;
+function ck(label, cond, extra){ console.log((cond ? "PASS " : "FAIL ") + label); if (!cond && extra !== undefined) console.log("     " + q(extra).slice(0, 900)); }
+R("mode='setup'; tab='w'");
+const all = J(`(()=>{ const w=[], c=[]; D.pages.forEach((p,i)=>itemsOf(i).forEach(it=>{ (it.kind=='track'?c:w).push(it.uid); })); return {w, c}; })()`);
+const w = all.w, c = all.c;
+const panel = uids => { R(`sel = new Set(${q(uids)}); renderPanel()`); return R("document.getElementById('pbody').innerHTML"); };
+const btn = (h, id) => (h.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>[^<]*</button>')) || [""])[0];
+let h = panel([w[0]]);
+ck("one widget: Copy color and Paste color are in the Widget tab", />Copy color</.test(h) && />Paste color</.test(h), h.slice(0, 900));
+ck("Paste color is greyed while no color is copied", /disabled/.test(btn(h, "cpaste")) && !/disabled/.test(btn(h, "ccopyc")), btn(h, "cpaste"));
+R(`setField(${q(w[0])}, {color:'#123456'}); teCopyColor(${q(w[0])})`);
+h = panel([w[1], w[2]]);
+ck("several widgets: both buttons, Paste color on after a copy", />Copy color</.test(h) && !/disabled/.test(btn(h, "cpaste")), btn(h, "cpaste"));
+const before = J(`${q([w[1], w[2]])}.map(u=>colorFor(itemByUid(u)).toLowerCase())`);
+R("tePasteColor([...sel])");
+ck("Paste color sets every selected widget", J(`${q([w[1], w[2]])}.map(u=>colorFor(itemByUid(u)).toLowerCase())`).every(x => x === "#123456"));
+R("undo()");
+ck("one Ctrl+Z brings the colors back", q(J(`${q([w[1], w[2]])}.map(u=>colorFor(itemByUid(u)).toLowerCase())`)) === q(before));
+R(`setField(${q(w[1])}, {color:'#654321'})`);
+h = panel([w[0], w[1]]);
+ck("widgets of different colors: Copy color is greyed", /disabled/.test(btn(h, "ccopyc")), btn(h, "ccopyc"));
+if (c.length >= 2){
+  h = panel([c[0]]);
+  ck("one clip: 'Clip name', Copy color, Paste color", /Clip name/.test(h) && />Copy color</.test(h) && />Paste color</.test(h) && !/Custom color ⚠|not in Loopy/.test(h));
+  h = panel([c[0], c[1]]);
+  ck("several clips: headed 'Clip name', listed as Clip", /Clip name/.test(h) && !/Track name|Track \/ clip/.test(h) && J("KINDNAME.track") === "Clip");
+} else console.log("     no two clips in this project");
+const titles = [];
+R("var __mx = mxMenu; var __L = null; mxMenu = function(e, t, items){ __L = items.map(x=>Array.isArray(x) ? x[0] : x); };");
+const sid = J("mxOrder()[0]");
+R(`stripMenu({preventDefault(){}, clientX:0, clientY:0}, mxOrder()[0])`);
+const L = J("__L");
+ck("mixer strip menu: 'Copy ID', no name copy", L.includes("Copy ID") && !L.some(x => /Copy name|Claude/.test(String(x))), L);
+ck("the strip items of Duplicate / Copy strip still sit before Copy ID", L.indexOf("Duplicate…") >= 0 && L.indexOf("Duplicate…") < L.indexOf("Copy ID"), L);

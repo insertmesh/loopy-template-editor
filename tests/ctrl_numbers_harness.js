@@ -73,6 +73,9 @@ function openFrame(opts){
     URL: {createObjectURL: () => ""}, requestAnimationFrame: f => 0, navigator: {}, getComputedStyle: () => ({})});
   const src = fs.readFileSync(path.join(libDir, "ctrl_v2.js"), "utf8");
   vm.runInContext(src, ctx, {filename: "ctrl_v2.js"});
+  ctx.addEventListener = (t, f) => { if (t === "pointermove" || t === "pointerup") doc.addEventListener(t, f); };   // the shared marquee listens on the window
+  ctx.removeEventListener = (t, f) => { const L = docL[t] || [], i = L.indexOf(f); if (i >= 0) L.splice(i, 1); };
+  vm.runInContext(fs.readFileSync(path.join(libDir, "marquee_page.js"), "utf8"), ctx, {filename: "marquee_page.js"});
   const F = expr => vm.runInContext(expr, ctx);
   return {ctx, F, $, doc, docL, shapeEls, els};
 }
@@ -80,7 +83,7 @@ let fr = openFrame();
 const F = expr => fr.F(expr);
 
 /* 1. marquee over the 4x4 pad grid selects all 16 pads and nothing else */
-const ptr = (type, x, y, extra) => (fr.docL[type] || []).forEach(f => f(Object.assign({button: 0, clientX: x, clientY: y, preventDefault(){},
+const ptr = (type, x, y, extra) => (fr.docL[type] || []).slice().forEach(f => f(Object.assign({button: 0, clientX: x, clientY: y, preventDefault(){},
   target: {id: "", classList: {contains(){ return false; }}, closest: sel => sel === "#ctrlBox" ? {} : null}}, extra || {})));
 ptr("pointerdown", -10, -10); ptr("pointermove", 420, 420); ptr("pointerup", 420, 420);
 ck("marquee selects all 16 pads", F("[...st.sel.c].filter(id=>/^pad_/.test(id)).length") === 16 && F("st.sel.c.size") === 16, F("[...st.sel.c].join()"));

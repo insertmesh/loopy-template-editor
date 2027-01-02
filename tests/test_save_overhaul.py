@@ -137,7 +137,7 @@ try:
     ck("the bad new widget is NOT written", not any(d.get("title") == "N-BAD" for t, d in p1.objs.values()))
     sk = {s["what"]: s for s in r["skipped"]}
     ck("every skipped item is listed, in plain English", len(r["skipped"]) == 6 and all(s["what"] and s["why"] for s in r["skipped"]), json.dumps(names(r))[:300])
-    ck("the skipped colour change names the widget", any("colour of" in k and (O[bad_col][1].get("title") or "") in k for k in sk), json.dumps(names(r))[:200])
+    ck("the skipped colour change names the widget", any("color of" in k and (O[bad_col][1].get("title") or "") in k for k in sk), json.dumps(names(r))[:200])
     ck("an action on a skipped new widget is skipped too, as 'dependent'",
        any(s["kind"] == "dependent" and "N-BAD" in s["what"] and "needs" in s["why"] for s in r["skipped"]))
     ck("a change of a vanished object is a 'gone' note, not an error", any(s["kind"] == "gone" and "99999999" in s["what"] for s in r["skipped"]))
@@ -557,7 +557,7 @@ try:
     p1 = lp_core.read_project(w)
     ck("S61 deleting a colour that is still used: skipped and listed, the colour stays, the rest is written",
        r.get("ok") is True and used_col in p1.objs and p1.objs[lab][1].get("title") == "R8-OK"
-       and any("still referenced" in s["why"] and "colour" in s["what"] for s in r["skipped"]), json.dumps(r.get("skipped"))[:300] + r.get("error", ""))
+       and any("still referenced" in s["why"] and "color" in s["what"] for s in r["skipped"]), json.dumps(r.get("skipped"))[:300] + r.get("error", ""))
     ck("S61 it is no longer a HardStop", r.get("hard") is None)
     invariants("R8 used colour", p1, ref_empty)
     free = []

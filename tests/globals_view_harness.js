@@ -133,10 +133,10 @@ ck("Keep both: goes on, the other profile keeps its mapping", !dlg() && F("st.n"
 F(`st.hold=viewUses(ctrlById("pad_1"))[0]`); F(`askClash([{c:ctrlById("pad_1"), g:"Press"}], ()=>{st.n++})`); fr.$("clashDel").onclick();
 ck("Remove from other profile: that mapping goes, then it goes on", !dlg() && F("st.n") === 2 && F("viewUses(ctrlById('pad_1')).length") === 0);
 F(`binds.push(st.hold); st.changes=st.changes.filter(c=>!(c.kind==="del"&&c.b===st.hold))`);
-ck("another gesture on the same control does not ask", F(`askClash([{c:ctrlById("pad_1"), g:"Long press"}], ()=>{})`) === false && !dlg());
+ck("another gesture on the same control does not ask", F(`askClash([{c:ctrlById("pad_1"), g:"Long Press"}], ()=>{})`) === false && !dlg());
 F(`addMap(ctrlById("pad_1"), "Press", allT["102"], "Press")`);
 ck("the warning toast no longer names a control that the dialog handles", !/WARNING/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
-F(`addMap(ctrlById("pad_1"), "Long press", allT["102"], "Long Press")`);
+F(`addMap(ctrlById("pad_1"), "Long Press", allT["102"], "Long Press")`);
 ck("another gesture on the same control: the warning says so", /another gesture/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
 F(`addMap(ctrlById("pad_2"), "Press", allT["103"], "Press")`);
 ck("a control the profile does not use (pad 2 on the base layer): no warning", !/WARNING/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
@@ -159,7 +159,7 @@ ck("the page marks the widgets of the shown global profile", F(`widgetState(allT
 ck("the side panel says saving changes the profile itself and the old one goes to archive", fr.$("side").innerHTML.includes("changes this profile itself") && fr.$("side").innerHTML.includes("archive"), fr.$("side").innerHTML.slice(0,200));
 /* 8. mapping a global profile: the normal sequence stages edits for a NEW copy */
 const nbG = F("binds.length");
-F(`addMap(ctrlById("pad_1"), "Long press", allT["102"], "Long Press")`);
+F(`addMap(ctrlById("pad_1"), "Long Press", allT["102"], "Long Press")`);
 F(`addMap(ctrlById("pad_4"), "Press", allT["103"], "Press")`);                          // pad 4 already has a read-only Group Mute here
 F(`addMap(ctrlById("knob_2~q0002"), "Turn", allT["105"], "Value")`);
 ck("three mappings added to the global profile", F("binds.length") === nbG + 3);
@@ -207,7 +207,7 @@ pending = {}; fr = openFrame(); F(`st.page=0`); F(`st.prof["${DEV}"]=${JSON.stri
 ck("the picker of a global profile offers the actions, one entry per page / group", F(`gActChoices().map(o=>o.id+"|"+o.subj).join(";")`) === "Scene Activate|0;Scene Activate|1;Undo|;Redo|;Clock Pause|;Group Mute|Group Pads;Group Mute|Group Keys;Group Parameter|Group Pads;Group Parameter|Group Keys;Group Mixer Solo|Group Pads;Group Mixer Solo|Group Keys");
 ck("globWhyNot lets these through; a clip (Track) and texts stay refused", F(`globWhyNot({action:"Undo"})`) === "" && F(`globWhyNot({action:"Group Mute", subj:"Group Pads"})`) === "" && /clip|track|can not/i.test(F(`globWhyNot(allT["106"])`) || F(`globWhyNot({action:"Track Play/Stop"})`)));
 const nb12 = F("binds.length");
-F(`addMap(ctrlById("pad_2"), "Press", pickAct("Group Mute|Group Pads"), "Press"); addMap(ctrlById("pad_4"), "Long press", pickAct("Undo|"), "Press"); addMap(ctrlById("knob_2~q0002"), "Press", pickAct("Scene Activate|1"), "Press"); flush()`);
+F(`addMap(ctrlById("pad_2"), "Press", pickAct("Group Mute|Group Pads"), "Press"); addMap(ctrlById("pad_4"), "Long Press", pickAct("Undo|"), "Press"); addMap(ctrlById("knob_2~q0002"), "Press", pickAct("Scene Activate|1"), "Press"); flush()`);
 g1 = lastStage().g;
 const mkEd = t => (g1.edits.find(e => e.trig === t) || {}).actions;
 ck("staged as {make:action,id,subj}: group, no subject, scene index", J12(mkEd("90257f#0001") || mkEd("90257f")) .includes('"make":"action","id":"Group Mute","subj":"Group Pads"') && g1.edits.some(e => J12(e.actions).includes('"id":"Undo","subj":""')) && g1.edits.some(e => J12(e.actions).includes('"id":"Scene Activate","subj":"1"')), JSON.stringify(g1.edits));
@@ -230,7 +230,7 @@ ck("a profile with unapplied edits is refused shortly, nothing is lost", F(`GP.i
 /* 14. blue / green */
 fr = openFrame(); F(`st.page=0; renderAll()`);
 ck("a control mapped in a global profile only is blue (gl-only), in both kinds gl-both", F(`ctrlState(ctrlById("pad_1")).kind`) === "gl-only");
-F(`st.prof["${DEV}"]="P"; addMap(ctrlById("pad_1"), "Long press", allT["102"], "Long Press"); renderAll()`);
+F(`st.prof["${DEV}"]="P"; addMap(ctrlById("pad_1"), "Long Press", allT["102"], "Long Press"); renderAll()`);
 ck("the same control in a project profile as well: both colours (gl-both)", F(`ctrlState(ctrlById("pad_1")).kind`) === "gl-both");
 /* 15. clips in a global profile (Track Play/Stop "<page>:<n>"; other clip actions read-only) */
 LAYOUT[1].items.push(it("track", 207, "Clip B", "Track", 1, 0));
@@ -245,7 +245,7 @@ F(`addMap(ctrlById("pad_3"), "Press", allT["106"], "Press"); flush()`);
 g1 = lastStage().g;
 ck("a click on a clip stages {make:clip,pos:[Track,page,n]} (no widget action)", JSON.stringify(g1.edits.find(e => e.trig === "90267f").actions) === '[{"make":"clip","pos":["Track",0,0]}]', JSON.stringify(g1.edits));
 ck("... and the new row says Track Play/Stop with Subject 0:0", F(`(()=>{ const a=binds.filter(b=>b.glob&&b.trig==="90267f")[0].actions[0]; return a.id==="Track Play/Stop" && a._g==null && a.targets[0].id===106; })()`));
-ck("another gesture than Press is refused with a reason", F(`addMap(ctrlById("pad_4"), "Long press", allT["106"], "Long Press")`) === null && /Press only/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
+ck("another gesture than Press is refused with a reason", F(`addMap(ctrlById("pad_4"), "Long Press", allT["106"], "Long Press")`) === null && /Press only/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
 F(`st.edit={b:ctrlState(ctrlById("pad_1")).mine[0]}; finishEdit({target:allT["207"]}); flush()`);
 g1 = lastStage().g;
 ck("re-targeting a clip changes only its position (keep + pos)", JSON.stringify(g1.edits.find(e => e.trig === "90247f").actions) === '[{"keep":0,"pos":["Track",1,0]}]', JSON.stringify(g1.edits));

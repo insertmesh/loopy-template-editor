@@ -4,6 +4,112 @@ Format: Keep a Changelog (keepachangelog.com). Versions: vX.YY, pushes between v
 
 ## [Unreleased]
 
+## [v0.23] - 2027-01-02
+
+### Added
+
+- Mixer: "Copy effect" and "Paste effect" for one or several effects, in the menus and the Mixer panel. A pasted effect is an independent copy with the same settings, added at the end of its row or into the row you paste it in.
+- Find & replace, Target / Send: "Target strip" moves a send to another strip of the same kind (color, bus, input or instrument) and keeps its bus; "Send" changes the bus.
+- Right-click: delete, remove or switch several selected strips, sends, effects or links; "Turn off" / "Turn on" for a MIDI destination; "Rename…" for a strip.
+- Plugins view: the effect menu has "Turn off" / "Turn on" and "Move up" / "Move down", and for several selected effects "All → pre-fader", "All → post-fader" and "Remove all".
+- A widget without actions has a paste button in the Actions tab.
+- "Zoom" in the top row scales the whole editor from 50 % to 150 % and is remembered on the computer.
+- Every list of action types has a filter box, with the most used types on top and keyboard control.
+- Actions tab: "Copy all actions" and "Remove all actions" for one widget, "Replace the same gestures" and "Replace all actions" for several.
+- Right-click a gesture to copy, paste, duplicate or remove its actions, or to remove the gesture.
+- "Replace with…" swaps the plugin of one or several effects, in the Mixer and in the Plugins view.
+- Mixer panel: buttons to duplicate, copy and paste strips and to paste effects and sends. Right-click several strips for "Mute all", "Unmute all" and "Solo off".
+- Plugins view: "Chains" has a search box for plugin and strip names.
+- Widget tab: "Copy color" and "Paste color".
+- Every message that waits for a Windows file window has a "Cancel" button that closes the window.
+- Action options show their choices by name, for example "Enable exclusively" in "Select Controller Profile", instead of code numbers.
+- Delay and quantization on every action that has them, with a custom quantization length, also in Find & replace and for several widgets.
+- The target list can be searched and is sorted under Bus, Input, Color and Multiple places. Each plugin shows its letter and where it sits.
+- The parameter list shows every parameter of a plugin found in the project: named ones alphabetically, then the others by number.
+- An action without a target or without a parameter is listed under "Problems".
+- Find & replace, Target: every single effect can be picked when a plugin is there more than once ("… A", "… B"), so one copy can be swapped for another.
+- Find & replace, Target: a Color target has the card's second list ("Audio + MIDI part" / "Audio part only"), and "Clip left", "Clip right", "Clip above" and "Clip below" are targets.
+- Plugins view: the tab "Archive" holds plugins you don't use now. An archived plugin keeps its information and its place in the project, but is no longer offered as a new one. "Put into library" brings it back.
+- The options of "Adjust Beats Per Bar", "Start New Project", "Load Project", "Toggle Sequence" and "Copy Page" can be set in the editor.
+- Targets: last tapped and selected clip or color, next empty clip (also for one color), next and last selected color, and the on-screen MIDI keyboard, on the action card and in "Find & replace".
+- Problems: "Missing parameter" lists actions that move a parameter their plugin does not have, with a link to each.
+- Plugins view: "New Plugin" adds a plugin from the open project or an exported one, with its parameters imported.
+- Plugins view: import, view and name a plugin's parameters and choose whether positions start at 0 or 1. The names show everywhere the editor shows that parameter.
+- Plugins view: newly captured plugins carry a green "New" until they are edited and saved once.
+- Plugins view: select several plugins in Library and Archive (drag a box, Ctrl or Shift+click), then archive or remove them with one Undo.
+
+### Changed
+
+- One spelling, "Color" (Loopy Pro's own word), in all texts of the editor and the guide.
+- Actions start collapsed to one line, also the shared ones of several widgets. An action you add or open stays open while the page is open.
+- A gesture added with "＋ gesture…" opens its new action, and a new action is scrolled into view.
+- Long strip and effect names in the mixer are shortened in the middle, so the letter or last word stays readable.
+- Larger or clearer small controls: add and eye buttons in the mixer, send numbers, effects that are off, action card buttons, selection counts and the palette names.
+- Messages appear at the bottom centre, above the bottom bar.
+- The palette hint is now the tooltip of its entries.
+- The "Recent…" list shows the file name first.
+- The MIDI tab shows each mapping on two lines: the control, then the gesture and the profile.
+- The "Add effect" lists have a filter box.
+- The Plugins search also filters the instruments, and library rows that read the same are told apart.
+- "Replace…" in "Find & replace" is greyed out while no row is ticked.
+- Controllers view: the message line no longer moves the view, "Esc" leaves "Map", widgets with the same name are told apart in messages, and narrow windows keep "Close" and the export button at the top right.
+- Narrow windows: the tabs of the side panel fit on one line.
+- The keyboard focus stays on a field after the panel redraws.
+- The balance in the mixer panel is shown with two decimals.
+- The same function now has the same name everywhere: "Apply to draft", "Remove all actions", "mapping" (not "binding"), "Duplicate this page", "Make independent copy", "Move up" / "Move down", "＋ New color…", "＋ New bus", "Turn off" / "Turn on", "Show button in layout" / "Hide button in layout", "Select all" / "Select none", "Ctrl+Z = undo".
+- The tooltip of a widget says what its actions do in words.
+- "Copy controller mappings" replaces the entry that named two controllers.
+- Plugins library: the column is called "Used in this file".
+- "Marquee select" works the same on the widget page, in the Mixer, in the Plugins view and in the Controllers view. The top row stays usable in the Plugins view.
+- "Add action" and a new gesture ask for the action type first; Escape adds nothing.
+- The widget tooltip appears after resting on a widget for one second.
+- "Find & replace": name and parameter fields start on "contains".
+- Same function, same name: "Discard not applied", "Remove from this strip", "Duplicate…" for profiles, "Export mappings (CSV)…", "Double Tap" and "Long Press". Saved files are unchanged by this.
+- Several selected clips are headed "Clip name" instead of "Track name".
+- Extra gestures are listed under one heading, "Other gestures".
+- A folded action reads like a sentence, for example "Assign Turnado A: Dry/Wet to 0, over 2 beats". The place is in its tooltip.
+- A new target keeps the parameter only if the new plugin has it. A new parameter action starts without a parameter.
+- Find & replace and "Fix all" use the same names, lists and search boxes as the action cards.
+- "Send moves" starts on "B · actions follow the bus": a pasted send action keeps its bus.
+- A clip that gets another color keeps the bus of its send actions.
+- Plugins view: the right side hides when nothing is selected and closes with ✕ or Esc. Typed changes are kept.
+- Plugins view: a plugin's name and maker are changed with "Edit" and "Save to library". The capture buttons are called "Capture from this project" and "Open exported project".
+
+### Removed
+
+- Usage counts in the gesture list and the action notes.
+- Developer and test notes, internal file and database names, and object numbers in the Changes list.
+- Help paragraphs in the Mixer, Widget, Actions, Controllers and Plugins panels. Shortcuts and facts are in the guide.
+- The "Inventory notes" block, which repeated the Problems tab.
+- Notes about untested or unknown actions, gestures, settings and colors. Warnings about real mistakes in a project stay.
+- The right-click entries that copied names and full info; "Copy ID" stays.
+- The "State" column of the plugin library.
+- Options Loopy does not show: "Slot", "MonitorThrough", "Takeover", "Use Default Settings" and "Context".
+- "double" in "Set Master Length" and three play group targets, because their spelling in the file is not known.
+
+### Fixed
+
+- Changing the target of a send action in the Actions tab keeps the send on the same bus; where the new target has no send to that bus, the send is empty and has to be picked again.
+- Texts that pointed to a ↶ button in the Changes list now name the ✕ button.
+- "AUv3" and "MIDI" keep their capitals in delete entries.
+- The guide matches the current buttons and warnings.
+- "Copy target" no longer doubles the word for the kind of target and names where an effect really sits.
+- The MIDI channel field in actions is no longer too narrow.
+- "Mute position" of an existing hardware input or instrument is saved, and changing it no longer stops the strip's other changes from being saved.
+- "Mute position", "Monitor on" and "Input gain" set on a newly added instrument are saved.
+- Mute and Unmute were swapped for buses and audio sources.
+- A color's send shows the name of its bus, and moving, deleting, pasting and Find & replace include it.
+- "halve" in "Set Master Length" is saved correctly.
+- A stored target that is missing from a list stays selected.
+- Find & replace: a plugin with only one copy, on another strip, can be targeted without adding it to the strip.
+- Find & replace: a send of a deleted target is no longer matched by its slot number; it has to be picked.
+- Find & replace: changing a controller profile target updates the switched-off list as the action card does, and a whole list of clips can become one target.
+- "Replace with…" on a deleted strip: a controller mapping with several targets no longer keeps its old send number in the saved file.
+- Effects can be added to or pasted on a color made in the same draft, and they are saved.
+- Switching an effect and then removing it from every strip can be saved.
+- Gain, mute, solo, balance, color volume and sends of a color made in the current draft are shown and saved.
+- An instrument added with "Add to the mixer" is written when you save.
+
 ## [v0.22] - 2026-12-31
 
 ### Added

@@ -116,7 +116,7 @@ try:
     # ------------------------------------------------------------ 2 / 4 CSV words
     print("2) mute words in the CSV, 4) timing words in the CSV")
     ck("mute words: 0 Toggle mute, 1 Unmute, 2 Mute, 3 Mute on/off", [decode_actions.mute_word("Mute", {"Type": c}) for c in range(4)] == ["Toggle mute", "Unmute", "Mute", "Mute on/off"])
-    ck("the other mute actions and the older 'Action' key read the same", decode_actions.mute_word("Audio Bus Mute", {"Action": 1}) == "Unmute" and decode_actions.mute_word("Group Mute", {"Type": 2}) == "Mute")
+    ck("buses store it the other way round; the older 'Action' key reads the same", decode_actions.mute_word("Audio Bus Mute", {"Action": 1}) == "Mute" and decode_actions.mute_word("Group Mute", {"Type": 2}) == "Mute")
     ck("no word for another action or an unknown code", decode_actions.mute_word("Trigger Widget", {"Type": 1}) == "" and decode_actions.mute_word("Mute", {"Type": 9}) == "")
     ck("the actions CSV names the direction", "Unmute" in actions_csv._action_words("Mute", {"Type": 1}) and "Mute" in actions_csv._action_words("Mute", {"Type": 2}))
     ck("the controllers CSV names the direction", "Unmute" in ctrl_csv._action_words({"id": "Group Mute", "wa": "", "params": {"Type": 1}}))

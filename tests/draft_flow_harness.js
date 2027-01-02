@@ -279,7 +279,7 @@ const norm = o => JSON.stringify(o, (k, v) => (v && typeof v == "object" && !Arr
   // the page may not name a controller model / a widget kind in generic wording of the new flow
   const src = fs.readFileSync(path.join(outDir, "draft_flow_page.js"), "utf8");
   ck("G4 the new flow's own wording is general: no 'pad', no controller model name", !/\bpads?\b/i.test(src.replace(/\/\*[\s\S]*?\*\//g, "")) && !/APC|MPD|nano|Launchpad|Circuit/i.test(src));
-  ck("G5 top bar (build 5, Part C): Changes, Apply to draft (N), Cancel draft and the three save buttons are in the second row of the top bar (visible on every page and view), in that order", /<div id="top">[\s\S]*?<div id="tbr2">[\s\S]*?id="chgbtn"[\s\S]*?id="teapply"[\s\S]*?id="tecancel"[\s\S]*?id="apply"[\s\S]*?id="tesavever"[\s\S]*?id="btnsaveas"[\s\S]*?<div id="main">/.test(fs.readFileSync(pageFile, "utf8")));
+  ck("G5 top bar (build 5, Part C): Changes, Apply to draft (N), Discard not applied and the three save buttons are in the second row of the top bar (visible on every page and view), in that order", /<div id="top">[\s\S]*?<div id="tbr2">[\s\S]*?id="chgbtn"[\s\S]*?id="teapply"[\s\S]*?id="tecancel"[\s\S]*?id="apply"[\s\S]*?id="tesavever"[\s\S]*?id="btnsaveas"[\s\S]*?<div id="main">/.test(fs.readFileSync(pageFile, "utf8")));
 
   /* ===== H. local Apply buttons, hardware drafts, new items, save points, library ===== */
   pg = loadPage(); ({R, J} = pg);

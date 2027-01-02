@@ -27,7 +27,7 @@ function view(){
   const g = fresh(), o = {};
   o.strips = g.j("mxOrder().map(i => [mo(i).t, mxName(i)])");
   o.targets = g.j("frTargets().map(t => [t.g, t.label])");
-  o.actions = g.j("all().map(it => draftOf(it.uid).map(b => [b.g, b.a.map(a => { const x = teSumInfo(a); return [a.act, x.text, x.full, x.ghost, isTested(it.kind, b.g, a.act)]; })]))");
+  o.actions = g.j("all().map(it => draftOf(it.uid).map(b => [b.g, b.a.map(a => { const x = teSumInfo(a); return [a.act, x.text, x.full, x.ghost]; })]))");
   o.pageActions = g.j("ACT.page.map(x => [x.type, teActSum(x.a)])");
   o.problems = g.j("[probCounts(), ghostGroups(false).map(x => [x.title, x.acts.length])]");
   o.find = ["colorgroup", "send", "bus", "input", "instrument", "effect", "midiplugin", "clip", "page", "widget"].map(k => {

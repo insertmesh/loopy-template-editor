@@ -1,5 +1,5 @@
-r"""2026-12-15 save audit test. Run: py -3 -I -X utf8 test_save_audit.py [project.lpproj]
-Default source: tests\samples\TE_Demo.lpproj. Everything works on temp copies; the source and the real controller files are never changed.
+r"""2026-12-15 save audit test. Run: py -3 -I -X utf8 test_save_audit.py
+Source: tests\samples\TE_Demo.lpproj. Everything works on temp copies; the source and the real controller files are never changed.
 
 S1  value of the wrong kind in one edit (a name that is not text) is skipped and listed, it does not stop the save at the final check
 S2  feedback switch of a button is written (on = feedbackMode 1, off = key removed) and read back
@@ -29,7 +29,7 @@ import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 import save_resilient  # noqa: E402
 
-SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "samples" / "TE_Demo.lpproj"
+SOURCE = HERE / "samples" / "TE_Demo.lpproj"   # a path on the command line is ignored
 if not SOURCE.exists():
     print("skipped: samples not in repo (" + SOURCE.name + ")")
     sys.exit(0)

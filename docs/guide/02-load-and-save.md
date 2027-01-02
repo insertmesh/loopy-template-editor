@@ -37,12 +37,12 @@ Every page and view works the same way:
 
 **edit → Apply to draft → Changes list → Save project / Save new version / Save as new project**
 
-1. **Edit** anything: move or resize a widget, rename a page, change an action, a colour or a mixer setting, a controller shape or a MIDI number. You see the edit on screen at once.
+1. **Edit** anything: move or resize a widget, rename a page, change an action, a color or a mixer setting, a controller shape or a MIDI number. You see the edit on screen at once.
 2. **Apply to draft (N)** in the top row moves everything you did since the last apply into the **Changes** list. N is the number of edits that are not applied yet. The button is in the top row on every page and view (layout, mixer, plugins, controllers, find & replace). The small **Apply** buttons inside a panel (for example on an action draft) do the same for their own part.
 3. The **Changes** tab (on the right) lists what is applied, grouped by page, with the time of the apply. Global profiles are marked **applies to all projects**: they are written to their own files, not to your project. Controller shapes and MIDI values are also written to the editor's controller files, not to your project.
 4. **Save** the project (see below). Edits that are not applied yet are applied automatically at a save, and the save window lists them separately, so nothing is saved unseen and nothing is left out.
 
-**Cancel draft** (next to Apply to draft, active at the same time) drops everything that is not applied yet, on every page (an open Controllers page is redrawn); **Ctrl+Z** brings it back.
+**Discard not applied** (next to Apply to draft, active at the same time) drops everything that is not applied yet, on every page (an open Controllers page is redrawn); **Ctrl+Z** brings it back.
 
 Undo and redo (**Ctrl+Z** / **Ctrl+Y**) work across applies. **Discard all** drops every change.
 
@@ -58,7 +58,7 @@ The editor keeps your working edits, the applied changes and their times as an a
 A session saved with the old **Save session** button is offered once for the project you open (**Load it** / **Not now** / **Delete it**). If you say "Not now" it stays in this browser and the Changes tab shows **Old saved session…**.
 
 ### Things that have no real id until the save
-New pages, colours, clips, widgets and plugins get their real id when you save. Edits on them (rename, move, actions, colour) work like any other edit. One thing needs a save first: mapping a controller to a new widget or page. The editor says so at that place.
+New pages, colors, clips, widgets and plugins get their real id when you save. Edits on them (rename, move, actions, color) work like any other edit. One thing needs a save first: mapping a controller to a new widget or page. The editor says so at that place.
 
 ## Save project
 

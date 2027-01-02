@@ -13,15 +13,28 @@ const teMxViaCreate = o => !!o && (TE_MX_KINDS.includes(o.t) || (!!o.dupOf && TE
 function teMxStripWritten(id){   // a new strip that the save makes (an instrument / MIDI plugin needs a plugin to be made from)
   const o = teMxAdd()[id]; if (!o || !TE_STRIP_KINDS.includes(o.t) || isDelMx(id)) return false;
   if (teMxViaCreate(o)) return true;
-  if (!o.lib && !o.copyOf) return false;
+  if (o.t === "PluginAudioSource" ? !teInstSrc(o) : !o.lib && !o.copyOf) return false;
   if (o.t !== "PluginMIDISource") return true;
   const d = (o.dest || []).map(k=>teMxAdd()[k]).find(Boolean); return !!d && (!d.group || !!MO[d.group] || teMxNewColour(d.group));
+}
+/* what a new instrument is made from: the library entry or the strip it was given, else (added with "Add to the mixer", which names only the
+   plugin) an instance of that plugin in the file whose state can be read */
+function teInstSrc(o){
+  if (o.lib || o.copyOf) return {lib: o.lib, copyOf: o.copyOf};
+  const used = (window.LP_PLUGINS || {}).used || {};
+  const src = o.comp && Object.keys(MO).find(id => MO[id].t === "PluginAudioSource" && MO[id].comp === o.comp && (used[id] || {}).ok !== false);
+  return src ? {copyOf: src} : null;
+}
+function teInstFrom(obj){
+  const s = teInstSrc(obj); if (!s || !s.copyOf) return;
+  obj.copyOf = s.copyOf;
+  ["monitor", "inputGain", "muteAtInput"].forEach(k => { if (MO[s.copyOf][k] !== undefined) obj[k] = MO[s.copyOf][k]; });
 }
 const teMxNewColour = id => (E.newColours || []).some(c=>String(c.uid) === String(id));
 function teMxIsNewStrip(id){ return teMxStripWritten(id) && teMxAdd()[id].t !== "PluginMIDISource"; }   // one that takes effects and sends
 function teMxFxOk(f){ return MO[f] ? !isDelMx(f) : !!teMxAdd()[f] && !!mxSrcOf(f); }
 function teMxStripOk(id){   // an existing strip the writer can attach a send to, or a new bus / input
-  if (teMxIsNewStrip(id)) return true;
+  if (teMxIsNewStrip(id) || teMxNewColour(id)) return !isDelMx(id);
   const o = MO[id]; return !!o && !isDelMx(id) && !!o.sends && ["Group", "AudioBus", "HardwareAudioSource", "PluginAudioSource"].includes(o.t);
 }
 function teMxBusOk(id){ if (teMxIsNewStrip(id)) return teMxAdd()[id].t === "AudioBus"; const o = MO[id]; return !!o && o.t === "AudioBus" && !isDelMx(id); }
@@ -52,6 +65,14 @@ function teMxLists(id){
 /* what a new strip was given besides its lists. `base` = what it is made from: only what differs from it is sent, the destinations always
    (a destination that was deleted must not stay in the copied row) */
 const TE_SET_KEYS = ["gain", "balance", "muted", "solo", "hidden", "monitor", "inputGain", "muteAtInput"];
+/* Mute position is a writable field of an existing input / instrument */
+["HardwareAudioSource", "PluginAudioSource"].forEach(t=>MX_PATCH_TYPES[t].push("muteAtInput"));
+/* a new instrument keeps its source row's values, except for those changed on the new strip itself (own_<key>) */
+const TE_OWN_KEYS = ["monitor", "inputGain", "muteAtInput"];
+(function(){
+  const _put = mxPut;
+  mxPut = function(id, patch){ _put.apply(this, arguments); const a = teMxAdd()[id]; if (a) TE_OWN_KEYS.forEach(k=>{ if (k in patch) a["own_" + k] = true; }); };
+})();
 function teMxSet(o, base){
   const set = {}, live = L => (L || []).filter(x => teMxNewColour(x) || (!!mo(x) && !isDelMx(x)));
   if (o.name && o.name !== base.name) set.name = String(o.name);
@@ -126,7 +147,7 @@ function teMxNewParts(){
     const entry = {type: "AudioBusSend", uid: teMxUid(sid), json: j};
     if (o.dupOf){ entry.copy = {from: Number(o.dupOf)}; if (!o.amount) j.amount = 0; }
     out.create.push(entry);
-    if (!add[own]) out.refs.push({id: Number(own), key: "sends", op: "append", ref: ["AudioBusSend", teMxUid(sid)]});   // a new strip: its lists hold it
+    if (!add[own] && !teMxNewColour(own)) out.refs.push({id: Number(own), key: "sends", op: "append", ref: ["AudioBusSend", teMxUid(sid)]});   // a new strip or color: its lists hold it
     out.sends.add(sid);
   });
   return out;
@@ -155,6 +176,8 @@ function teMxRewrite(v, ids){
   buildPushPayload = function(){
     const P = _p.apply(this, arguments);
     P.orphanTriggers = true;   // TE-116: every save removes on-screen triggers of widgets that no longer exist (not a change of its own)
+    (P.create || []).forEach(c=>{ if (c.type !== "Group" || !teMxNewColour(c.uid)) return;   // TE-204: the effects and sends of a new color
+      const L = teMxLists(c.uid); if (Object.keys(L).length) c.lists = L; });
     const N = teMxNewParts();
     if (N.create.length || N.refs.length){
       const ids = [...N.ids];
@@ -194,10 +217,11 @@ function teMxRewrite(v, ids){
         return;
       }
       if (teMxViaCreate(s)){ delete A.add[id]; return; }
+      if (o.t === "PluginAudioSource" && !o.lib && !o.copyOf) o.copyOf = teInstSrc(s).copyOf;
       o.targets = o.targets && (s.targets || []).filter(g=>(!!MO[g] && !isDelMx(g)) || teMxNewColour(g));
       if (o.dest && o.dest.kind === "group") o.dest.target = String(o.dest.target);
-      const set = teMxSet(mo(id), {name: teMxPlainName(s), gain: 1, balance: 0, muted: false, solo: false}); ["targets", "monitorThrough", "outputs", "hidden"].forEach(k=>delete set[k]);
-      ["monitor", "inputGain", "muteAtInput"].forEach(k=>delete set[k]);
+      const set = teMxSet(mo(id), {name: teMxPlainName(s), muted: false, solo: false}); ["targets", "monitorThrough", "outputs", "hidden"].forEach(k=>delete set[k]);
+      TE_OWN_KEYS.forEach(k=>{ if (!s["own_" + k]) delete set[k]; });
       if (Object.keys(set).length) o.set = set;
       const L = teMxLists(id); if (Object.keys(L).length) o.lists = L;
     });
@@ -228,7 +252,25 @@ function teMxSendsAppendOnly(id){
 /* the name a new plugin strip has when nobody renamed it (the save writes a name only when it is another one) */
 function teMxPlainName(s){
   if (s.lib){ const e = ((window.LP_PLUGINS || {}).entries || []).find(e=>e.key === s.lib); return e ? e.name : s.name; }
-  const src = s.copyOf && (MO[s.copyOf] || teMxAdd()[s.copyOf]); return src ? src.name : s.name;
+  const from = s.t === "PluginAudioSource" ? (teInstSrc(s) || {}).copyOf : s.copyOf, src = from && (MO[from] || teMxAdd()[from]); return src ? src.name : s.name;
+}
+
+/* TE-204: a new effect or send that is taken back also leaves the rows of a new color */
+(function(){
+  const _r = mxRevertIn;
+  mxRevertIn = function(uid){
+    const fresh = !!teMxAdd()[uid];
+    const out = _r.apply(this, arguments);
+    if (fresh) (E.newColours || []).forEach(c=>["pre", "post", "sends"].forEach(k=>{ if (c[k]) c[k] = c[k].filter(i=>String(i) !== String(uid)); }));
+    return out;
+  };
+})();
+
+/* TE-205: an effect that is on no strip any more, or a send Save deletes, is gone: earlier changes to it are dropped */
+function teMxGone(id){
+  const o = MO[id]; if (!o) return false;
+  if (o.t === "Effect") return !!(o.owners || []).length && !fxOwners(id).length;
+  return o.t === "AudioBusSend" && teDelSends().has(id);
 }
 
 /* Changes list: a new hardware input says what it is */
@@ -247,7 +289,7 @@ function teMxPlainName(s){
    the payload, and "Send N": when a send goes (or comes back) the actions on the later sends of that strip are renumbered in the
    same undo step, so they still reach the same bus. */
 const TE_DEL_KINDS = ["AudioBus", "HardwareAudioSource", "PluginAudioSource", "PluginMIDISource", "GroupMIDISource", "CoreMIDISource", "KeyboardMIDISource"];
-const TE_DEL_REQUIRED = {AudioBus: "bus", HardwareAudioSource: "input", GroupMIDISource: "MIDI colour", CoreMIDISource: "MIDI device", KeyboardMIDISource: "on-screen keyboard"};
+const TE_DEL_REQUIRED = {AudioBus: "bus", HardwareAudioSource: "input", GroupMIDISource: "MIDI color", CoreMIDISource: "MIDI device", KeyboardMIDISource: "on-screen keyboard"};
 const TE_DEL_PLUGIN = ["PluginAudioSource", "PluginMIDISource"];
 const teAu = v => String(v == null ? "" : v).replace(/^#/, "");
 function teDelWhy(id){   // "" = Save can delete it
@@ -356,16 +398,16 @@ function teFileMap(){
   return teRnMap(from, to);
 }
 function teRnAct(a, M){   // -> [a] as it is, or the renumbered copy (two or more when its targets need different numbers)
-  const par = a.p && typeof a.p.Parameter === "string" ? a.p.Parameter.match(/^Send (\d+)$/) : null;
+  const par = a.p ? teSendOf(a.p.Parameter) : null;   // "Send N#id": the row keeps its id when its slot moves up
   const toks = String(a.subj == null ? "" : a.subj).split(",").map(t => t.trim()).filter(Boolean), groups = new Map();
   let changed = false;
   toks.forEach(tok => {
     const m = tok.match(/^((?:Group )?#([A-Za-z0-9_]+))(?::(.*))?$/), map = m && M[m[2]];
     let key = "", t = tok;
     if (map){
-      const suf = (m[3] || "").match(/^Send (\d+)$/);
-      if (suf){ if (map[suf[1]]){ t = m[1] + ":Send " + map[suf[1]]; changed = true; } }
-      else if (par && map[par[1]]){ key = "Send " + map[par[1]]; changed = true; }
+      const suf = teSendOf(m[3]);
+      if (suf){ if (map[suf.n]){ t = m[1] + ":Send " + map[suf.n] + (suf.id ? "#" + suf.id : ""); changed = true; } }
+      else if (par && map[par.n]){ key = "Send " + map[par.n] + (par.id ? "#" + par.id : ""); changed = true; }
     }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(t);
@@ -417,7 +459,7 @@ function teRnView(){
     if (x._p0 === undefined) x._p0 = x.params || null;
     const k = hwBaseKey(b) + "\u0000" + x.j, e = (E.hwd || {})[k] || (E.hw || {})[k];
     let p = x._p0;
-    if (e && e.par) p = Object.assign({}, p, {Parameter: e.par});
+    if (e && e.par !== undefined) p = Object.assign({}, p, {Parameter: e.par});
     else if (p) p = teRnAct({subj: x.subj, p: p}, M)[0].p;
     if (p) x.params = p;
   }));

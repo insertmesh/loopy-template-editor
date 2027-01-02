@@ -28,8 +28,8 @@ const list = () => { const h = html(), i = h.indexOf('<select id="maddg">'); if 
   const seg = h.slice(i, h.indexOf("</select>", i)), o = {};
   let group = ""; for (const m of seg.matchAll(/<optgroup label="([^"]*)">|<option value="([^"]+)">([^<]*)<\/option>/g)){ if (m[1] !== undefined) group = m[1]; else o[m[2]] = {group, text: m[3]}; }
   return o; };
-const pick = v => { const s = g.els["q:#maddg"]; s.value = v; s.onchange(); };
-const added = (u, gs) => J(`(() => { const b = draftOf(${q(u)}).find(b => b.g === ${q(gs)}); return !!b && b.a.length === 1 && b.a[0].act === defaultAction(itemByUid(${q(u)}).kind, ${q(gs)}).act; })()`);
+const pick = v => { const s = g.els["q:#maddg"]; s.value = v; s.onchange(); if (R("!!TE_TL")) R('TE_TL.pick("Play/Stop")'); };   // SW-11: then the action type
+const added = (u, gs) => J(`(() => { const b = draftOf(${q(u)}).find(b => b.g === ${q(gs)}); return !!b && b.a.length === 1 && b.a[0].act === makeActionR(RA.find(x => x.name === "Play/Stop")).act; })()`);
 const single = u => J(`(() => { const it = itemByUid(${q(u)}); return gestureList(it, []).flatMap(x => x.opts.map(o => [o.g, x.label])); })()`);
 const final = new Set();
 const keep = uids => uids.forEach(u => final.add(u));
@@ -44,7 +44,7 @@ const keep = uids => uids.forEach(u => final.add(u));
   ck("same type: no counts from the file and no 'valid on'", !Object.values(L).some(o => /in your file|valid on/.test(o.text)), Object.values(L).map(o => o.text).filter(t => /file|valid/.test(t)).slice(0, 5));
   const n = R("undoS.length"), before = u.map(bindings);
   pick("Release");
-  ck("same type: every widget gets the gesture with its kind's default action", u.every(x => added(x, "Release")));
+  ck("same type: every widget gets the gesture with the chosen action type", u.every(x => added(x, "Release")));
   ck("same type: what was there stays", q(bindings(u[0])[0]) === q(before[0][0]));
   ck("same type: the gesture is the selected one and its shared card shows", R("mSelG") === "Release" && /<option value="Release" selected>[^<]*on 3 of 3/.test(html()) && /class="acard mcard"/.test(html()));
   ck("same type: exactly one undo step", R("undoS.length") === n + 1);

@@ -22,12 +22,13 @@ function ghostActs(){
   }));
   return out;
 }
-const fxParLabel = n=>/^\d+$/.test(String(n)) ? "Parameter " + n : String(n);
+// of = the target(s) whose parameter it is (an id, a target text or a list): a known name replaces the number or the plugin's own word
+const fxParLabel = (n, of)=>{ const s = teSendOf(n); return s ? "Send " + s.n : teParName(of, n) || (/^\d+$/.test(String(n)) ? "Parameter " + n : String(n)); };
 /* a parameter in words; a send by the name(s) of the bus its slot means on these targets (a deleted target: on any strip), never "Send N" */
 function fxParamWord(name, subjs){
-  const m = String(name).match(/^Send (\d+)$/); if (!m) return fxParLabel(name);
-  let out = teSendNames({subj:(subjs || []).filter(Boolean).join(",")}, +m[1]);
-  if (!out.length) out = teSendNames({subj:mxOrder().map(id=>"#" + id).join(",")}, +m[1]);
+  const m = teSendOf(name); if (!m) return fxParLabel(name, subjs);
+  let out = teSendNames({subj:(subjs || []).filter(Boolean).join(",")}, m.n);
+  if (!out.length) out = teSendNames({subj:mxOrder().map(id=>"#" + id).join(",")}, m.n);
   return out.join(" / ") || "send without a bus";
 }
 function fxVerb(x){                                                       // what one action does to the deleted object, in a few words
@@ -51,15 +52,16 @@ function ghostGroups(onlyPage){   // one group per deleted object; the numbering
 }
 
 /* ---- which new target fits which action ---- */
-const FX_GROUPKINDS = {"Colours":["color_specific"], "Clips":["clip_specific"], "Effects":["effect", "effect_parameter"], "Buses":["bus"],
+const FX_GROUPKINDS = {"Colors":["color_specific"], "Clips":["clip_specific"], "Effects":["effect", "effect_parameter"], "Buses":["bus"],
   "Audio sources":["audio_source", "audio_source_parameter"], "Pages":["page"], "Widgets (Trigger Widget target)":["widget"], "Play groups":["play_group"],
   "MIDI out":["midi_send_target"], "MIDI sources":["midi_source"], "Control profiles (by name)":["control_profile"]};
+const teSourceKinds = (v, g)=>g == "MIDI sources" && (RT.midiSources || []).some(s=>"#" + s.id === v && s.kind == "Keyboard") ? ["midi_source", "midi_keyboard"] : (FX_GROUPKINDS[g] || []);
 const fxExtraTargets = ()=>(RT.midiSources || []).map(s=>({g:"MIDI sources", v:"#" + s.id, label:s.name}));
 function fxTarget(v){                                                     // the picked entry of the list, with the target kinds it can be
   const t = frTargets().concat(fxExtraTargets()).find(x=>x.v === v), e = frMidDests().find(x=>x.subj === v && !x.why);
   if (!t){ return e ? {v:v, label:e.name, g:"MIDI", kinds:["midi_send_target"]} : null; }
   if (e) return {v:v, label:teNoNum(t.label), g:t.g, kinds:(t.g == "Constants" ? [] : FX_GROUPKINDS[t.g] || []).concat("midi_send_target")};
-  return {v:v, label:teNoNum(t.label), g:t.g, kinds: t.g == "Constants" ? Object.keys(FIXED).filter(k=>FIXED[k] === v) : (FX_GROUPKINDS[t.g] || [])};
+  return {v:v, label:teNoNum(t.label), g:t.g, kinds: t.g == "Constants" ? teFixedKinds(v) : teSourceKinds(v, t.g)};
 }
 function fxAllowedKinds(a){                                               // null = an action the manual does not know: anything goes
   const r = resolveR(a); if (!r) return null;
@@ -74,10 +76,10 @@ function fxFitFn(rows){   // rows [{a, total, old?, free?}] -> which picker valu
     const r = midi ? {midi:true} : {og:x.old ? all.get(fxBase(x.old)) || "" : "", al:al, many:(x.total || 1) > 1}; u.set(JSON.stringify(r), r); });
   const R = [...u.values()], mid = new Set(R.some(x=>x.midi) ? frMidDests().filter(e=>e.subj && !e.why).map(e=>e.subj) : []);
   return v=>{ if (v === "@midi") return mid.size > 0;                     // the picker asks: show the grouped MIDI list?
-    if (!all.has(v) && !mid.has(v)) return false; const g = all.get(v), kinds = g == "Constants" ? Object.keys(FIXED).filter(k=>FIXED[k] === v) : (FX_GROUPKINDS[g] || []);
+    if (!all.has(v) && !mid.has(v)) return false; const g = all.get(v), kinds = g == "Constants" ? teFixedKinds(v) : teSourceKinds(v, g);
     return R.every(x=>{ if (x.midi) return mid.has(v);
       if (!all.has(v)) return false;
-      if (x.og && g === x.og) return true;
+      if (x.og && g === x.og && (g != "Constants" || !x.al)) return true;   // a fixed target only where the action lists it
       if (x.many && !/^#\d+$/.test(v)) return false;
       return x.al ? kinds.some(k=>x.al.indexOf(k) >= 0) : !x.og; }); };
 }
@@ -88,13 +90,15 @@ function fxSameParams(old, v, src){   // does the new target have the old one's 
   return !!x && !!y && x.t === y.t && (x.t == "Effect" || x.t == "PluginAudioSource") && !!x.name && x.name === y.name;
 }
 function fxKnownParams(v, src, line){                                     // parameter names of the new target that the editor knows (line: its old targets)
-  const out = [], add = n=>{ n = String(n); if (n !== "" && !out.some(x=>x.toLowerCase() == n.toLowerCase())) out.push(n); };
-  const m = String(v).match(/^#(\d+)$/), o = m ? mo(m[1]) : null, t = fxTarget(v); if (!t) return out;
-  if (line && line.olds && line.olds.length && line.olds.every(x=>fxSameParams(x, v, src))) add(line.name);
-  if (src == "subj"){ if (o && o.t == "Effect") add("mix"); if (m && mo(m[1])) rpNames(m[1]).forEach(add); }
+  const out = [], seen = new Set(), put = n=>{ if (n !== "" && !seen.has(n.toLowerCase())){ seen.add(n.toLowerCase()); out.push(n); } };
+  const m = String(v).match(/^#(\d+)$/), t = fxTarget(v); if (!t) return out;
+  const own = m && mo(m[1]) ? teParList(m[1]) : [], noMix = own.length > 0 && !own.some(n=>n.toLowerCase() == "mix");   // "mix" only where the plugin has it
+  const add = n=>{ const s = teSendOf(n); n = s ? "Send " + s.n : String(n); if (!(noMix && n.toLowerCase() == "mix")) put(n); };
+  if (line && line.olds && line.olds.length && line.olds.every(x=>fxSameParams(x, v, src))) put(teSendOf(line.name) ? "Send " + teSendOf(line.name).n : String(line.name));   // the same plugin keeps a stored parameter
+  if (src == "subj"){ if (m && mo(m[1])) (own.length ? own : rpNames(m[1])).forEach(add); }
   else {
     const g = t.g, base = g == "Audio sources" ? ["Gain", "Input Gain", "Balance"] : g == "Buses" ? ["Gain", "Balance"]
-      : g == "Colours" ? ["Volume", "Balance", "Pitch", "Speed"] : (g == "Clips" || g == "Play groups" || g == "Constants") ? ["Volume", "Balance", "Pitch", "Speed", "Rate", "Overdub Feedback", "Input Gain"] : [];
+      : g == "Colors" ? ["Volume", "Balance", "Pitch", "Speed"] : (g == "Clips" || g == "Play groups" || g == "Constants") ? ["Volume", "Balance", "Pitch", "Speed", "Rate", "Overdub Feedback", "Input Gain"] : [];
     base.forEach(add);
     if (base.length) (RT.buses || []).forEach((b, i)=>add("Send " + (i + 1)));
   }
@@ -123,10 +127,14 @@ function fxList(){                                                        // the
 function fxLines(rows){                                                   // the parameter table: one line per old parameter
   const m = new Map();
   rows.forEach(x=>{ if (!x.par) return; const k = x.par.src + "|" + x.par.name.toLowerCase();
-    if (!m.has(k)) m.set(k, {k:k, name:x.par.name, src:x.par.src, n:0, olds:[]}); m.get(k).n++; if (x.old) m.get(k).olds.push(x.old); });
+    if (!m.has(k)) m.set(k, {k:k, name:x.par.name, src:x.par.src, n:0, olds:[]}); m.get(k).n++; const old = x.old || (x.tok ? fxBase(x.tok) : ""); if (old) m.get(k).olds.push(old); });
   return [...m.values()];
 }
-const fxLineVal = L=>frMatchParam(L.name, fxKnownParams(FX.repl, L.src), FX.pmap[L.k], L.olds, FX.repl);
+function fxLineVal(L){
+  const m = teSendOf(L.name);   // a send whose old bus is not known (the strip is gone) is never matched by its slot number: pick it
+  if (m && !FX.pmap[L.k] && teSendStrips({subj:FX.repl}).some(id=>teSendsOf(id)) && !teSendBusOf(teSendStrips({subj:(L.olds || []).join(",")}), m.n)) return "";
+  return frMatchParam(L.name, fxKnownParams(FX.repl, L.src), FX.pmap[L.k], L.olds, FX.repl);
+}
 function fxPlan(){                                                        // {rows (ticked), ok, why, target, val(row)}
   const rows = fxList().filter(x=>!FX.off.has(x.key)), P = {rows:rows, ok:false, why:""};
   const no = w=>{ P.why = w; return P; };
@@ -167,14 +175,16 @@ function fxApplyGhost(P){
       per[uid].forEach(x=>{ const a = L[x.bi].a[x.ai]; if (gone.has(a)) return;
         if (FX.mode == "remove"){ if (!ghostStrip(a, [x.id])) gone.add(a); return; }
         const v = P.val(x); if (v === FR_DEL){ gone.add(a); return; }
+        const was = teSendWas(a);
         a.subj = fxNewSubj(x, a, v);
-        if (x.par && x.par.src == "p" && v.toLowerCase() != x.par.name.toLowerCase()) a.p = Object.assign({}, a.p, {Parameter:v}); });
+        if (!(x.par && x.par.src == "p")) teSendFollow(a, was);          // one of several targets: the send stays on the others' bus
+        else if (v.toLowerCase() != x.par.name.toLowerCase()) a.p = Object.assign({}, a.p, {Parameter:v}); });
       nGone += gone.size;
       L.forEach(b=>{ b.a = b.a.filter(a=>!gone.has(a)); });
       E.drafts[uid] = L.filter(b=>b.a.length); }); });
   const nW = Object.keys(per).length;
   toast(FX.mode == "remove" ? "Removed the deleted target from " + P.rows.length + " action(s)" : "Replaced the target of " + P.rows.length + " action(s)",
-    nW + " widget(s)" + (nGone ? ", " + nGone + " action(s) removed" : "") + ". Saved as drafts. One Ctrl+Z undoes it.");
+    nW + " widget(s)" + (nGone ? ", " + nGone + " action(s) removed" : "") + ". Saved as drafts. Ctrl+Z = undo");
 }
 function fxApply(){
   const P = fxPlan(); if (!P.ok) return;

@@ -1,6 +1,6 @@
 # 10. Find & replace and bulk tools
 
-Find and change many actions, widgets, names and plugins at once, and list every controller binding.
+Find and change many actions, widgets, names and plugins at once, and list every controller mapping.
 
 [← Guide overview](README.md)
 
@@ -27,10 +27,10 @@ Pick the **Type** and the list appears right away. **What** goes deeper step by 
 | **Target** | one action, found by what it points at | **Kind** (Color group, Send, Bus, Effect, Clip, …), **Name**, **Parameter** | another target, send or parameter |
 | **Action** | one action, found by what it does | **Action**, **Parameter**, **Option**, **Value** | another action, parameter or value |
 | **Gesture** | one gesture of one widget, with its actions | **Gesture** | another gesture |
-| **Controller bindings** | one binding of one controller | a controller | see **Controller bindings and MIDI** |
-| **MIDI** | one action or binding that sends or receives MIDI | a MIDI destination or source | see **Controller bindings and MIDI** |
+| **Controller mappings** | one mapping of one controller | a controller | see **Controller mappings and MIDI** |
+| **MIDI** | one action or mapping that sends or receives MIDI | a MIDI destination or source | see **Controller mappings and MIDI** |
 
-A name step is **is exactly** (a list), **contains** or **does not contain** (a text box). Capitals never matter. A **Send** is one strip sending to one bus. It is named by the bus, never by its slot number.
+A name step is **is exactly** (a list), **contains** or **does not contain** (a text box). A widget, target, plugin or parameter name starts on **contains**, an action or gesture on **is exactly**. Capitals never matter. A **Send** is one strip sending to one bus. It is named by the bus, never by its slot number.
 
 ### Where
 
@@ -42,7 +42,7 @@ The line above the list says what was found. All rows start ticked.
 
 - **Select all shown** / **Select none shown** tick or untick the rows you see.
 - **Select ticked** selects the widgets that own the ticked rows, on every page, and closes the window (not for **Plugin**). Open it again and you see the last search, until the project changes.
-- **Replace…** opens **Replace with** and adds the column **New**, with a line that says what becomes what. A row that would not change says why. **Replace ticked** changes only the ticked rows, and one **Ctrl+Z** undoes it.
+- **Replace…** opens **Replace with** and adds the column **New**, with a line that says what becomes what. A row that would not change says why. With no row ticked, **Replace…** is greyed out (not for **Controller mappings** and **MIDI**, where you can choose the new values first). **Replace ticked** changes only the ticked rows, and one **Ctrl+Z** undoes it.
 
 One replacement is used for everything you ticked. Changed actions are **drafts**: **Apply to draft (N)** puts them in the Changes list, **Save project** writes them.
 
@@ -76,7 +76,14 @@ Pick the new gesture. If a widget already has actions there, choose for all tick
 **One send becomes another**
 
 1. **Type** Target, **Kind** Send, **Name** `MON A`.
-2. **Replace…**, pick the other send under **Replace with**, then **Replace ticked**.
+2. **Replace…**, pick the other bus under **Replace with**, **Send**, then **Replace ticked**.
+
+**One strip's sends move to another strip**
+
+1. **Type** Target, **Kind** Send, **Target strip** `Drums`.
+2. **Replace…**, pick `Vox` under **Replace with**, **Target strip**, then **Replace ticked**. Each action then uses the send of `Vox` to the same bus.
+
+The new strip is of the same kind: color to color, bus to bus, input or instrument to input or instrument. Pick in both lists to change the strip and the bus at once. An action stays as it is if the new strip has no send to that bus, or if it reaches the send through a clip.
 
 **Long Press becomes Press**
 
@@ -98,23 +105,23 @@ Pick the new gesture. If a widget already has actions there, choose for all tick
 
 ### Widgets selected on several pages
 
-After **Select ticked** the selection stays when you switch pages. Each page button shows a small number: how many selected widgets are on that page. The side panel says **N widgets on M pages**. Widget colour, clip colour group, **Delete**, **Duplicate**, **Revert all** and the **Actions** tab (shared actions, **mixed (N)**, **Add action to all**) work on all selected widgets, on all pages. The Widget tab also sets **Label**, **X**, **Y**, **W**, **H** for all of them ([Pages and layout](03-pages-and-layout.md)), and the Actions tab can **Change kind for all…** and **Move these actions to…** another gesture ([Actions](04-actions.md#edit-several-widgets-at-once)). Moving, resizing and arrow-key nudging only move the selected widgets of the page you are looking at. Click a widget without Shift/Ctrl to select only that one; **Esc** or a click on empty space clears the selection.
+After **Select ticked** the selection stays when you switch pages. Each page button shows a small number: how many selected widgets are on that page. The side panel says **N widgets on M pages**. Widget color, clip color group, **Delete**, **Duplicate**, **Revert all** and the **Actions** tab (shared actions, **mixed (N)**, **Add action to all**) work on all selected widgets, on all pages. The Widget tab also sets **Label**, **X**, **Y**, **W**, **H** for all of them ([Pages and layout](03-pages-and-layout.md)), and the Actions tab can **Change kind for all…** and **Move these actions to…** another gesture ([Actions](04-actions.md#edit-several-widgets-at-once)). Moving, resizing and arrow-key nudging only move the selected widgets of the page you are looking at. Click a widget without Shift/Ctrl to select only that one; **Esc** or a click on empty space clears the selection.
 
-## Controller bindings and MIDI
+## Controller mappings and MIDI
 
 Both types are in the **Type** list of **Find & replace** (**Ctrl+H**, the widget right-click menu). They show their own filters instead of the widget filters and always search the whole project.
 
-**Controller bindings.** **What** is one controller (the ones that have bindings in this project, by name). Filters: **Target strip**, **Target name**, **Profile** (**Any** or one controller profile), **Controls** (a tick list of that controller's controls by name; **Shift+click** ticks everything between two clicks; no tick means all controls), **Target (Color, instrument, effect)** (what the binding drives) and **Message kind** (CC, Note, Program Change). **Find** lists the matching bindings with a tick box each: control, where (the controller profile), message, target and action. A binding with several actions has one row per action. **Replace** changes, for the ticked bindings: **New target**, **MIDI channel**, **Number** (**set to** one number, or **move by** a positive or negative offset) and **Message kind**. An empty field stays unchanged. The binding keeps its actions. Channel, number and kind belong to the whole binding, so tick all its rows.
+**Controller mappings.** **What** is one controller (the ones that have mappings in this project, by name). Filters: **Target strip**, **Target name**, **Profile** (**Any** or one controller profile), **Controls** (a tick list of that controller's controls by name; **Shift+click** ticks everything between two clicks; no tick means all controls), **Target (Color, instrument, effect)** (what the binding drives) and **Message kind** (CC, Note, Program Change). **Find** lists the matching bindings with a tick box each: control, where (the controller profile), message, target and action. A binding with several actions has one row per action. **Replace** changes, for the ticked bindings: **New target**, **MIDI channel**, **Number** (**set to** one number, or **move by** a positive or negative offset) and **Message kind**. An empty field stays unchanged. The binding keeps its actions. Channel, number and kind belong to the whole binding, so tick all its rows.
 
-**New target** changes what the ticked bindings drive, for example from one Loopy Color to another. Only targets that fit the actions are offered; parameters are matched in a table, once per old parameter. Rows that cannot change are greyed with the reason. Bindings of global profiles are listed too (marked **global**); only **Trigger Widget** (another widget) and clip **Play/Stop** (another clip) can get a new target there, because the editor cannot write other changes into a global profile. Change those in Loopy. Numbers must stay between 0 and 127, and two bindings of one controller profile can never end on the same message: **Replace** stays off and the list says why. Bindings are not swapped between controllers.
+**New target** changes what the ticked mappings drive, for example from one Loopy Color to another. Only targets that fit the actions are offered; parameters are matched in a table, once per old parameter. Rows that cannot change are greyed with the reason. Bindings of global profiles are listed too (marked **global**); only **Trigger Widget** (another widget) and clip **Play/Stop** (another clip) can get a new target there, because the editor cannot write other changes into a global profile. Change those in Loopy. Numbers must stay between 0 and 127, and two bindings of one controller profile can never end on the same message: **Replace** stays off and the list says why. Bindings are not swapped between controllers.
 
-**MIDI.** **What** is **Any** or one destination or source of the project, grouped as **MIDI Colors**, **MIDI plugins**, **Instruments**, **Ports** and **Controllers**. The number behind a name is its hit count; a name with 0 is in the project but no action or binding uses it. An instrument that is also a MIDI plugin is listed once, under **Instruments**. A source finds the controller bindings that listen to it, a destination the actions that send to it. In **Destination** (under **Replace…**), inputs are greyed: the file holds no output to send to (controllers, input ports, the on-screen keyboard). A plugin or MIDI Color added in the draft can be picked there after **Save project**. The list holds the actions that send MIDI (widgets, and controller bindings with a Send MIDI action) and the controller bindings that receive MIDI. Filters: **Channel**, **Message kind**, **Number**. **Replace** changes the **Destination**, **MIDI channel** and **Number** (set to / move by) of the ticked sending actions. For the receiving bindings only channel and number change (a binding cannot move to another controller). A custom message or a Send MIDI action on a controller binding keeps its channel and number; only the destination changes. Replacing a plugin itself stays in **Plugin**; the mixer MIDI strip stays under **Target**.
+**MIDI.** **What** is **Any** or one destination or source of the project, grouped as **MIDI Colors**, **MIDI plugins**, **Instruments**, **Ports** and **Controllers**. The number behind a name is its hit count; a name with 0 is in the project but no action or binding uses it. An instrument that is also a MIDI plugin is listed once, under **Instruments**. A source finds the controller bindings that listen to it, a destination the actions that send to it. In **Destination** (under **Replace…**), inputs are greyed: the file holds no output to send to (controllers, input ports, the on-screen keyboard). A plugin or MIDI Color added in the draft can be picked there after **Save project**. The list holds the actions that send MIDI (widgets, and controller bindings with a Send MIDI action) and the controller bindings that receive MIDI. Filters: **Channel**, **Message kind**, **Number**. **Replace** changes the **Destination**, **MIDI channel** and **Number** (set to / move by) of the ticked sending actions. For the receiving bindings only channel and number change (a binding cannot move to another controller). A custom message or a Send MIDI action on a controller mapping keeps its channel and number; only the destination changes. Replacing a plugin itself stays in **Plugin**; the mixer MIDI strip stays under **Target**.
 
 Both are **drafts** like every other replace: **Apply to draft (N)** in the top row, then **Save project**. **Cancel** changes nothing, one **Ctrl+Z** undoes the whole replace, and the **Changes** list names it ("Note 32, channel 1 to channel 2" with the controller, profile and control). Whether the controller then answers on the new message can only be seen on the device.
 
 ## Controller mappings
 
-The old **Hardware bindings…** list is gone. To see every controller binding use **Export as CSV…** on the [Controllers](07-controllers.md#export-as-csv) page. To change the channel, number or message kind of many bindings use **Find & replace…** with the type **Controller bindings** ([above](#controller-bindings-and-midi)). To remap controls use the [Controllers](07-controllers.md) view.
+To see every controller mapping use **Export mappings (CSV)…** on the [Controllers](07-controllers.md#export-as-csv) page. To change the channel, number or message kind of many mappings use **Find & replace…** with the type **Controller mappings** ([above](#controller-mappings-and-midi)). To remap controls use the [Controllers](07-controllers.md) view.
 
 ## Other ways to change many things at once
 

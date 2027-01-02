@@ -177,7 +177,7 @@ if (mode === "readback"){   // the saved file, opened again
         FR = {repl: ${J(to)}, gmode: ""};
       const run = new Function("frTicked", "manualFor", "return (" + frGesturePlan.toString() + ")")(() => [{r: {uid: ${J(uid)}, g: ${J(from)}}, i: 0}], () => ["Toggle", "Hold", "Long Press", "Double-Tap"]);
       const p = run(); FR = null; return p; })()`);
-  ck("replace the gesture: to Double-Tap the row stays, with the reason", plan("Toggle", "Double-Tap").n === 0 && plan("Toggle", "Double-Tap").by[0].why === "no Mute on/off on Double-Tap", J(plan("Toggle", "Double-Tap")));
+  ck("replace the gesture: to Double-Tap the row stays, with the reason", plan("Toggle", "Double-Tap").n === 0 && plan("Toggle", "Double-Tap").by[0].why === "no Mute on/off on Double Tap", J(plan("Toggle", "Double-Tap")));
   ck("replace the gesture: to Hold it moves", plan("Toggle", "Hold").n === 1, J(plan("Toggle", "Hold")));
   /* the file says "Hold", every text on screen says "Press/Release" as in Loopy */
   ck("gesture words: Hold is shown as Press/Release, nothing else changes", g.J(`["Hold", "Hold#3", "Hold: Mute", "Long Press", "Release", "Toggle"].map(gWord)`).join("|") === "Press/Release|Press/Release#3|Press/Release: Mute|Long Press|Release|Toggle");

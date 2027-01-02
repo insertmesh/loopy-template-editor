@@ -62,13 +62,13 @@
   }
   function createProfile(name, from, devices){
     setPop(popKey(name), {pop: "new", prof: name, from, devices,
-      label: "new profile “" + name + "”" + (from ? " (copy of “" + from + "”)" : " (empty)")});
+      label: "new profile “" + name + "”" + (from ? " (duplicate of “" + from + "”)" : " (empty)")});
   }
   function renameProfile(p, to){
     if (p.state === "new") {
       const e = E.hw[popKey(p.name)];
       commit(() => { delete E.hw[popKey(p.name)]; E.hw[popKey(to)] = Object.assign({}, e, {prof: to,
-        label: "new profile “" + to + "”" + (e.from ? " (copy of “" + e.from + "”)" : " (empty)")}); });
+        label: "new profile “" + to + "”" + (e.from ? " (duplicate of “" + e.from + "”)" : " (empty)")}); });
     } else setPop(popKey(p.source), to === p.source ? null
       : {pop: "rename", prof: p.source, to, label: "rename profile “" + p.source + "” to “" + to + "”"});
   }
@@ -141,12 +141,12 @@
 
   function summary(actions){
     return actions.length ? actions.map(a => a.id + (a.wa ? " (" + cellText(TG[(a.targets[0] || {}).id], a.wa) + ")" : "") + " → " +
-      (a.targets.map(targetName).join(", ") || a.subj || "—")).join(" + ") : "binding removed";
+      (a.targets.map(targetName).join(", ") || a.subj || "—")).join(" + ") : "mapping removed";
   }
   function makeEntry(dev, trig, specs){
     const k = setKey(prof, dev, trig), orig = origActions(k.slice(4));
     return {set: true, prof, dev, trig, device, actions: specs, act: "controller", subj: "",
-            label: (parseTrig(trig) || {}).gesture + ": " + summary(specs.map(s => describe(s, orig, k.slice(4))))};
+            label: gWord((parseTrig(trig) || {}).gesture) + ": " + summary(specs.map(s => describe(s, orig, k.slice(4))))};
   }
   const isOriginal = (k, specs) => JSON.stringify(specs) === JSON.stringify(identity(origActions(k.slice(4)).length));
   const devicesOf = pr => { const m = {}, p = info(pr); ((p && p.devices) || []).forEach(d => m[deviceName(d)] = d); return m; };

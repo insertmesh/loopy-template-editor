@@ -78,7 +78,7 @@ try:
     if grid is not None:
         ck("held pad -> grid cell 2", trig.get("h:9022", [{}])[0].get("Parameters") == {"Widget Action": "Press#1"})
     ck("the header (Device, Device Name, Type) is unchanged", {k: got[k] for k in profile_ops.HEADER_KEYS} == {k: head[k] for k in profile_ops.HEADER_KEYS})
-    ck("one 'new binding' line per added mapping", sum("new binding" in x for x in lines) == len(edits), lines)
+    ck("one 'new mapping' line per added mapping", sum("new mapping" in x for x in lines) == len(edits), lines)
     ck("the new targets resolve to the widgets the page showed",
        G.resolve("LPButtonWidget:0:1", p)["id"] == btns[1])
 

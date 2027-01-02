@@ -96,7 +96,7 @@ try {
   g = fresh(); R = g.R; els = g.els;
   const list = () => { R("probOpen.ghost=probOpen.noaction=probOpen.nostate=true; tab='p'; renderPanel()"); return els.pbody.innerHTML.replace(/ *checked/g, "").replace(/ +>/g, ">"); };
   const L0 = list(), e0 = g.J("['ghost','noaction','nostate'].map(k=>probEntries(k).map(x=>x[0]))");
-  ck("4.1 first start: ghost dots on, the others off", q(g.J("FLAGVIS")) === q({ghost: 1, noaction: 0, nostate: 0, onoff: 0}), g.J("FLAGVIS"));
+  ck("4.1 first start: ghost dots on, the others off", q(g.J("FLAGVIS")) === q({ghost: 1, noaction: 0, nostate: 0, onoff: 0, gonepar: 1}), g.J("FLAGVIS"));
   let same4 = true;
   for (const v of [[0, 0, 0], [1, 1, 1], [0, 1, 0], [0, 0, 1]]) { R(`FLAGVIS.ghost=${v[0]}; FLAGVIS.noaction=${v[1]}; FLAGVIS.nostate=${v[2]}; saveVis()`);
     if (list() !== L0 || q(g.J("['ghost','noaction','nostate'].map(k=>probEntries(k).map(x=>x[0]))")) !== q(e0)) same4 = false; }
@@ -107,7 +107,7 @@ try {
   ck("4.3 the box switches the dots on the page", d1 > 0 && d0 === 0, [d1, d0]);
   R("FLAGVIS.ghost=0; FLAGVIS.noaction=1; FLAGVIS.nostate=1; saveVis()");
   const g2 = load(g.store);
-  ck("4.4 all boxes survive a reload", q(g2.J("FLAGVIS")) === q({ghost: 0, noaction: 1, nostate: 1, onoff: 0}), g2.J("FLAGVIS"));
+  ck("4.4 all boxes survive a reload", q(g2.J("FLAGVIS")) === q({ghost: 0, noaction: 1, nostate: 1, onoff: 0, gonepar: 1}), g2.J("FLAGVIS"));
 
   /* ---- TE-117 Only on this page ---- */
   g = fresh(); R = g.R; els = g.els;

@@ -1,5 +1,5 @@
-r"""2026-12-14 draft flow test. Run: py -3 -I -X utf8 test_draft_flow.py [project.lpproj]
-Default source: tests\samples\TE_Demo.lpproj. Everything works on temp copies; the source and the real controller / plugin files
+r"""2026-12-14 draft flow test. Run: py -3 -I -X utf8 test_draft_flow.py
+Source: tests\samples\TE_Demo.lpproj. Everything works on temp copies; the source and the real controller / plugin files
 are never changed.
 
 One sequence on every page: edit -> Apply to draft -> Changes list -> Save project / Save new version / Save as new project.
@@ -32,7 +32,7 @@ import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 import plugin_lib  # noqa: E402
 
-SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "samples" / "TE_Demo.lpproj"
+SOURCE = HERE / "samples" / "TE_Demo.lpproj"   # a path on the command line is ignored
 if not SOURCE.exists():
     print("skipped: samples not in repo (" + SOURCE.name + ")")
     sys.exit(0)

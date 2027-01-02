@@ -49,7 +49,7 @@ function renderMidi(P){
     <div style="display:flex;gap:10px;align-items:center;margin:6px 0 10px;flex-wrap:wrap">
       <label><input type="checkbox" id="midi-showall" ${showAll?"checked":""}> Show all on page</label>
       <select id="midi-dev"><option value="">All controllers</option>${devs.map(d => `<option value="${esc(d)}"${d===selDev?" selected":""}>${esc(d)}</option>`).join("")}</select>
-      <span style="margin-left:auto"><button class="tb tbs" id="midi-addbind" title="Bindings are added and changed in the Controllers view">Controllers…</button></span>
+      <span style="margin-left:auto"><button class="tb tbs" id="midi-addbind" title="Mappings are added and changed in the Controllers view">Controllers…</button></span>
     </div>`;
   if (!list.length){ h += `<div class="hint">Nothing selected. Select a widget, or tick "Show all on page".</div>`; P.innerHTML = h; wireMidi(P); return; }
   list.forEach(it => {
@@ -62,13 +62,14 @@ function renderMidi(P){
         <b style="color:#ddd">${esc(it.label||KINDNAME[it.kind])}</b><span style="color:var(--dim);font-size:11px">${esc(it.kind)}</span>
       </div>`;
     if (!binds.length){
-      h += `<div class="hint" style="margin:2px 0 6px">No MIDI bindings${devs.length?" (shown for the selected controllers)":""}.</div>`;
+      h += `<div class="hint" style="margin:2px 0 6px">No mappings${devs.length?" (shown for the selected controllers)":""}.</div>`;
     } else binds.forEach((b, i) => {
-      const gOpts = [...new Set([b.gest||"Press", ...GEST_NAMES])].map(g => `<option value="${esc(g)}"${g===b.gest?" selected":""}>${esc(gWord(g))}</option>`).join("");
       h += `<div class="drow" style="margin:3px 0" data-uid="${it.uid}" data-idx="${i}">
-        <span style="font-size:12px;color:#ddd;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(b.raw||b.ctrl)}">${esc(b.ctrl||"?")}</span>
-        <select data-gest disabled title="Change bindings in the Controllers view" style="width:92px;font-size:11px">${gOpts}</select>
-        <button class="tb tbs" data-del title="Remove this binding">✕</button>
+        <span style="flex:1;min-width:0;overflow-wrap:anywhere" title="Change mappings in the Controllers view">
+          <span style="display:block;font-size:12px;color:#ddd">${esc(b.ctrl||"?")}</span>
+          <span style="display:block;font-size:11px;color:var(--dim)">${esc([gWord(b.gest||"Press"), b.profile].filter(Boolean).join(" · "))}</span>
+        </span>
+        <button class="tb tbs" data-del title="Remove this mapping">✕</button>
       </div>`;
     });
     h += `</div>`;

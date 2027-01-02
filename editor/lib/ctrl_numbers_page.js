@@ -85,7 +85,7 @@ function teNumDropKids(dev, id){   // the moved mappings folded under this entry
     if (!gone.size) return;
     g.edits = (g.edits || []).filter(e=>!(gone.has(e.trig) || (e.remove && gone.has("-" + e.trig))));
     if (g.kids && !Object.keys(g.kids).length) delete g.kids;
-    g.sum = g.edits.length + " binding change(s) in " + (g.label || path);
+    g.sum = g.edits.length + " mapping change(s) in " + (g.label || path);
     if (!g.edits.length) delete G[path];
   });
   if (E.ctrlGlobals && !Object.keys(E.ctrlGlobals).length) delete E.ctrlGlobals;
@@ -108,7 +108,7 @@ function teFoldMoves(out, D0){
   mine.forEach(m=>{ const e = m.e, o = m.o, pre = (m.own.charAt(0) == "#" && e.ctl.label) ? e.ctl.label + ": " : "";
     let line = null;
     if ((e.actions || []).length) line = esc(pre + (e.kid || (e.prof + " · " + e.label)));
-    else if (!fromSet.has(e.prof + "\u0000" + e.dev + "\u0000" + e.trig)) line = esc(pre + e.prof + " · " + e.trig + " — binding removed, and no mapping moved to another trigger");   // nothing took it over: shown, never hidden
+    else if (!fromSet.has(e.prof + "\u0000" + e.dev + "\u0000" + e.trig)) line = esc(pre + e.prof + " · " + e.trig + " — mapping removed, and no mapping moved to another trigger");   // nothing took it over: shown, never hidden
     gone.add(m.i);
     if (line === null) return;   // its mapping is listed with the trigger it moved to
     o.kids = o.kids || []; o.kids.push({t: line, moved: (e.actions || []).length > 0});
@@ -117,7 +117,7 @@ function teFoldMoves(out, D0){
     o.kids = o.kids || []; o.kids.push({t: esc(pre + m.k.line), moved: true}); n.set(o, 1); });
   n.forEach((_, o)=>{ o.kids.sort((a, b)=>a.t < b.t ? -1 : a.t > b.t ? 1 : 0);
     const mv = o.kids.filter(k=>k.moved).length, lost = o.kids.length - mv;
-    o.s += (mv ? " · " + mv + " mapping" + (mv == 1 ? "" : "s") + " moved" : "") + (lost ? " · " + lost + " binding" + (lost == 1 ? "" : "s") + " removed, not moved" : ""); });
+    o.s += (mv ? " · " + mv + " mapping" + (mv == 1 ? "" : "s") + " moved" : "") + (lost ? " · " + lost + " mapping" + (lost == 1 ? "" : "s") + " removed, not moved" : ""); });
   for (let i = out.length - 1; i >= 0; i--) if (gone.has(i)) out.splice(i, 1);
 }
 function teNumRevert(uid){

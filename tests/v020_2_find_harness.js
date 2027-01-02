@@ -69,7 +69,7 @@ try {
   open("target", "effect", "", eqA); pick(toneFx); R(`FR.pmap={"subj|gain":FR_DEL}; frDraw(); frApply()`);
   ck("A12 'delete these actions' removes only those actions", acts(w1).length === 0 && acts(w2).length === 1 && acts(w2)[0][1] === "Audio Source Parameter", [acts(w1), acts(w2)]);
   reset(); open("target", "send", "", synA);   // its stored parameter is a send: the new target is another bus
-  const sb = opts(panel()).filter(Boolean);
+  const sb = opts((panel().match(/<select[^>]*id="frpr"[\s\S]*?<\/select>/) || [""])[0]).filter(Boolean);   // the "Send" list; "Target strip" stands beside it
   ck("A13 a send is offered the other buses", sb.length > 0 && sb.every(v => /^bus:/.test(v)), sb);
   const gainRow = () => put(w2, [{b: null, g: "Press", a: [act("Audio Source Parameter", synA, "Gain")]}]);
   reset(); gainRow(); open("target", "instrument", "", synA);
@@ -96,9 +96,7 @@ try {
   ck("A19 the same parameter is kept on the new effect", acts(w1)[0][2] === eqB + ":Gain" && acts(w2)[0][2] === eqB + ":Gain", acts(w1));
   reset();
   const set = R(`spSetTarget(${group()}, ${q(tone)})`);
-  ck("A20 an unknown parameter is asked for, nothing changes", set === false && acts(w1)[0][2] === eqA + ":Gain" && /data-mpar="gain"/.test(R(`spParAsk(${group()})`)));
-  R(`spSetTarget(${group()}, ${q(tone)}, {gain:"output_gain"})`);
-  ck("A21 ... and then written", acts(w1)[0][2] === tone + ":output_gain" && acts(w2)[0][2] === tone + ":output_gain" && R(`spParAsk(${group()})`) === "", acts(w1));
+  ck("A20 a new plugin without that parameter: set, the parameter is empty, nothing asked", set === true && acts(w1)[0][2] === tone + ":" && acts(w2)[0][2] === tone + ":" && !/data-mpar/.test(R(`teMultiTarget(${group()})`)), acts(w1));
   /* B: headers, greyed Replace */
   const hidden = () => els.frrepl.style.display === "none" && els.frrp.style.display === "none";
   reset(); open("target", "effect", "FR.repOpen=false; frDraw()", eqA);

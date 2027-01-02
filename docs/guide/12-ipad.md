@@ -33,7 +33,7 @@ After a bigger change, go through this short list. Note each point as **OK** or 
 4. **Round trip:** a small change saved on the PC is still there after **Load…** on the PC and in the file on the iPad.
 5. **Recording:** tap a clip (or REC) once, play into the input, stop, play back. It should record without Loopy asking for an input. If Loopy asks, note which input it offers.
 6. **Effect buttons:** effects set to show a button in the layout show it below the layout; hidden ones don't.
-7. **Mixer:** main output, the expected buses and the colours are there.
+7. **Mixer:** main output, the expected buses and the colors are there.
 8. **Actions:** a button that should open an effect opens that effect's window.
 9. **Controllers:** a control you remapped in the editor does the new thing on the iPad.
 

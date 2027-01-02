@@ -6,7 +6,7 @@ Output: 03_mockup/build/mixer_data.js  (one line: <script>window.LP_MIXER = {...
 Run:  py -3.15 -I make_mixer_js.py
 Field meanings + what is known/unknown: 03_mockup/mixer/MIXER_REFERENCE.md
 """
-import base64, collections, json, os, plistlib, sqlite3, sys, tempfile, zipfile
+import base64, collections, json, os, plistlib, sqlite3, struct, sys, tempfile, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lp_names  # noqa: E402
 
@@ -75,6 +75,48 @@ def load():
             entry = "Resources/" + str(rp)
             res[str(rp)] = z.read(entry) if entry in names else None
         return R, seq, res
+
+
+def au_state_ids(b):
+    """Parameter ids in an "AU State" data block: repeated [uint32 length, UTF-16LE id, float32 value]."""
+    o, out = 0, []
+    while o + 12 <= len(b):
+        k = struct.unpack("<I", b[o:o + 4])[0]
+        if 1 <= k <= 120 and o + 4 + 2 * k + 4 <= len(b):
+            s = b[o + 4:o + 4 + 2 * k]
+            if all(32 <= s[i] < 127 and s[i + 1] == 0 for i in range(0, 2 * k, 2)):
+                out.append(s.decode("utf-16le"))
+                o += 8 + 2 * k
+                continue
+        o += 1
+    return out
+
+
+def state_ids(st):
+    """All parameter ids a saved Audio Unit state holds; [] when the plugin keeps them in a form of its own."""
+    st = (st or {}).get("AU State", st) or {}
+    data = st.get("data")
+    ids = au_state_ids(data) if isinstance(data, bytes) else []
+    if not ids and "appStatePreset" in st:
+        ids = [str(x["identifier"]) for x in st["appStatePreset"]["parameterValues"]]
+    return ids
+
+
+def param_ids(t, d, res):
+    """(plugin, [every parameter id]) of an effect or AUv3 instrument row; the plugin is the "comp" of its mixer object."""
+    try:
+        raw = (d.get("dictionaryRepresentation") if t == "Effect" else d.get("state")) or None
+        raw = base64.b64decode(raw["_value"]) if raw else (res or {}).get(str(d.get("resourcePath")))
+        if not raw:
+            return "", []
+        pl = plistlib.loads(raw)
+        if t != "Effect":
+            return d.get("audioComponentDescription", ""), state_ids(pl)
+        c = (pl.get("Components") or [{}])[0]
+        par = c.get("Parameters")
+        return c.get("Name") or "", [str(k) for k in par] if isinstance(par, dict) else state_ids(c.get("State"))
+    except Exception:      # a state that cannot be read: no list, the page keeps its number box
+        return "", []
 
 
 def effect(d, res=None):
@@ -208,6 +250,14 @@ def main():
     for e, L in owners.items():
         if e in O:
             O[e]["owners"] = L
+    # every parameter of the project's effects and instruments, per plugin (the objects keep only the first 40 with values)
+    plugin_pars = {}
+    for t, d in R.values():
+        if t in ("Effect", "PluginAudioSource"):
+            comp, ids = param_ids(t, d, res)
+            if comp and ids:
+                L = plugin_pars.setdefault(comp, {})
+                L.update(dict.fromkeys(ids))
     # AUv3 effects seen in the project (for "add new effect" menu)
     auv3 = {}
     for o in O.values():
@@ -215,6 +265,7 @@ def main():
             auv3.setdefault(o["comp"], o["name"])
     data = {"source": "Project.sqlite of 01_planning/samples/LP8x5_v0.5_export.lpproj (read-only)",
             "sequence": seq, "order": order, "orderFile": refs(P["mixerChannelsOrder"]) if "mixerChannelsOrder" in P else None, "sections": SECTIONS, "secOf": SEC_OF, "objects": O,
+            "pluginPars": {k: list(v) for k, v in plugin_pars.items()},
             "projectEffects": refs(P.get("effects")), "builtinEffects": BUILTIN,
             "auv3Effects": [{"comp": k, "name": v} for k, v in sorted(auv3.items(), key=lambda kv: kv[1].lower())],
             "auv3Instruments": sorted({(o["comp"], o["module"]) for o in O.values() if o["t"] == "PluginAudioSource"}),

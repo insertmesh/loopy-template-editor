@@ -1,6 +1,6 @@
 # 4. Actions
 
-An action is what Loopy does when you touch a widget: play a clip, mute a colour, switch a page, send MIDI… This page shows how to see and change them.
+An action is what Loopy does when you touch a widget: play a clip, mute a color, switch a page, send MIDI… This page shows how to see and change them.
 
 [← Guide overview](README.md)
 
@@ -16,26 +16,26 @@ An action is what Loopy does when you touch a widget: play a clip, mute a colour
 
 ## Gestures and actions
 
-Each widget reacts to **gestures**: Press, Release, Press/Release, Toggle, Double-Tap, a slider's Value… Each gesture runs a list of **actions**, top to bottom.
+Each widget reacts to **gestures**: Press, Release, Press/Release, Toggle, Double Tap, a slider's Value… Each gesture runs a list of **actions**, top to bottom.
 
 - The chips under **Gestures** are the gestures that already have actions. The small number is how many.
-- **＋ gesture…** adds a gesture. The list first shows the gestures the Loopy manual names for this widget type. Gestures marked **⚠** are untested for this widget type, or the exact name Loopy writes is not known yet.
+- **＋ gesture…** adds a gesture. The list first shows the gestures the Loopy manual names for this widget type.
 - **Remove gesture "…"** deletes the gesture with all its actions.
 
 Typical gestures per widget:
 
 | Widget | Gestures |
 |---|---|
-| Button, Text | Press, Release, Press/Release, Toggle, Double-Tap, Long Press, Two-Finger Tap, swipes |
-| Slider, dial, rotary encoder | Value, Press, Release, Double-Tap, Two-Finger Tap |
-| Stepped dial | Select (one per step), Press, Release, Double-Tap, Two-Finger Tap, Retrigger |
+| Button, Text | Press, Release, Press/Release, Toggle, Double Tap, Long Press, Two-Finger Tap, swipes |
+| Slider, dial, rotary encoder | Value, Press, Release, Double Tap, Two-Finger Tap |
+| Stepped dial | Select (one per step), Press, Release, Double Tap, Two-Finger Tap, Retrigger |
 | Button grid, clip slicer | Press, Release, Press/Release, per cell |
 | XY pad | X-Value, Y-Value, Press, Release, Press/Release |
 | Clip | Press, Two-Finger Tap, Long Press, swipes; plus follow actions (Begin Record, Finish Record, Play, Stop…) |
 
 ## Add an action
 
-1. Pick a gesture chip, or add one with **＋ gesture…**. A new gesture starts with one action.
+1. Pick a gesture chip, or add one with **＋ gesture…**. A new gesture starts with one action, which opens unfolded.
 2. **＋ Add action** adds another one at the end.
 3. In the action card, choose the **action** (first drop-down).
 4. Choose the **Target**, then the options.
@@ -46,47 +46,46 @@ Typical gestures per widget:
 The card buttons: **↑ ↓** move the action (order matters), **⧉** duplicates it, **✕** removes it. **▾** folds the card (see below).
 
 ### Targets
-The **Target** list shows only what fits the action, for example **Specific clip(s)**, **This clip**, **Specific colour**, **Effect**, **Bus**, **Widget**, **Page**, **Control profile(s)**. Pick the real object from the project in the next field:
+The **Target** list shows only what fits the action, for example **Specific clip(s)**, **This clip**, **Specific color**, **Effect**, **Bus**, **Widget**, **Page**, **Control profile(s)**. Pick the real object from the project in the next field:
 
-![Target: a specific colour](../images/actions/target-colour.png)
+![Target: a specific color](../images/actions/target-colour.png)
 
 - **Specific clip(s)** opens a clip picker (**Choose clips…**) with page tabs, **Select all** and **Select none**.
-- **MIDI target** (Send MIDI): the same grouped list as **MIDI** in [Find & replace](10-find-replace-and-bulk-tools.md#controller-bindings-and-midi) (MIDI Colors, MIDI plugins, Instruments, Ports, Controllers). Entries with no output are greyed with the reason.
-- **Effect parameter(s)**: type the parameter name or number the way Loopy stores it (for example `mix`).
-- A target marked **⚠** is one whose file format the editor doesn't know yet. It asks for an iPad test first.
+- **MIDI target** (Send MIDI): the same grouped list as **MIDI** in [Find & replace](10-find-replace-and-bulk-tools.md#controller-mappings-and-midi) (MIDI Colors, MIDI plugins, Instruments, Ports, Controllers). Entries with no output are greyed with the reason.
+- **Plugins** (effects and instruments): type in the box to search the list. Entries are sorted under **Bus**, **Input**, **Color** and **Multiple places** and show the plugin's letter and where it sits.
+- **Parameter**: every parameter of the plugin that is in the project file, named ones first, then the others by number. If you change the target, the parameter stays only if the new plugin has it.
+- A target that shows **Not built yet** can't be set in the editor.
 
 ### Options
 - Options with a field are written to the file. Choices are shown in words, sends by their name (**Send → MON A**).
 - **Type** or **Action** of an action: every action with a mode shows its mode as words, taken from that action (for example a mute action: toggle, unmute, mute, or Mute on/off; solo: toggle, solo, unsolo). The file still gets the same number as before. A mode with no known words stays a number.
-- **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (like every other on/off choice below, offered only for the gestures Toggle and Press/Release; an action that already has it with another gesture keeps it, is marked with a warning sign and is listed in the Problems tab). Solo, play, record and on/off actions: toggle, the one, the other, or the on/off of that action (**Solo on/off**, **Play/stop**, **Record on/off**, **On/off**). A choice marked **(likely)** has not been seen in a real project for that kind of action yet: test it on the iPad.
+- **Action** of a mute action: **Toggle mute**, **Unmute**, **Mute**, or **Mute on/off** (like every other on/off choice below, offered only for the gestures Toggle and Press/Release; an action that already has it with another gesture keeps it, is marked with a warning sign and is listed in the Problems tab). Solo, play, record and on/off actions: toggle, the one, the other, or the on/off of that action (**Solo on/off**, **Play/stop**, **Record on/off**, **On/off**).
 - A field called **… (code)** or **… (number)** holds a number whose meaning is not known.
 - **Only on the iPad:** lists settings Loopy has but the editor can't read yet. What the file holds stays as it is. If you really need one, look under **Raw values in the file** at the bottom of the card. That line is there only when a stored value has no name in the fields above, and lists only those values.
 - Don't guess values you don't understand. Leave them as Loopy wrote them.
 
 ### Warning signs
-- **⚠ Not in your file yet** — the action comes from the manual only. Test it on the iPad.
-- **⚠ Not seen with this gesture on this widget type** — allowed, but never seen in a real file.
-- **· untested here** after an action name in the list — same meaning.
 - **⚠ Part of this target was deleted from the project** — pick a new target.
 
 ## Collapse actions, and what a collapsed action says
 
-The **▾** at the left of an action card folds it to one line (**▸** unfolds it). Under the gesture's title, **Collapse all** and **Expand all** do it for the whole group. This is only what you see: it is no change, it is not in the Changes list and **Ctrl+Z** does not touch it.
+Every action card starts folded to one line. The **▸** at its left unfolds it (**▾** folds it again); with several widgets selected the shared cards work the same way, and "mixed" in the line means the widgets differ. An action you add with **＋ Add action** or **＋ gesture…** opens unfolded, and a card you unfold stays so while the page is open. Duplicated and pasted actions start folded. Under the gesture's title, **Collapse all** and **Expand all** do it for the whole group. This is only what you see: it is no change, it is not in the Changes list and **Ctrl+Z** does not touch it.
 
-A folded action tells you what it does without opening it: **what it does · target type target name(s) · the value that matters**, with the timing symbol in front (O = with last, ↩ = after last, → = next trigger). For example:
+A folded action tells you what it does without opening it: **what it does, target, value**, with the timing symbol in front (O = with last, ↩ = after last, → = next trigger). Hover it to see where a plugin sits. For example:
 
 | Folded line | Means |
 |---|---|
-| `Mute · Bus MON A` | mute the bus MON A (also **Unmute**, **Toggle mute**, or **Mute on/off**; the CSV names the direction too) |
-| `Set Send → Audience · Colour ■ Pads · = 1 · ramp 4 beats` | set the colour Pads' send to Audience to 1 (■ = the colour's swatch) |
-| `Adjust Send → MON A · Source Mic` | the control's own value sets that send |
-| `On/off · Effect ParametricEq on Pads` | the effect ParametricEq on the strip Pads, **On/off** |
-| `Select Controller Profile · 01-Clips, 04-Drums` | switch to a control profile (the first), and switch off the others |
-| `Send MIDI Message · MIDI Keyboard · CC 20 = 64 · ch 16` | MIDI message, decoded |
-| `Play/Stop · Clips Pads (🎤), Keys (🎤) +3` | several targets: the first two, then **+N** |
-| `Record · ⚠ missing clip #3807` | the target was deleted from the project (shown in orange) |
+| `Mute MON A` | mute the bus MON A (also **Unmute**, **Toggle mute**, or **Mute on/off**; the CSV names the direction too) |
+| `Assign Pads Send Audience to 1, over 4 beats` | set the color Pads' send to Audience to 1 within 4 beats |
+| `Assign Turnado A: Dry/Wet to 0, over 2 beats` | set the parameter Dry/Wet of the plugin Turnado A |
+| `Adjust Mic Send MON A` | the control's own value sets that send |
+| `On/off ParametricEq A` | switch the effect on or off |
+| `Select Controller Profile 01-Clips` | switch to this control profile, and switch off the ones ticked under **Switch off** |
+| `Send CC 20 = 64 to MIDI Keyboard` | MIDI message, decoded; the channel is in the tooltip |
+| `Play/Stop Pads (🎤), Keys (🎤) +3` | several targets: the first two, then **+N** |
+| `Record ⚠ missing clip` | the target was deleted from the project (shown in orange) |
 
-A long line is cut with **…**; hover it for the whole text. A plugin parameter that shows as "parameter 9" has no name in the Loopy file.
+A long line is cut with **…**; hover it for the whole text. A plugin parameter that shows as "parameter 9" has no known name yet.
 
 ## Switch control profile
 
@@ -108,7 +107,9 @@ Under **… → runs these actions**, next to Collapse all / Expand all:
 | **Duplicate all** | adds a copy of every action below the group, in the same order |
 | **Remove all** | empties the group. The gesture stays (**Remove gesture** removes that too) |
 
-Each button is **one** **Ctrl+Z** step. Copies are independent of the originals, so changing one never changes the other. In an empty group only **Paste all** is available. The old **Delete all actions** button under the group is gone: **Remove all** does it per gesture, and the multi-widget view keeps **Delete all actions on these N**.
+Each button is **one** **Ctrl+Z** step. Copies are independent of the originals, so changing one never changes the other. In an empty group only **Paste all** is available.
+
+Right-click a gesture (with several widgets: the **Gesture** list) for **Copy all**, **Paste all**, **Duplicate all**, **Remove all** and **Remove gesture**. With several widgets, **Copy all** works when they all have the same actions on that gesture.
 
 ## Volume, gain and balance values
 
@@ -118,24 +119,24 @@ Volume and gain values are in dB, from -60 to +24. -60 or lower is silent and sh
 
 Action edits first sit in a **✎ Draft** for that widget (purple bar at the top). From there they follow the same sequence as every other edit:
 
-1. **Apply** (in that bar) or **Apply to draft (N)** in the top row puts the draft into the **Changes** list. **Discard draft** drops it.
+1. **Apply to draft** (in that bar) or **Apply to draft (N)** in the top row puts the draft into the **Changes** list. **Discard draft** drops it.
 2. **Save project**, **Save new version** or **Save as new project** writes it.
 
 Drafts that are still open when you save are applied by the save, and the save window lists them as "not applied yet".
 
 ## Copy and paste actions
 
-Copying only actions is in the right-click menu (Ctrl+C / Ctrl+V copy whole widgets, see [Pages and layout](03-pages-and-layout.md#copy-and-paste-whole-widgets)).
+Copying all actions of a widget is in the right-click menu and, for one widget, in the Actions tab (**Copy all actions**; Ctrl+C / Ctrl+V copy whole widgets, see [Pages and layout](03-pages-and-layout.md#copy-and-paste-whole-widgets)). A widget without actions also has a **Paste "…" (add)** button in the Actions tab.
 
 1. Right-click one widget → **Copy all actions**, or **Copy only "…"** for one gesture.
-2. Select one or more other widgets, right-click → **Paste actions from "…"** and choose:
+2. Select one or more other widgets, right-click → **Paste actions from "…"** (several widgets: also the buttons in the Actions tab) and choose:
    - **Add to existing actions**
    - **Replace the same gestures**
    - **Replace all actions**
 
 ![Paste menu](../images/actions/paste-menu.png)
 
-**Smart paste:** if the copied actions point at things that belong to the source (its colour, bus or input), and you paste onto a widget that belongs elsewhere, a window offers to **remap** them to the new home. It can also create a missing effect or send. **Paste without remapping** keeps the targets as copied.
+**Smart paste:** if the copied actions point at things that belong to the source (its color, bus or input), and you paste onto a widget that belongs elsewhere, a window offers to **remap** them to the new home. It can also create a missing effect or send. **Paste without remapping** keeps the targets as copied.
 
 Pasted actions are drafts: apply them. Gestures the target widget doesn't have are skipped. One **Ctrl+Z** undoes the whole paste.
 
@@ -145,7 +146,7 @@ Select several widgets (Shift+click or drag a box). The Actions tab then shows *
 - one **Gesture** picker for all of them,
 - **＋ gesture…** next to it: adds the chosen gesture, with its default action, to every selected widget that can have it and does not have it yet; a gesture that fits only some of them says **valid on N of M**,
 - every action with its target and options; a field that differs shows **mixed (N)** and **— keep each —**,
-- **＋ Add action to all N**, **Delete all actions on these N**, **Find & replace in these N…**, **Apply drafts → these N**.
+- **＋ Add action to all N**, **Remove all actions on these N**, **Find & replace in these N…**, **Apply to draft (N)**.
 - **Change kind for all…** on each shared action: every widget that has it gets the new kind (for example Mute → Mute/Unmute Bus). The list is the same as the single-widget action list. **Timing** is kept; the **target** is kept when the new kind can take it, otherwise it becomes the new kind's default; options the new kind does not have (and direction codes such as "Type", which mean something else in another kind) are dropped. The toast and the **Changes** list say what was kept and dropped, by name.
 - **Move these actions to…** (under **Gesture**): moves every action of the chosen gesture to another gesture on all selected widgets (for example Press → Long Press). If a widget already has actions on the other gesture, the moved ones go after them. A widget that cannot have the other gesture is left alone; the list says **valid on N of M**. Cell gestures of a button grid (**Press · cell 1**) are not moved this way.
 
@@ -155,9 +156,9 @@ Both are drafts, work on widgets of all pages, and are one **Ctrl+Z** step each.
 
 **Export actions (CSV)…** in the **Tools ▾** menu of the top bar writes every action of the open project file into a CSV file next to the project file (one row per action: page, widget, kind, gesture, action, target, timing). Same style as the controller export. It reads the saved file: edits that are not saved yet are not in it, and the message says so.
 
-## Delete all actions
+## Remove all actions
 
-**Remove all** in a group empties that gesture; **Delete all actions on these N** (several widgets selected, or right-click → Delete all actions) empties every gesture of them. Both are drafts: apply to make them final, or **Ctrl+Z** to undo.
+**Remove all** in a group empties that gesture; **Remove all actions** (one widget), **Remove all actions on these N** (several widgets selected), or right-click → Remove all actions, empties every gesture of them. Both are drafts: apply to make them final, or **Ctrl+Z** to undo.
 
 ## Problems tab
 
@@ -188,7 +189,7 @@ One popup for all three kinds. It lists every row with a tick box (all ticked) a
 
 ### Deleting something that is in use
 
-Deleting a clip, widget, page, colour, strip, effect, send or controller profile that actions or controller mappings still use opens one question first, with the counts: **Replace with…**, **Remove the actions** or **Cancel** (both choices work like in Fix all). A list of targets only loses the deleted one. The delete and what happens to its actions are one **Ctrl+Z**. Nothing in use: it is deleted at once. Windows that ask something anyway (delete a colour, delete a page) include this question. An effect or instrument used by several strips counts as deleted when its last place goes. Global profiles are never rewritten.
+Deleting a clip, widget, page, color, strip, effect, send or controller profile that actions or controller mappings still use opens one question first, with the counts: **Replace with…**, **Remove the actions** or **Cancel** (both choices work like in Fix all). A list of targets only loses the deleted one. The delete and what happens to its actions are one **Ctrl+Z**. Nothing in use: it is deleted at once. Windows that ask something anyway (delete a color, delete a page) include this question. An effect or instrument used by several strips counts as deleted when its last place goes. Global profiles are never rewritten.
 
 Save deletes strips and sends from the project ([Mixer](06-mixer.md#delete-a-strip-or-a-send)). Where it can't, the window says so with the reason, and those actions stay as they are in the file.
 

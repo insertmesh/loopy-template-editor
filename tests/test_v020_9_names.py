@@ -62,7 +62,7 @@ n = lp_names.Namer({1: ("GroupMIDIDestination", {}), 2: ("Group", {"color": {"_v
                     3: ("GroupMIDIDestination", {"group": {"_type": "Group", "_value": 99}})})
 ck("a MIDI destination without a color is named so, not as deleted", n.name(1) == "MIDI color" and "deleted" not in n.scrub("#1 removed"), n.name(1))
 ck("a color without a name is named by its word", n.name(2) == "color Green", n.name(2))
-ck("a destination whose color is gone keeps its own text", n.name(3) == "MIDI to colour", n.name(3))
+ck("a destination whose color is gone keeps its own text", n.name(3) == "MIDI to color", n.name(3))
 
 print("\n" + ("%d FAILED" % len(bad) if bad else "all passed"))
 sys.exit(1 if bad else 0)

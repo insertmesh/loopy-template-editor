@@ -1,4 +1,4 @@
-"""Export the controller mappings of a project as ONE CSV file next to the project file (Controllers page: "Export as CSV").
+"""Export the controller mappings of a project as ONE CSV file next to the project file (Controllers page: "Export mappings (CSV)").
 
 What is exported is what is in the FILES (the project's profiles and the global profiles on disk); pending changes of the page are not
 in it. Every binding of every chosen profile is written, also those of MIDI devices that have no photo on the Controllers page.
@@ -18,7 +18,7 @@ import save_flow
 
 COLUMNS = ["Profile", "Project / global", "Controller", "Control", "MIDI type", "MIDI channel", "MIDI number",
            "Gesture", "Action", "Target", "Page"]
-GESTURE = {"press": "Press", "hold": "Long press", "double-tap": "Double press", "turn / range": "Turn"}
+GESTURE = {"press": "Press", "hold": "Long Press", "double-tap": "Double Tap", "turn / range": "Turn"}
 MIDI_TYPE = {"note": "Note", "cc": "CC", "pc": "Program change"}
 
 

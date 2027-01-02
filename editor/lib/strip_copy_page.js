@@ -85,6 +85,7 @@ function teDuplicate(ids, copies, share){
 function teCopyStrips(ids){
   const L = mxOrder().filter(id=>ids.map(String).includes(String(id)) && teCopyable(id));
   if (L.length) teStripClip = L.map(teSnapStrip);
+  if (L.length && tab === "m") renderPanel();   // "Paste strip" in the panel is possible now
   return L.length;
 }
 function tePasteStrips(){
@@ -158,7 +159,7 @@ function tePasteSends(ids){
     x.put.forEach(([s, ch]) => mxPut(s, ch));
     if (x.fresh.length) mxPut(x.t, {sends: mo(x.t).sends.concat(x.fresh.map(teNewPart))});
   }));
-  toast("Sends pasted on " + plan.length + " strip(s)", (skipped.length ? "Skipped: " + skipped.join(", ") + ". " : "") + (plan.length ? "One undo step." : "Nothing changed."));
+  toast("Sends pasted on " + plan.length + " strip(s)", (skipped.length ? "Skipped: " + skipped.join(", ") + ". " : "") + (plan.length ? "Ctrl+Z = undo" : "Nothing changed."));
   return plan.length;
 }
 function teSendItems(ids, several){
@@ -173,7 +174,16 @@ const tePasteSendsItem = ids => teItem("Paste sends", teCanPasteSends(ids), () =
 function teSendBtns(sids, strips){
   return `<button class="tb tbs" data-tesc="${sids.join(",")}" ${sids.length ? "" : "disabled"}>Copy sends</button><button class="tb tbs" data-tesp="${strips.join(",")}" ${teCanPasteSends(strips) ? "" : "disabled"}>Paste sends</button>`;
 }
+/* SW-07: the menu's strip entries as buttons of the Mixer tab (same labels, conditions and functions: teCopyItems) */
+function teStripBtns(ids, several){
+  return teCopyItems(ids, several).map((it, i)=>`<button class="tb tbs" data-testrip="${i}" data-ids="${ids.join(",")}" ${it[1] ? "" : "disabled"}>${it[0]}</button>`).join("");
+}
+function teStripBind(P){
+  P.querySelectorAll("[data-testrip]").forEach(b => b.onclick = () => { const f = teCopyItems(b.dataset.ids.split(","), false)[+b.dataset.testrip][1]; if (f) f(); });
+}
 function teSendBind(P){
+  teStripBind(P);
+  teFxBind(P);
   P.querySelectorAll("[data-tesc]").forEach(b => b.onclick = () => teCopySends(b.dataset.tesc.split(",").filter(Boolean)));
   P.querySelectorAll("[data-tesp]").forEach(b => b.onclick = () => tePasteSends(b.dataset.tesp.split(",").filter(Boolean)));
 }
@@ -189,6 +199,46 @@ function teDuplicateAsk(ids){
     closeModal(); teDuplicate(ids, n, share);
   };
   return B;
+}
+
+/* ---- TE-203: copy single effects, paste them onto strips (own clipboard). A paste is always a new, independent effect object with the copied
+   settings and plugin state (teSnapFx, as for a copied strip), added at the end of a row; nothing that is there is replaced. ---- */
+let teFxClip = null;   // [{row: "pre" | "post", snap}, ...] in mixer order; one per effect object
+const teFxStrip = id => { const o = mo(id); return !!o && !isDelMx(id) && AUDIO_T.includes(o.t); };
+const teSlot = (strip, id, where) => ({strip: String(strip), id: String(id), where});
+function teCopyFx(slots){
+  const order = mxOrder().map(String), seen = new Set(), out = [];
+  const rowOf = s => { const o = mo(s.strip) || {}, w = (o[s.where] || []).includes(s.id) ? s.where : s.where === "pre" ? "post" : "pre"; return {w, i: (o[w] || []).indexOf(s.id)}; };
+  slots.filter(s => !!mo(s.id)).map(s => { const r = rowOf(s); return {s, w: r.w, at: [order.indexOf(s.strip), r.w === "pre" ? 0 : 1, r.i]}; })
+    .sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2])
+    .forEach(x => { if (seen.has(x.s.id)) return; seen.add(x.s.id); out.push({row: x.w, name: fxName(x.s.id) + fxLetter(x.s.id), snap: teSnapFx(x.s.id)}); });
+  if (!out.length) return 0;
+  teFxClip = out;
+  toast(out.length === 1 ? "Effect copied" : out.length + " effects copied", out.map(c => c.name).join(", "));
+  if (tab === "m") renderPanel();   // "Paste effect" in the panel is possible now
+  return out.length;
+}
+/* row: "pre" / "post" = all into that row; none = each into the row it was copied from */
+function tePasteCopiedFx(ids, row){
+  const L = ids.filter(teFxStrip); if (!teFxClip || !L.length) return 0;
+  commit(() => L.forEach(t => ["pre", "post"].forEach(w => {
+    const add = teFxClip.filter(c => (row || c.row) === w).map(c => teNewFx(c.snap));
+    if (add.length) mxPut(t, {[w]: (mo(t)[w] || []).concat(add)});
+  })));
+  toast((teFxClip.length > 1 ? "Effects" : "Effect") + " pasted on " + L.length + " strip(s)", "Ctrl+Z = undo");
+  return L.length;
+}
+const tePasteFxWord = () => teFxClip && teFxClip.length > 1 ? "Paste effects" : "Paste effect";
+const tePasteFxItem = (ids, row) => teItem(tePasteFxWord(), !!teFxClip && ids.some(teFxStrip), () => tePasteCopiedFx(ids, row));
+const tePasteFxItems = ids => ids.some(teFxStrip) ? [tePasteFxItem(ids)] : [];
+/* the buttons of the Mixer tab: slots = what "Copy effect" takes (none = no such button), strips = where "Paste effect" puts them */
+function teFxBtns(slots, strips){
+  const copy = slots.length ? `<button class="tb tbs" data-tecf="${slots.map(s => [s.strip, s.id, s.where].join("|")).join(",")}">${slots.length > 1 ? "Copy effects" : "Copy effect"}</button>` : "";
+  return copy + `<button class="tb tbs" data-tepf="${strips.join(",")}" ${teFxClip && strips.some(teFxStrip) ? "" : "disabled"}>${tePasteFxWord()}</button>`;
+}
+function teFxBind(P){
+  P.querySelectorAll("[data-tecf]").forEach(b => b.onclick = () => teCopyFx(b.dataset.tecf.split(",").map(x => teSlot(...x.split("|")))));
+  P.querySelectorAll("[data-tepf]").forEach(b => b.onclick = () => tePasteCopiedFx(b.dataset.tepf.split(",").filter(Boolean)));
 }
 
 /* ---- the menu entries ---- */
@@ -210,8 +260,8 @@ function teWithMenu(change, run){   // the menu that `run` opens gets its items 
   const _sm = stripMenu;
   stripMenu = function(e, id){
     const args = arguments;
-    return teWithMenu(L=>{ const at = L.findIndex(x=>Array.isArray(x) && x[0] === "Copy name + ID (for Claude)");
-      L.splice(at > 0 ? at - 1 : L.length, 0, "-", ...teCopyItems([id], false), ...teSendItems([id], false)); }, ()=>_sm.apply(this, args));
+    return teWithMenu(L=>{ const at = L.findIndex(x=>Array.isArray(x) && x[0] === "Copy ID");
+      L.splice(at > 0 ? at - 1 : L.length, 0, "-", ...teCopyItems([id], false), ...tePasteFxItems([id]), ...teSendItems([id], false)); }, ()=>_sm.apply(this, args));
   };
   const _mm = multiMenu;
   multiMenu = function(e, k){
@@ -220,9 +270,13 @@ function teWithMenu(change, run){   // the menu that `run` opens gets its items 
       const sids = mxM.keys.map(x=>pk_(x).id), on = [...new Set(mxM.keys.map(x=>pk_(x).strip))];
       return teWithMenu(L=>{ const at = L.indexOf("-"); L.splice(at < 0 ? L.length : at, 0, "-", teItem("Copy sends", true, ()=>teCopySends(sids)), teCopyAllItem(pk_(k).strip), tePasteSendsItem(on)); }, ()=>_mm.apply(this, args));
     }
+    if (mxM.kind === "fx"){
+      const slots = mxM.keys.map(x=>teSlot(pk_(x).strip, pk_(x).id, pk_(x).x)), on = [...new Set(slots.map(s=>s.strip))];
+      return teWithMenu(L=>{ const at = L.findIndex(x=>Array.isArray(x) && x[0] === "Turn all off"); L.splice(at < 0 ? 0 : at + 1, 0, teItem("Copy effects", true, ()=>teCopyFx(slots)), ...tePasteFxItems(on)); }, ()=>_mm.apply(this, args));
+    }
     if (mxM.kind !== "strip") return _mm.apply(this, args);
     const ids = mxM.keys.map(x=>pk_(x).strip);
-    return teWithMenu(L=>{ const at = L.indexOf("-"); L.splice(at < 0 ? L.length : at, 0, "-", ...teCopyItems(ids, true), ...teSendItems(ids, true)); }, ()=>_mm.apply(this, args));
+    return teWithMenu(L=>{ const at = L.indexOf("-"); L.splice(at < 0 ? L.length : at, 0, "-", ...teCopyItems(ids, true), ...tePasteFxItems(ids), ...teSendItems(ids, true)); }, ()=>_mm.apply(this, args));
   };
   const _snd = sendMenu;
   sendMenu = function(e, strip, sid){
@@ -230,9 +284,16 @@ function teWithMenu(change, run){   // the menu that `run` opens gets its items 
     return teWithMenu(L=>{ const at = L.findIndex(x=>Array.isArray(x) && String(x[0]).includes("Copy send order"));
       L.splice(at < 0 ? L.length : at, 0, teItem("Copy send", true, ()=>teCopySends([sid])), teCopyAllItem(strip), tePasteSendsItem([strip])); }, ()=>_snd.apply(this, args));
   };
-  const _am = addMenu;   // the menu of a Sends row ("+" or right-click); several strips: theirs
+  const _fm = fxMenu;
+  fxMenu = function(e, strip, where, fid){
+    const args = arguments;
+    return teWithMenu(L=>{ const at = L.indexOf("-"); L.splice(at < 0 ? L.length : at, 0, teItem("Copy effect", true, ()=>teCopyFx([teSlot(strip, fid, where)])), ...tePasteFxItems([strip])); }, ()=>_fm.apply(this, args));
+  };
+  const _am = addMenu;   // the menu of a Sends or effect row ("+" or right-click); several strips: theirs
   addMenu = function(e, id, k){
     const args = arguments;
+    // an effect row: on top, as the lists of effects are long
+    if (k === "pre" || k === "post") return teWithMenu(L=>L.unshift(tePasteFxItem(Array.isArray(id) ? id : [id], k), "-"), ()=>_am.apply(this, args));
     if (k !== "sends") return _am.apply(this, args);
     const several = Array.isArray(id), items = teSendItems(several ? id : [id], several);
     if (!items.length) return _am.apply(this, args);

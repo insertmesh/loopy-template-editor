@@ -44,7 +44,7 @@ if (CMD.eval){   // {dev, eval: [expressions]} -> the value of each, in order (c
   try { F(`setRemove(${JSON.stringify(CMD.remove)})`); } catch (e) { /* drawing the page is not needed here */ }
   process.stdout.write(JSON.stringify({banks: STAGED}));
 } else {
-  const T = '{kind:"button", wid:101, label:"Rec", parentKind:"button", cell:null}', G = ["Press", "Double press", "Long press", "Turn"], gone = new Set(CMD.gone || []), out = new Set();
+  const T = '{kind:"button", wid:101, label:"Rec", parentKind:"button", cell:null}', G = ["Press", "Double Tap", "Long Press", "Turn"], gone = new Set(CMD.gone || []), out = new Set();
   const banks = JSON.parse(F("JSON.stringify(dev().banks.map(b=>b.keys.map(k=>k.id||'')))"));
   const rec = (bi, vec) => {
     if (bi === banks.length){

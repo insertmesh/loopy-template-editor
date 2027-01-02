@@ -122,8 +122,8 @@ function stageControls(R, n, m, opts){
   ck("5.1 a chain still counts one line per control (2)", c5.length === 2, JSON.stringify(c5));
   const a = c5.find(x => /Pad A/.test(x.t)), b = c5.find(x => /Pad B/.test(x.t));
   ck("5.2 control A lists its moved mapping", a && a.kids.length === 1 && /One → X/.test(a.kids[0]));
-  ck("5.3 control B lists its moved mapping AND the unpaired removal explicitly", b && b.kids.length === 2 && b.kids.some(k => /Two → Y/.test(k)) && b.kids.some(k => /binding removed, and no mapping moved/.test(k)) && /1 binding removed, not moved/.test(b.s), JSON.stringify(b));
-  ck("5.4 the paired source half (k10 emptied, k10 -> k11 landed) is not listed twice", a.kids.every(k => !/binding removed/.test(k)));
+  ck("5.3 control B lists its moved mapping AND the unpaired removal explicitly", b && b.kids.length === 2 && b.kids.some(k => /Two → Y/.test(k)) && b.kids.some(k => /mapping removed, and no mapping moved/.test(k)) && /1 mapping removed, not moved/.test(b.s), JSON.stringify(b));
+  ck("5.4 the paired source half (k10 emptied, k10 -> k11 landed) is not listed twice", a.kids.every(k => !/mapping removed/.test(k)));
 
   /* 6. a mapping without a control tag is not folded; it stays its own line */
   pg = loadPage(); const R4 = pg.R, J4 = pg.J;

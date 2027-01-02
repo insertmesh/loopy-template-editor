@@ -1,4 +1,4 @@
-r"""v0.19 build F: Find & replace, the types "Controller bindings" (TE-85) and "MIDI" (TE-103).
+r"""v0.19 build F: Find & replace, the types "Controller mappings" (TE-85) and "MIDI" (TE-103).
 Run: py -3 -I -X utf8 test_v019_find_f.py [project with instruments]. Page side: v019_find_f_harness.js (node, real page, stub DOM).
 Writer side: a channel change on three controller bindings is staged in the page, saved through the real writer on a temp copy, read back
 (new triggers, actions kept, nothing else changed), a clash is refused, and the saved file is opened again in the page.

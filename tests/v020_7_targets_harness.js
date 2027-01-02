@@ -13,7 +13,7 @@ const vals = html => [...String(html).matchAll(/<option\b[^>]*value="([^"]*)"/g)
 /* the words of a piece of html: its text and the attributes a person sees */
 const words = h => String(h).replace(/<(style|script)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]*>/g, t => " " + [...t.matchAll(/\s(?:title|placeholder|label|aria-label)="([^"]*)"/g)].map(x => x[1]).join(" | ") + " ");
 const plain = t => words(t).replace(/(?<![0-9a-f])#[0-9A-Fa-f]{6}\b/g, "(color value)");
-const BAD = /(?:Colou?r|Bus|Group|ID|object) #\d+(?![0-9A-Fa-f])|(?<![0-9a-f]{4})#\d{2,}(?!\w)|#\d+:/;   // not: a color value (#888888), the flag of a MIDI trigger (b030#0006)
+const BAD = /(?:Colou?r|Bus|Group|ID|object) #\d+(?![0-9A-Fa-f])|(?<![0-9a-f]{4})(?<!&)#\d{2,}(?!\w)|#\d+:/;   // not: a color value (#888888), the flag of a MIDI trigger (b030#0006), a line break in a tooltip (&#10;)
 const seen = {};
 let nScreens = 0;
 function look(where, html){ nScreens++; const t = plain(html), m = t.match(BAD); if (m && !(where in seen)) seen[where] = t.slice(Math.max(0, m.index - 50), m.index + 40).replace(/\s+/g, " "); }
@@ -23,7 +23,7 @@ if (mode === "lists"){
   const ids = l => J(`(RT.${l}||[]).map(x=>String(x.id))`), tg = J("frTargets()");
   out({order, byType: Object.fromEntries(T.map(t => [t, of(t)])), master: R("MASTER"), names: J("Object.fromEntries(mxOrder().map(i=>[i,mxName(i)]))"),
     colors: ids("colors"), sources: ids("sources"), buses: ids("buses"), midiSources: ids("midiSources"),
-    find: Object.fromEntries(["Colours", "Buses", "Audio sources"].map(g => [g, tg.filter(x => x.g === g).map(x => x.v)])), findLabels: tg.map(x => x.g + "|" + x.label),
+    find: Object.fromEntries(["Colors", "Buses", "Audio sources"].map(g => [g, tg.filter(x => x.g === g).map(x => x.v)])), findLabels: tg.map(x => x.g + "|" + x.label),
     findColors: vals(R("frPickerHTML('x','colors')")).filter(Boolean),
     palette: J("paletteOrder()"), swatches: J("RT.colors").map(c => [c.name, c.color]), midiNames: J("RT.midiSources").map(x => x.name)});
 }
@@ -54,19 +54,19 @@ if (mode === "numbers"){
 }
 if (mode === "warn"){   // every action x every gesture the list offers x every widget type of the project
   const kinds = J("[...new Set(D.pages.flatMap((p,i)=>itemsOf(i)).map(i=>i.kind))]").filter(k => R(`!!GMAP[${q(k)}]`));
-  const res = {pairs: 0, marked: 0, gestures: 0, gesturesMarked: 0, options: {}, by: {}, kinds};
+  const res = {pairs: 0, gestures: 0, options: {}, by: {}, kinds};
   kinds.forEach(k => {
     const it = `D.pages.flatMap((p,i)=>itemsOf(i)).find(i=>i.kind==${q(k)})`, html = R(`gestureOptions(${it}, [])`);
     [...html.matchAll(/<option value="([^"]*)">([^<]*)/g)].forEach(([, g, label]) => {
-      const gg = g.replace(/&amp;/g, "&"); res.gestures++; if (/⚠/.test(label)) res.gesturesMarked++;
-      res.options[k + ":" + gg.split("#")[0]] = /⚠/.test(label);
+      const gg = g.replace(/&amp;/g, "&"); res.gestures++;
+      res.options[k + ":" + gg.split("#")[0]] = /⚠|untested|unknown/i.test(label);
       const opts = [...R(`actOptions(${it}, ${q(gg)}, {act:'Track Play/Stop'})`).matchAll(/<option\b[^>]*>([^<]*)/g)].map(x => x[1]);
-      const n = opts.filter(x => /⚠|untested here/.test(x)).length, b = res.by[k + ":" + gg.split("#")[0]] = res.by[k + ":" + gg.split("#")[0]] || [0, 0];
-      res.pairs += opts.length; res.marked += n; b[0] += opts.length; b[1] += n;
+      const n = opts.filter(x => /⚠|untested|unknown/i.test(x)).length, b = res.by[k + ":" + gg.split("#")[0]] = res.by[k + ":" + gg.split("#")[0]] || [0, 0];
+      res.pairs += opts.length; b[0] += opts.length; b[1] += n;
     });
   });
   const u = J("D.pages.flatMap((p,i)=>itemsOf(i)).filter(i=>GMAP[i.kind]).map(i=>[i.uid,i.kind])")[0];
-  const card = (g, act) => R(`(()=>{const it=itemByUid(${q(u[0])}), a=${act}; return actionCard(it, {g:${q(g)}, a:[a]}, a, 0, 1)})()`), warns = h => /warnl">⚠ (Never|This gesture)/.test(h);
+  const card = (g, act) => R(`(()=>{const it=itemByUid(${q(u[0])}), a=${act}; return actionCard(it, {g:${q(g)}, a:[a]}, a, 0, 1)})()`), warns = h => /never seen|untested|spelling/i.test(h) || /class="acard[^"]*untested/.test(h);
   const some = "makeActionR(RA.find(r=>r.name=='Mute'))";
   const good = (Object.keys(res.options).find(x => x.startsWith(u[1] + ":") && !res.options[x]) || ":Press").split(":")[1];
   res.cardKnown = warns(card(good, some)); res.cardGesture = warns(card("Made Up Gesture", some));

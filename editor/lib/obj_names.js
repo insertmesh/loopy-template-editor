@@ -7,9 +7,9 @@
    teNoNum(text)  display safety net: every "#123" / "Group #123" token left in a text is turned into its name. Use it on text built from file data (messages, notes, labels).
    teHasNum(text) true when a text still shows an object number (used by tests). */
 function TE_ORD(n){ return n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({1: "st", 2: "nd", 3: "rd"})[n % 10] || "th"); }
-function teMxKind(t){ return ({Group: "colour", AudioBus: "bus", MasterOutputChannel: "main output", HardwareAudioSource: "input", PluginAudioSource: "AUv3 instrument", Effect: "effect",
-  KeyboardMIDISource: "on-screen keyboard", CoreMIDISource: "MIDI device", PluginMIDISource: "AUv3 MIDI plugin", GroupMIDISource: "MIDI colour", AudioBusSend: "send",
-  GroupMIDIDestination: "MIDI to colour", AudioUnitMIDIDestination: "MIDI to AUv3", PluginMIDIDestination: "MIDI to AUv3 plugin", GroupAudioSource: "colour to colour (resample)", AudioBusAudioSource: "bus source"})[t]; }   // functions, not constants: names are already asked for while the page loads
+function teMxKind(t){ return ({Group: "color", AudioBus: "bus", MasterOutputChannel: "main output", HardwareAudioSource: "input", PluginAudioSource: "AUv3 instrument", Effect: "effect",
+  KeyboardMIDISource: "on-screen keyboard", CoreMIDISource: "MIDI device", PluginMIDISource: "AUv3 MIDI plugin", GroupMIDISource: "MIDI color", AudioBusSend: "send",
+  GroupMIDIDestination: "MIDI to color", AudioUnitMIDIDestination: "MIDI to AUv3", PluginMIDIDestination: "MIDI to AUv3 plugin", GroupAudioSource: "color to color (resample)", AudioBusAudioSource: "bus source"})[t]; }   // functions, not constants: names are already asked for while the page loads
 function teKindLow(k){ const n = (typeof KINDNAME !== "undefined" && KINDNAME[k]) || k || "widget"; return k === "track" ? "clip" : /^[A-Z]{2,}/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1); }
 function teItemName(it){
   if (!it) return "a deleted widget";
@@ -65,7 +65,7 @@ function teObjName(id, fallback){
   /* things only the action lists know */
   if (typeof RT !== "undefined") {
     const f = (list, kind) => { const x = (list || []).find(q => String(q.id) === s); return x ? kind + ' "' + (x.name || "") + '"' : null; };
-    const r = f(RT.colors, "colour") || f(RT.buses, "bus") || f(RT.effects, "effect") || f(RT.sources, "input") || f(RT.midiSources, "MIDI source") || f(RT.clips, "clip") || f(RT.widgets, "widget");
+    const r = f(RT.colors, "color") || f(RT.buses, "bus") || f(RT.effects, "effect") || f(RT.sources, "input") || f(RT.midiSources, "MIDI source") || f(RT.clips, "clip") || f(RT.widgets, "widget");
     if (r) return r;
   }
   return fallback || "a deleted object";
@@ -78,7 +78,8 @@ function teNoNum(text){
     if (/^Play/.test(m)) return (ACT.names || {})[m] || "Play group without name";
     const nm = teObjName(id, null);
     if (nm === null || (nm === "a deleted object" && !g && String(id).length < 3)) return m;
-    const pp = par && par.length > 1 && !/^:\d+$/.test(par) ? " (" + par.slice(1) + ")" : "";
+    const known = par && par.length > 1 && typeof teParName == "function" ? teParName(id, par.slice(1)) : "";
+    const pp = par && par.length > 1 && (known || !/^:\d+$/.test(par)) ? " (" + (known || par.slice(1)) + ")" : "";
     return nm + pp + (aud ? " (audio part)" : "");
   }).replace(/\bColou?r (?=color )/g, "");
 }

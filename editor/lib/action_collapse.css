@@ -1,13 +1,14 @@
 .acolbar{display:flex;flex-wrap:wrap;gap:4px 10px;margin:2px 0 6px}
 .acolbar .acg{display:flex;gap:4px}
-.acolbar .tb.tbs{padding:2px 6px}
-.acard .ah .acol{padding:0 6px;min-width:22px}
+.acolbar .tb.tbs{padding:2px 6px;min-height:23px}
+.acard .ah .acol{padding:0 6px;min-width:24px;min-height:22px}
 .acard .ah .atim{display:inline-block;min-width:16px;text-align:center;color:var(--dim);font-weight:700;cursor:help}
 .acard .ah .asum{display:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acard .ah .asum .sq{margin-right:3px}
 .acard .ah .asum.asumg{color:var(--warn)}
 .acard.collapsed{padding-top:4px;padding-bottom:4px}
 .acard.collapsed .ah select{display:none}
+.mcard.collapsed .ah > b{display:none}
 .acard:not(.collapsed) .ah{flex-wrap:wrap;row-gap:4px}
 .acard:not(.collapsed) .ah .ab{margin-left:auto}
 .acard:not(.collapsed) .ah select{order:9;flex:1 0 100%}

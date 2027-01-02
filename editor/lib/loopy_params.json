@@ -1,0 +1,100 @@
+{
+ "Sbar:aumu:sbdc": {
+  "26": "E1 MixerLevel",
+  "27": "E1 Pan",
+  "30": "E1 Mute",
+  "31": "E1 Solo",
+  "32": "E2 MixerLevel",
+  "33": "E2 Pan",
+  "36": "E2 Mute",
+  "37": "E2 Solo",
+  "38": "E3 MixerLevel",
+  "39": "E3 Pan",
+  "42": "E3 Mute",
+  "43": "E3 Solo",
+  "44": "E4 MixerLevel",
+  "45": "E4 Pan",
+  "48": "E4 Mute",
+  "49": "E4 Solo",
+  "50": "E5 MixerLevel",
+  "51": "E5 Pan",
+  "54": "E5 Mute",
+  "55": "E5 Solo",
+  "56": "E6 MixerLevel",
+  "57": "E6 Pan",
+  "60": "E6 Mute",
+  "61": "E6 Solo",
+  "62": "E7 MixerLevel",
+  "63": "E7 Pan",
+  "66": "E7 Mute",
+  "67": "E7 Solo",
+  "68": "E8 MixerLevel",
+  "69": "E8 Pan",
+  "72": "E8 Mute",
+  "73": "E8 Solo"
+ },
+ "AkPr:aumu:vcrs": {
+  "vcrsynthcutoffLayer1": "Cutoff L1",
+  "vcrsynthcutoffLayer2": "Cutoff L2",
+  "vcrsynthattack": "Layer 1 Attack",
+  "vcrsynthdecay": "Layer 1 Decay",
+  "vcrsynthsustain": "Layer 1 Sustain",
+  "vcrsynthrelease": "Layer 1 Release",
+  "vcrsynthattack2": "Layer 2 Attack",
+  "vcrsynthdecay2": "Layer 2 Decay",
+  "vcrsynthsustain2": "Layer 2 Sustain",
+  "vcrsynthrelease2": "Layer 2 Release",
+  "vcrsynthdelayEnable": "Delay Enable",
+  "vcrsynthverbEnable": "Reverb Enable",
+  "vcrsynthseqEnable": "Sequence Enable"
+ },
+ "AudG:aumu:Prim": {
+  "oscMix": "OSC Mix",
+  "sync": "Sync",
+  "delayMix": "Delay Mix",
+  "aFilEnv": "Fil Env Attack",
+  "dFilEnv": "Fil Env Decay",
+  "sFilEnv": "Fil Env Sustain",
+  "rFilEnv": "Fil Env Release",
+  "chorusMix": "Chorus Mix",
+  "phaserMix": "Phaser Mix",
+  "distAmt": "Dist Amount",
+  "fm": "FM",
+  "reverbMix": "Reverb Mix",
+  "cutoff": "Cutoff"
+ },
+ "Chow:aufx:Dqu0": {
+  "dry_wet": "Dry/Wet"
+ },
+ "Bvlp:aufx:ChGl": {
+  "mix": "Mix"
+ },
+ "LowPass": {
+  "Filter 1.Cut-Off": "Cut-Off"
+ },
+ "B4by:aufx:D1ce": {
+  "spaceEchoMix": "Mix"
+ },
+ "Reverb": {
+  "Dry/Wet Mix": "Dry/Wet"
+ },
+ "Edsp:aufx:Errp": {
+  "dryLevel": "Dry Level"
+ },
+ "Bvlp:aufx:TwCh": {
+  "mix": "Mix"
+ },
+ "Bvlp:aufx:TwDs": {
+  "mix": "Mix"
+ },
+ "Bvlp:aumf:TwRv": {
+  "mix": "Mix"
+ },
+ "Sbar:aufx:tufx": {
+  "8": "Dictator",
+  "9": "Dry/Wet"
+ },
+ "Bvlp:aufx:TwDl": {
+  "mix": "Mix"
+ }
+}

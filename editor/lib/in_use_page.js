@@ -64,8 +64,8 @@ function iuHits(a, dead){   // a = {act, subj, p}
     if (d.t == "au"){ if (subj.indexOf("Plugin:#" + id + ",") === 0) hits.push({key:key, type:"whole"}); return; }
     if (d.t == "send"){
       if (ids.indexOf(d.strip) < 0) return;
-      const own = parts.filter(t=>t.id == d.strip).map(t=>t.par.trim().match(/^:Send (\d+)$/)).find(Boolean);
-      const m = own || String((a.p && a.p.Parameter) || "").match(/^Send (\d+)$/);
+      const own = parts.filter(t=>t.id == d.strip).map(t=>t.par.trim().match(/^:Send (\d+)(?:#\d+)?$/)).find(Boolean);
+      const m = own || String((a.p && a.p.Parameter) || "").match(/^Send (\d+)(?:#\d+)?$/);
       if (!m || +m[1] != d.slot) return;
       if (!hits.some(h=>h.type == "send" && h.id == d.strip)) hits.push({key:key, type:"send", id:d.strip, par:{name:"Send " + m[1], src:own ? "subj" : "p"}});
       return;
@@ -148,6 +148,7 @@ function iuFix(a, hits, ch){   // -> the new action, or null = the action goes
     try { out.subj = fxNewSubj({id:t.id, par:t.type == "send" && t.par.src == "subj" ? {src:"subj"} : t.par}, out, v); } finally { FX = keepFx; }
     if (t.par && t.par.src == "p" && String(v).toLowerCase() != t.par.name.toLowerCase()) out.p = Object.assign({}, out.p, {Parameter:v});
   }
+  if (!hits.some(t=>t.par && t.par.src == "p")) teSendFollow(out, teSendWas(a));   // one of several targets: the send stays on its bus
   return out;
 }
 
@@ -179,12 +180,14 @@ function iuHwValue(x, still, ch){   // -> the E.hwd entry of this mapping, or un
 }
 /* a mapping whose "Send N" was chosen anew carries it along (the writer keeps the file's parameter otherwise) */
 function iuPar(a, n, hits){
-  return hits.some(t=>t.type == "send") && n !== a && /^Send \d+$/.test(String((n.p || {}).Parameter)) ? {par:n.p.Parameter} : {};
+  const par = (n.p || {}).Parameter, was = (a.p || {}).Parameter;
+  if (n !== a && par === "" && teSendOf(was)) return {par:""};   // no send to that bus on the new target: emptied in the file too
+  return n !== a && !!teSendOf(par) && (hits.some(t=>t.type == "send") || par !== was) ? {par:par} : {};
 }
 /* the parameters a new target offers, without the sends this step takes away */
 function iuKnown(S, repl, src, L){
   const gone = (S.goneSlots || {})[teTargetIds(repl)[0]] || [];
-  return fxKnownParams(repl, src, L).filter(n=>{ const x = String(n).match(/^Send (\d+)$/); return !x || gone.indexOf(+x[1]) < 0; });
+  return fxKnownParams(repl, src, L).filter(n=>{ const x = teSendOf(n); return !x || gone.indexOf(x.n) < 0; });
 }
 /* what a record holds is counted as the sends were before its step (R.basis); what is written is counted as they are now */
 const iuBlocks = (L, M)=>L === undefined ? undefined : teRnBlocks(clone(L), M);
@@ -322,7 +325,7 @@ function iuDraw(box, S, onState){
 function iuPrefill(S){   // a removed send: the same strip is the natural new target (only the parameter is new)
   S.things.forEach(th=>{ if (th.info.t != "send") return; const K = iuKinds(S, th.key); if (!K.rows.length) return;
     const tok = String(K.rows[0].a.subj).split(",").find(t=>teTargetIds(t).indexOf(th.info.strip) >= 0) || "";
-    S.ch.by[th.key] = {repl:tok.replace(/:Send \d+$/, "").trim(), pmap:{}}; });
+    S.ch.by[th.key] = {repl:tok.replace(/:Send \d+(#\d+)?$/, "").trim(), pmap:{}}; });
 }
 function iuAsk(beforeSnap, afterSnap, S){
   iuPrefill(S);
@@ -339,7 +342,7 @@ function iuAsk(beforeSnap, afterSnap, S){
     IU.depth++;
     try { commit(()=>{ E = JSON.parse(afterSnap); iuApply(S); }); } finally { IU.depth--; }
     const k = IU.kept || ["Deleted", ""];
-    toast(k[0], (S.ch.mode == "remove" ? "Actions removed" : "Actions replaced") + " (" + iuCount(S) + "). One Ctrl+Z undoes all of it.");
+    toast(k[0], (S.ch.mode == "remove" ? "Actions removed" : "Actions replaced") + " (" + iuCount(S) + "). Ctrl+Z = undo");
     if (window.teSyncCtrl) window.teSyncCtrl();
   };
   iuDraw(document.getElementById("iubox"), S, ok=>{ go.disabled = !ok; });

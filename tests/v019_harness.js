@@ -19,7 +19,7 @@ function visible(h) {
   const t = [], s = String(h);
   s.replace(/\b(?:title|placeholder|aria-label|alt)="([^"]*)"/g, (m, a) => { t.push(a); return m; });
   // a CSS colour value (#386ede) is not an object number: the two places that print one (widget colour hint, mixer colour hint)
-  const noCss = s.replace(/(<span class="hint">)#[0-9a-fA-F]{6}(?=(<\/span>| · clips of this colour))/g, "$1");
+  const noCss = s.replace(/(<span class="hint">)#[0-9a-fA-F]{6}(?=(<\/span>| · clips of this color))/g, "$1");
   t.push(noCss.replace(/<[^>]*>/g, " "));
   return t.join(" \n ");
 }

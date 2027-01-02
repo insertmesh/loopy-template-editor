@@ -315,7 +315,7 @@ def _twins(p, referenced, targets, screen):
             if mine and screen.get(t["id"]) == mine:
                 found.append({"id": t["id"], "why": "same on-screen actions"})
             elif title and t["name"] == title and t["color"] == colour:
-                found.append({"id": t["id"], "why": "same name and colour"})
+                found.append({"id": t["id"], "why": "same name and color"})
         if found:
             out[oid] = found
     return out
@@ -382,7 +382,8 @@ _V2 = Path(__file__).parent
 # read once, when the server starts (never a newer file than the running code)
 _V2_PAGE = ((_V2 / "ctrl_v2.html").read_text(encoding="utf-8")
             .replace("<!--CSS-->", (_V2 / "ctrl_v2.css").read_text(encoding="utf-8"))
-            .replace("<!--JS-->", (_V2 / "ctrl_v2.js").read_text(encoding="utf-8")))
+            .replace("<!--JS-->", (_V2 / "ctrl_v2.js").read_text(encoding="utf-8")
+                     + "\n" + (_V2 / "marquee_page.js").read_text(encoding="utf-8")))
 _SHAPE_TYPES = ("button", "encoder", "fader")
 _SAFE_IMG = re.compile(r"^[A-Za-z0-9_.\- ]+\.(?:jpg|jpeg|png)$")
 

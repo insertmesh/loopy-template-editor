@@ -19,14 +19,14 @@
   <span class="sep"></span>
   <span class="profops" id="profOps">
    <button id="pNew" title="Make a new, empty controller profile (a draft until you save to the project file)">New…</button>
-   <button id="pCopy" title="Copy the selected profile as it is saved in the file">Copy…</button>
+   <button id="pCopy" title="Duplicate the selected profile as it is saved in the file">Duplicate…</button>
    <button id="pRen" title="Rename the selected profile">Rename…</button>
    <button id="pDel" title="Delete the selected profile">Delete…</button>
   </span>
   <span class="sep"></span>
   <span id="pageProf" class="hint"></span>
   <span class="sep"></span>
-  <button id="csvBtn" title="Write the mappings of the profiles you tick into a CSV file next to the project file">Export as CSV…</button>
+  <button id="csvBtn" title="Write the mappings of the profiles you tick into a CSV file next to the project file">Export mappings (CSV)…</button>
   <button id="closeBtn" title="Back to the editor (Esc)">✕ Close</button>
  </div>
  <div class="bar" id="openForm" style="display:none">Open another global profile: <input id="ofPath" size="60" placeholder="path of a *.lpcontrolprofile folder or .zip"> <button id="ofBrowse">Browse…</button> <button id="ofFolder">Folder…</button> <button id="ofOk" class="primary">Open</button> <button id="ofNo">Cancel</button> <span id="ofErr" class="hint" style="color:#ff8a80"></span></div>
@@ -38,7 +38,7 @@
    <div class="pane" id="pagePane">
     <div class="ptitle"><strong id="pageTitle"></strong><span id="pageStats"></span>
      <span style="flex:1"></span>
-     <span class="tools"><button id="wsBtn" class="on" title="Draw each widget like its kind. The real build reuses the editor's widget drawing.">Widget shapes</button><button id="bbBtn" title="Plain rectangles = the widget's frame">Bounding boxes</button></span>
+     <span class="tools"><button id="wsBtn" class="on" title="Draw each widget like its kind">Widget shapes</button><button id="bbBtn" title="Plain rectangles = the widget's frame">Bounding boxes</button></span>
     </div>
     <div id="page"></div>
     <div class="legend" id="wLegend">
@@ -70,7 +70,7 @@
      <button id="autoBtn" title="Place shapes from the device's known layout">Auto-place</button>
      <button id="restoreBtn" disabled title="Bring back the shapes you deleted (they are only hidden: their MIDI numbers and mappings were never touched).">Restore deleted shapes (0)</button>
      <span class="sep" style="width:1px;height:20px;background:var(--line)"></span>
-     <button id="upBtn" title="Preview a different photo for this session only. Not saved yet (parked): to replace a photo for good, put it in app\controllers\images and its name in the shapes file.">Load image… (preview)</button><input type="file" id="upFile" accept="image/*" hidden>
+     <button id="upBtn" title="Show a different photo for this session only (not saved)">Load image… (preview)</button><input type="file" id="upFile" accept="image/*" hidden>
      <button id="cropBtn">Crop</button>
      <button id="editDone" class="primary" title="Finish: your shape edits go into the editor's changes (Apply to draft, then save). They apply to all projects.">Done</button>
     </div>
@@ -95,7 +95,7 @@
   <div id="side"></div>
  </div>
 </div>
-<div id="csvDlg" class="dlg" style="display:none"><div class="box"><b>Export as CSV</b><p class="hint">Tick the profiles. One file is written next to the project file; nothing is overwritten.</p>
+<div id="csvDlg" class="dlg" style="display:none"><div class="box"><b>Export mappings (CSV)</b><p class="hint">Tick the profiles. One file is written next to the project file; nothing is overwritten.</p>
  <div id="csvList"></div><p class="hint" id="csvNote"></p><div class="row"><button id="csvAll">Select all</button><button id="csvNone">Select none</button><span style="flex:1"></span><button id="csvGo" class="primary">Export</button><button id="csvNo">Cancel</button></div><p id="csvRes" class="hint"></p></div></div>
 <div id="ctlDlg" class="dlg" style="display:none"><div class="box"><b>Add controller</b>
  <div id="ctlList" class="row" style="flex-wrap:wrap"></div><p class="hint" id="ctlErr" style="color:#ff8a80"></p>

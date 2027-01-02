@@ -1,5 +1,5 @@
-r"""27_copy_widgets test: Ctrl+C / Ctrl+V copy and paste WHOLE widgets. Run: py -3 -I -X utf8 test_copy_widgets.py [project.lpproj]
-Default source: tests\samples\TE_Demo.lpproj (neutral demo file in the repo). Works on temp copies only.
+r"""27_copy_widgets test: Ctrl+C / Ctrl+V copy and paste WHOLE widgets. Run: py -3 -I -X utf8 test_copy_widgets.py
+Source: tests\samples\TE_Demo.lpproj (neutral demo file in the repo). Works on temp copies only.
 
 PASTE is the payload the editor itself sent on 2026-12-09 (captured from buildPushPayload() in the browser) after:
   A) page 🎹: select clip "Synth Bass Au" (#10610, colour 7238, actions → clip #11665 + Trigger Widget #10972),
@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE.parent / "editor"))
 import lp_core  # noqa: E402
 import lp_push05  # noqa: E402
 
-SOURCE = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "samples" / "TE_Demo.lpproj"
+SOURCE = HERE / "samples" / "TE_Demo.lpproj"   # a path on the command line is ignored
 fails, total = [], 0
 if not SOURCE.exists():
     print("skipped: sample not in repo (" + SOURCE.name + ")")

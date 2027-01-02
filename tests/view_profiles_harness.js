@@ -127,7 +127,7 @@ ck("... the mappings come right under the heading, before the MIDI message (the 
 /* 6. the warning when mapping */
 F(`st.sel.c.clear(); st.sel.c.add("pad_3"); renderAll()`);
 const nb0 = F("binds.length"), nP0 = F(`binds.filter(b=>b.prof==="P").length`);
-F(`addMap(ctrlById("pad_1"), "Long press", allT["102"], "Long Press")`);
+F(`addMap(ctrlById("pad_1"), "Long Press", allT["102"], "Long Press")`);
 ck("mapping a control another viewed profile uses: ONE short warning, the mapping is made", /WARNING/.test(toasts[toasts.length - 1]) && F("binds.length") === nb0 + 1 && (toasts[toasts.length - 1].match(/WARNING/g) || []).length === 1, toasts[toasts.length - 1]);
 ck("... it names the other profiles", /“Q”|“G One”|G One/.test(toasts[toasts.length - 1]), toasts[toasts.length - 1]);
 tick("Q", false); tick(G1, false);

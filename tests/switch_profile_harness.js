@@ -13,6 +13,7 @@ let RT = {profiles: ["01-Clips", "04-Synths", "FX-Pads", "PR Bass"]};
 const teSIsAdjust = () => false;
 let OTYPE = {}; const mo = () => null; const sendLabel = () => "";
 `, ctx);
+vm.runInContext("function commit(fn){ fn(); }", ctx);   // the page script defines it before this file
 vm.runInContext(fs.readFileSync(path.join(libDir, "action_options_page.js"), "utf8"), ctx, {filename: "action_options_page.js"});
 const F = e => vm.runInContext(e, ctx);
 const act = (subj, p) => JSON.stringify({act: "Switch Control Profile", subj, t: "Sequential", p});

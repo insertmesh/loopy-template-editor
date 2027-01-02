@@ -2,7 +2,7 @@
 in page/editor_v06_1.template.html.
 
 A text names objects only when the WHOLE text is a target, or a comma list of targets, as Loopy writes them:
-    #12    #12:Dry/Wet Mix    Group #12    Group #12:AUDIO    #12,#13,#14
+    #12    #12:Dry/Wet Mix    Group #12    Group #12:AUDIO    #12,#13,#14    Next Empty Track In Group Group #12
 Everything else that holds a "#" is something else and names no object:
     Press#2 (cell 2 of a grid or dial) · Play Group #1 · Plugin:#<plugin id>,0,0 · Endpoint:... · 90247f#0001 (a controller message)
 A comma inside a parameter name belongs to that name ("#12:Attack, fast,#13" = #12 and #13).
@@ -10,7 +10,7 @@ A comma inside a parameter name belongs to that name ("#12:Attack, fast,#13" = #
 import re
 
 _SPLIT = re.compile(r",(?=\s*(?:Group )?#|\s*$)")
-_ONE = re.compile(r"\s*((?:Group )?#)(\w+)((?::.*)?)\s*", re.S)
+_ONE = re.compile(r"\s*((?:Next Empty Track In Group )?(?:Group )?#)(\w+)((?::.*)?)\s*", re.S)
 RE_PLUGIN = re.compile(r"Plugin:#([^,]+)(?:,.*)?", re.S)
 
 

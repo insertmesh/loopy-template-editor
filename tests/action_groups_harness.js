@@ -179,11 +179,11 @@ const undoN = () => F("undoS.length");
   const uc = undoN(); F(`teActCopy(__stub, ${JSON.stringify(u)}, ${JSON.stringify(g)}, ${k})`); const clip = F("ACLIP");
   P1.copy = {bindings: clip.bindings.length, n: clip.bindings[0].a.length, same: clip.bindings[0].a[0].act === s0[k].act && clip.bindings[0].a[0].subj === s0[k].subj, independent: clip.bindings[0].a[0] !== grp(u, g).a[k], src: Array.isArray(clip.bindings[0].a[0].src), noUndo: undoN() === uc};
   P1.on = F(`teActPasteBtn(${JSON.stringify(g2)}, 0)`);
-  F(`teColSet(${JSON.stringify(u2)}, ${JSON.stringify(g2)}, 1, true)`);   // the 2nd action is collapsed: its mark has to follow it
+  F(`teColSet(${JSON.stringify(u2)}, ${JSON.stringify(g2)}, 1, false)`);   // the 2nd action is expanded: its mark has to follow it
   const u0 = undoN(); F(`teActPaste(${JSON.stringify(u2)}, ${JSON.stringify(g2)}, 0)`); const a = grp(u2, g2).a;
   const key = x => JSON.stringify([x.act, x.subj, x.t]);
   P1.paste = {uid: u2, g: g2, below: a.length === d0.length + 1 && key(a[0]) === key(d0[0]) && key(a[1]) === key(s0[k]) && d0.slice(1).every((x, i) => key(a[i + 2]) === key(x)), steps: undoN() - u0,
-    marks: [...(F("teColStore")()[u2 + "|" + g2] || [])], sourceUntouched: JSON.stringify(grp(u, g).a) === JSON.stringify(s0), draft: a, list: clone(F("draftOf")(u2))};
+    marks: grp(u2, g2).a.map((x, i) => i).filter(i => !F("teIsCol")(u2, g2, i)), sourceUntouched: JSON.stringify(grp(u, g).a) === JSON.stringify(s0), draft: a, list: clone(F("draftOf")(u2))};
   F("undo()"); P1.paste.afterUndo = grp(u2, g2).a.length === d0.length;
   F("teColStore()")[u2 + "|" + g2] = undefined;
   // Paste all takes the single action too: at the end, and into an emptied group

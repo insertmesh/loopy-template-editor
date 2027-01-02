@@ -13,9 +13,12 @@ button.danger:hover{border-color:var(--ghost)}
 .bar .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
 .bar b{color:var(--acc)}
 .tabs button{padding:3px 9px}
-#prompt{display:none;padding:6px 12px;background:#0f3d38;border-bottom:1px solid var(--acc);align-items:center;gap:10px}
-#prompt.on{display:flex}
+/* the banner's row is always there, so nothing below moves when it appears */
+#prompt{display:flex;visibility:hidden;height:38px;padding:4px 12px;background:#0f3d38;border-bottom:1px solid var(--acc);align-items:center;gap:10px;white-space:nowrap;overflow:hidden}
+#prompt.on{visibility:visible}
 #prompt .big{font-weight:600}
+#promptSub{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#prompt button{flex:none}
 #body{display:grid;grid-template-columns:1fr 350px;min-height:0;flex:1 1 0}
 #work{display:flex;min-height:0;min-width:0;position:relative}
 #work.stack{flex-direction:column}
@@ -52,7 +55,7 @@ body.m-edit #editRow{display:flex}
 .w.st-map.gl-both{box-shadow:inset 0 0 0 2px var(--glob)}
 .w.text{cursor:default;opacity:.5;border-color:#333}
 .wgrid{position:absolute;border:1px dashed #666;border-radius:5px;pointer-events:none}
-.wgrid span{position:absolute;left:2px;top:-13px;font-size:9px;color:var(--dim);white-space:nowrap}
+.wgrid span{position:absolute;left:2px;top:-14px;font-size:11px;color:var(--dim);white-space:nowrap}
 .w.cell{padding:1px 2px}
 .w.cell .lb{font-size:9px}
 body.wshapes .w{background:transparent;border-color:transparent;border-style:solid}
@@ -171,6 +174,13 @@ table.pairs td.n{color:#000;background:var(--acc);text-align:center;font-weight:
 #cmenu .hint{padding:2px 8px 4px}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#0f3d38;border:1px solid var(--acc);padding:6px 12px;border-radius:6px;display:none;z-index:99;max-width:80vw}
 
+/* narrow windows: Export and Close stay at the top right instead of wrapping to a row of their own */
+@media (min-width:1100px) and (max-width:1599px){
+ #app>.bar:first-child{padding-right:200px}
+ #csvBtn,#closeBtn{position:fixed;top:7px;z-index:20}
+ #closeBtn{right:10px}#csvBtn{right:80px}
+ #ctrlPane{scrollbar-gutter:stable}
+}
 .profops{display:inline-flex;gap:4px}
 #profForm label{margin-right:10px}
 #profForm input[type=text],#profForm input:not([type]){background:#0a0a0e;color:var(--txt);border:1px solid var(--line);border-radius:4px;padding:3px 6px}

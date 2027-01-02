@@ -104,7 +104,7 @@ finally:
     else:
         os.environ["TE_PLUGIN_DIR"] = old_env
     shutil.rmtree(tl, ignore_errors=True)
-ck("13 the page shows an effect's friendly name through fxName and the project name stays in the file", "plFriendly(fid)" in page and 'id="plnm"' in page and "Save name" in page)
+ck("13 the page shows an effect's friendly name through fxName and the project name stays in the file", "plFriendly(fid)" in page and "Save to library" in page and "Save name" not in page)
 
 # ---- 11 stepped dial settings: the page sends edit["flags"], the writer writes them, a reload shows the new values
 pj = lp_core.read_project(SOURCE)
